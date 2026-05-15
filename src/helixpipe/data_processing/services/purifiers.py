@@ -1,6 +1,7 @@
 # src/helixpipe/data_processing/services/purifiers.py
 
 import logging
+import re
 from typing import cast
 
 import pandas as pd
@@ -77,3 +78,12 @@ def validate_protein_structure(
 
     # 2. 应用验证函数，直接返回布尔掩码
     return cast(pd.Series, sequence_series.apply(is_valid_sequence))
+
+
+# UniProt accession 格式: 1位字母 + 1位数字 + 3位字母数字 + 0~1位数字
+_UNIPROT_ACCESSION_RE = re.compile(r"^[A-Z][0-9][A-Z0-9]{3}[0-9]$")
+
+
+def validate_uniprot_accession(ids: set[str]) -> set[str]:
+    """验证 UniProt accession ID 格式，返回合法的 ID 子集。"""
+    return {uid for uid in ids if _UNIPROT_ACCESSION_RE.match(uid)}

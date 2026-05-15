@@ -57,8 +57,10 @@ class TestFilterService(unittest.TestCase):
             ],
         )
 
-        # 2. 调用被测函数
-        result_mask = filter_molecules_by_properties(input_smiles, MOCK_CONFIG)
+        # 2. 调用被测函数 (传入 FilteringConfig，而非整个 AppConfig)
+        result_mask = filter_molecules_by_properties(
+            input_smiles, MOCK_CONFIG.data_params.filtering
+        )
 
         # 3. 逐一断言每个用例的结果
 

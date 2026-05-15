@@ -29,6 +29,7 @@ from helixpipe.data_processing.services.id_validation_service import (
 from helixpipe.data_processing.services.purifiers import (
     validate_protein_structure,
     validate_smiles_structure,
+    validate_uniprot_accession,
 )
 
 logger = logging.getLogger(__name__)
@@ -263,29 +264,64 @@ def _validate_molecules(
 # ==============================================================================
 
 
+def _is_purely_string_source(sources) -> bool:
+    """判断实体是否仅来自 STRING 数据源。"""
+    if isinstance(sources, (list, set, frozenset)):
+        return all(s == "stringdb" for s in sources)
+    return False
+
+
 def _validate_proteins(
-    id_series: pd.Series, structure_series: pd.Series, config: AppConfig
+    id_series: pd.Series,
+    structure_series: pd.Series,
+    source_series: pd.Series,
+    config: AppConfig,
 ) -> pd.Series:
     """
-    蛋白质校验流水线：ID -> 结构字符集。
-    (目前蛋白质暂无复杂的理化性质过滤需求，保持全局一致)
+    蛋白质校验流水线（来源感知分层过滤）：
+    - 非 STRING 来源：严格白名单验证（reviewed human proteome）
+    - 纯 STRING 来源：仅 UniProt ID 格式验证（STRING 9606 已由数据源保证人类蛋白）
+    - 两组都经过序列结构字符集检查
     """
     if id_series.empty:
         return pd.Series(dtype=bool)
 
-    # 1. 临时 DataFrame 保证索引对齐
-    df = pd.DataFrame({"id": id_series, "structure": structure_series})
+    df = pd.DataFrame(
+        {
+            "id": id_series,
+            "structure": structure_series,
+            "sources": source_series,
+        }
+    )
 
-    # 2. ID 白名单 (本地离线检查)
-    valid_pids = get_human_uniprot_whitelist(set(df["id"]), config)
-    if not valid_pids:
-        raise RuntimeError(
-            "UniProt whitelist is empty after loading — the proteome TSV is missing or corrupt. "
-            "Check data/assets/uniprotkb_proteome_UP000005640.tsv."
+    # 分组：纯 STRING 来源 vs 其他
+    is_string_only = df["sources"].apply(_is_purely_string_source)
+    string_mask = is_string_only
+    strict_mask = ~is_string_only
+
+    # 初始化结果列
+    df["id_is_valid"] = False
+
+    # --- 非 STRING 蛋白：白名单验证 ---
+    if strict_mask.any():
+        strict_ids = set(df.loc[strict_mask, "id"])
+        valid_pids = get_human_uniprot_whitelist(strict_ids, config)
+        if not valid_pids:
+            raise RuntimeError(
+                "UniProt whitelist is empty after loading — the proteome TSV is missing or corrupt. "
+                "Check data/assets/uniprotkb_proteome_UP000005640.tsv."
+            )
+        df.loc[strict_mask, "id_is_valid"] = df.loc[strict_mask, "id"].isin(valid_pids)
+
+    # --- 纯 STRING 蛋白：仅格式验证 ---
+    if string_mask.any():
+        string_ids = set(df.loc[string_mask, "id"])
+        valid_formatted = validate_uniprot_accession(string_ids)
+        df.loc[string_mask, "id_is_valid"] = df.loc[string_mask, "id"].isin(
+            valid_formatted
         )
-    df["id_is_valid"] = df["id"].isin(valid_pids)
 
-    # 3. 结构有效性 (字符集检查)
+    # --- 序列结构验证（两组都做）---
     df["structure_is_valid"] = validate_protein_structure(df["structure"])
 
     return df["id_is_valid"] & df["structure_is_valid"]
@@ -361,6 +397,7 @@ def validate_and_filter_entities(
         valid_protein_mask = _validate_proteins(
             id_series=protein_df["entity_id"],
             structure_series=protein_df["structure"],
+            source_series=protein_df["all_sources"],
             config=config,
         )
         validated_indices.extend(valid_protein_mask[valid_protein_mask].index.tolist())

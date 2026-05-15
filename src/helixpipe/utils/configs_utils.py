@@ -31,9 +31,9 @@ class SchemaAccessor:
         """
         try:
             value = OmegaConf.select(self._node, key_path)
-            if not isinstance(value, dict):
+            if not isinstance(value, (dict, DictConfig)):
                 raise TypeError(
-                    f"Expected a string for schema key '{key_path}', but got {type(value).__name__}."
+                    f"Expected a dict for schema key '{key_path}', but got {type(value).__name__}."
                 )
             return value
         except Exception as e:

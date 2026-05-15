@@ -31,7 +31,7 @@ class RelationTypeNames:
     default: str = "interacts_with"
     inhibits: str = "inhibits"
     catalyzes: str = "catalyzes"
-    ppi: str = "physical_association"
+    ppi: str = "associated_with"
 
 
 @dataclass
@@ -40,6 +40,7 @@ class RelationTemplateNames:
 
     # {source_type} 和 {target_type} 将作为占位符
     similarity: str = "{source_type}_{target_type}_similarity"
+    interaction: str = "{source_type}_{target_type}_interaction"
 
 
 @dataclass

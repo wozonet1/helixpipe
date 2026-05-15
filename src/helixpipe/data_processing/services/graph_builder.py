@@ -139,6 +139,23 @@ class HeteroGraphBuilder(GraphBuilder):
                 "--- [HeteroGraphBuilder] Graph construction process finished. ---"
             )
 
+    def _resolve_flag_key(
+        self, source_id: int, target_id: int, relation_type: str
+    ) -> str:
+        """
+        根据约定组合 flag key。
+        - 单实体关系 (inhibits, catalyzes, associated_with): 直接用 relation_type 作为 flag key
+        - 双实体关系 (interacts_with): 用模板 {source_type}_{target_type}_interaction 组合
+        """
+        if relation_type != self.kg_config.relation_types.default:
+            return relation_type
+
+        source_type = self.local_id_to_type[source_id]
+        target_type = self.local_id_to_type[target_id]
+        return self.kg_config.relation_templates.interaction.format(
+            source_type=source_type, target_type=target_type
+        )
+
     def add_interaction_edges(
         self, train_pairs: list[LogicInteractionQuintuple]
     ) -> None:
@@ -147,7 +164,8 @@ class HeteroGraphBuilder(GraphBuilder):
         counts: DefaultDict[str, int] = defaultdict(int)
 
         for u, v, final_edge_type, source_dataset, raw_score in train_pairs:
-            if flags.get(final_edge_type, False):
+            flag_key = self._resolve_flag_key(u, v, final_edge_type)
+            if flags.get(flag_key, False):
                 self._edges.append([u, v, final_edge_type, source_dataset, raw_score])
                 counts[final_edge_type] += 1
 

@@ -27,7 +27,7 @@ class StringProcessor(BaseProcessor):
     def __init__(self, config: AppConfig) -> None:
         super().__init__(config)
         self.external_schema = SchemaAccessor(
-            self.config.data_structure.schema.external["string"]
+            self.config.data_structure.schema.external["stringdb"]
         )
         # 在初始化时，就加载并准备好作为内部状态的ID映射字典
         self._id_map: dict[str, str] = self._build_id_map()

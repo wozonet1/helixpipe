@@ -123,10 +123,9 @@ class GtopdbParams:
     filtering: Optional[FilteringConfig] = None
 
 
-# 可以在这里为 stringdb 等其他 processor 预留一个空的 dataclass
 @dataclass
 class StringParams:
-    pass
+    combined_score_threshold: int = 700
 
 
 # ==============================================================================

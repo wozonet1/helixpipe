@@ -43,14 +43,19 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         return OmegaConf.create(
             {
                 "runtime": {"verbose": 1},
-                "knowledge_graph": {"relation_types": {"default": "interacts_with"}},
+                "knowledge_graph": {
+                    "relation_types": {"default": "interacts_with"},
+                    "relation_templates": {
+                        "interaction": "{source_type}_{target_type}_interaction",
+                    },
+                },
                 "data_params": {
                     "similarity_top_k": 10,
                     "similarity_thresholds": {"drug_drug": 0.8, "protein_protein": 0.8},
                 },
                 "relations": {
                     "flags": {
-                        "interacts_with": True,
+                        "drug_protein_interaction": True,
                         "drug_drug_similarity": True,
                         "protein_protein_similarity": True,
                     }

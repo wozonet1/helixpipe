@@ -5,5 +5,6 @@ defaults:
 auxiliary_datasets:
   - gtopdb
   - brenda
+  - stringdb
 
 name: gtopdb_brenda_aux

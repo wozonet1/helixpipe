@@ -179,5 +179,168 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         print("  ✅ Global fallback verified.")
 
 
+class TestProteinLayeredValidation(unittest.TestCase):
+    """测试蛋白质的来源感知分层过滤。"""
+
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+    )
+    def test_string_proteins_bypass_whitelist(self, mock_whitelist, mock_structure):
+        """纯 STRING 来源的蛋白应跳过白名单，只做格式验证。"""
+        mock_whitelist.return_value = {"P05067"}  # 白名单只有一个
+        mock_structure.return_value = pd.Series([True, True], index=[0, 1])
+
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0},
+                "knowledge_graph": {
+                    "entity_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+            }
+        )
+        df = pd.DataFrame(
+            {
+                "entity_id": ["P05067", "P99999"],  # P99999 不在白名单
+                "entity_type": ["protein", "protein"],
+                "structure": ["MKTLL", "MKTLL"],
+                "all_sources": [["stringdb"], ["stringdb"]],  # 都是 STRING
+            }
+        )
+
+        result = validate_and_filter_entities(df, cfg)
+        passed = set(result["entity_id"])
+        self.assertEqual(passed, {"P05067", "P99999"})  # 两个都应通过
+        # 白名单不应被调用（因为没有非 STRING 蛋白）
+        mock_whitelist.assert_not_called()
+
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+    )
+    def test_non_string_proteins_use_whitelist(self, mock_whitelist, mock_structure):
+        """非 STRING 来源的蛋白应走白名单验证。"""
+        mock_whitelist.return_value = {"P05067"}
+        mock_structure.return_value = pd.Series([True, True], index=[0, 1])
+
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0},
+                "knowledge_graph": {
+                    "entity_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+            }
+        )
+        df = pd.DataFrame(
+            {
+                "entity_id": ["P05067", "P99999"],
+                "entity_type": ["protein", "protein"],
+                "structure": ["MKTLL", "MKTLL"],
+                "all_sources": [["bindingdb"], ["bindingdb"]],  # 都是 DTI 来源
+            }
+        )
+
+        result = validate_and_filter_entities(df, cfg)
+        passed = set(result["entity_id"])
+        self.assertEqual(passed, {"P05067"})  # 只有白名单中的通过
+
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+    )
+    def test_mixed_source_proteins_use_strict(self, mock_whitelist, mock_structure):
+        """同时来自 STRING 和 DTI 的蛋白应走严格白名单验证。"""
+        mock_whitelist.return_value = {"P05067"}
+        mock_structure.return_value = pd.Series([True, True], index=[0, 1])
+
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0},
+                "knowledge_graph": {
+                    "entity_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+            }
+        )
+        df = pd.DataFrame(
+            {
+                "entity_id": ["P05067", "P99999"],
+                "entity_type": ["protein", "protein"],
+                "structure": ["MKTLL", "MKTLL"],
+                "all_sources": [
+                    ["stringdb", "bindingdb"],
+                    ["stringdb"],
+                ],  # 混合 vs 纯 STRING
+            }
+        )
+
+        result = validate_and_filter_entities(df, cfg)
+        passed = set(result["entity_id"])
+        # P05067: 混合来源 → 严格验证 → 在白名单中 → 通过
+        # P99999: 纯 STRING → 格式验证 → 通过
+        self.assertEqual(passed, {"P05067", "P99999"})
+
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+    )
+    def test_string_invalid_format_rejected(self, mock_whitelist, mock_structure):
+        """纯 STRING 来源但格式非法的蛋白应被拒绝。"""
+        mock_whitelist.return_value = set()
+        mock_structure.return_value = pd.Series([True, True], index=[0, 1])
+
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0},
+                "knowledge_graph": {
+                    "entity_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+            }
+        )
+        df = pd.DataFrame(
+            {
+                "entity_id": ["P05067", "INVALID_ID"],
+                "entity_type": ["protein", "protein"],
+                "structure": ["MKTLL", "MKTLL"],
+                "all_sources": [["stringdb"], ["stringdb"]],
+            }
+        )
+
+        result = validate_and_filter_entities(df, cfg)
+        passed = set(result["entity_id"])
+        self.assertEqual(passed, {"P05067"})  # 非法格式被拒绝
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

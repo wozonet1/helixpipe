@@ -21,7 +21,7 @@ class RelationsConfig:
     flags: dict[str, bool] = field(
         default_factory=lambda: {
             # 默认的DTI/LPI关系
-            "interacts_with": True,
+            "drug_protein_interaction": True,
             # 来自BRENDA的细粒度关系
             "inhibits": False,
             "catalyzes": False,

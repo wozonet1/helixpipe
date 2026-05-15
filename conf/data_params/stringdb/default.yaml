@@ -1,0 +1,5 @@
+# conf/data_params/stringdb/default.yaml
+
+# STRING PPI 置信度阈值 (combined_score 范围 0-1000)
+# 具体阈值由 analysis/string_data_analysis.py 的分析结果决定
+combined_score_threshold: 700
