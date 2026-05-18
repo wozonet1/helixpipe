@@ -12,7 +12,6 @@ import torch
 
 from helixpipe.configs.knowledge_graph import (
     build_routing_table,
-    build_similarity_lookup,
 )
 from helixpipe.typing import (
     AppConfig,
@@ -95,9 +94,8 @@ class HeteroGraphBuilder(GraphBuilder):
         self._graph_schema = self.config.data_structure.schema.internal.graph_output
         self._cold_start_entity_ids = cold_start_entity_ids_local
 
-        # 从 config 获取路由表和相似边工厂
-        self._routing_table = build_routing_table(self.kg_config.edge_ontology)
-        self._similarity_lookup = build_similarity_lookup(self.kg_config.edge_ontology)
+        # 从 config 获取路由表
+        self._routing_table = build_routing_table(self.kg_config)
 
         logger.info(
             "--- [HeteroGraphBuilder] Initialized for on-the-fly similarity computation. ---"
@@ -151,9 +149,17 @@ class HeteroGraphBuilder(GraphBuilder):
         source_type = self.local_id_to_type[source_id]
         target_type = self.local_id_to_type[target_id]
         result = self._routing_table.get((source_type, target_type, relation_type))
-        if result is None:
-            result = self._routing_table.get((target_type, source_type, relation_type))
-        return result
+        if result is not None:
+            return result
+        # Try swapped order
+        swapped = self._routing_table.get((target_type, source_type, relation_type))
+        if swapped is not None:
+            logger.warning(
+                f"    - Edge ({source_id},{target_id}) types ({source_type},{target_type},{relation_type}) "
+                f"not in canonical order. Swapped to ({target_type},{source_type},{relation_type}). "
+                f"This may indicate upstream data ordering issues."
+            )
+        return swapped
 
     def add_interaction_edges(
         self, train_pairs: list[LogicInteractionQuintuple]
@@ -172,8 +178,8 @@ class HeteroGraphBuilder(GraphBuilder):
                 )
                 continue
             if flags.get(flag_key, False):
-                self._edges.append([u, v, final_edge_type, source_dataset, raw_score])
-                counts[final_edge_type] += 1
+                self._edges.append([u, v, flag_key, source_dataset, raw_score])
+                counts[flag_key] += 1
 
         if counts:
             logger.info("    - Added Interaction Edges:")
@@ -228,16 +234,15 @@ class HeteroGraphBuilder(GraphBuilder):
         - 正常模式：筛选边并添加到 self._edges。
         - 分析模式：返回所有候选相似度对的列表。
         """
-        # 通过 config 工厂获取 flag_key 和 threshold_key
-        lookup = self._similarity_lookup.get(entity_type)
-        if lookup is None:
+        # 从路由表直接获取 flag_key 和 threshold_key
+        flag_key = self._routing_table.get((entity_type, entity_type, "similar_to"))
+        if flag_key is None:
             logger.warning(
                 f"No similarity edge defined for entity_type '{entity_type}'"
             )
             return None if not analysis_mode else []
 
-        flag_key, edge_def = lookup
-        threshold_key = f"{edge_def.source_type}_{edge_def.target_type}"
+        threshold_key = f"{entity_type}_{entity_type}"
 
         # flag 检查提到循环外
         flags = self.config.relations.flags

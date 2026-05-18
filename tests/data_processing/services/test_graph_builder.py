@@ -141,7 +141,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         graph_df = builder.get_graph()
 
         # 预期边:
-        # 1. (0, 3, 'interacts_with', 'bindingdb', 0.85) - 来自 build
+        # 1. (0, 3, 'drug_protein_interaction', 'bindingdb', 0.85) - 来自 build
         # 2. [0, 1, 'drug_drug_similarity', 'computed', 0.92] - 来自 mock
         # 3. [3, 5, 'protein_protein_similarity', 'computed', 0.88] - 来自 mock (泄露边)
         self.assertEqual(
@@ -200,7 +200,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         graph_df = builder.get_graph()
 
         # 预期边:
-        # 1. (0, 3, 'interacts_with') - 保留
+        # 1. (0, 3, 'drug_protein_interaction') - 保留
         # 2. [0, 1, 'drug_drug_similarity'] - 保留 (训练集内部)
         # 3. [3, 5, 'protein_protein_similarity'] - 被过滤 (因为接触了冷启动蛋白 5)
         self.assertEqual(
@@ -210,7 +210,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         )
 
         edge_types = set(graph_df["edge_type"])
-        self.assertIn("interacts_with", edge_types)
+        self.assertIn("drug_protein_interaction", edge_types)
         self.assertIn("drug_drug_similarity", edge_types)
         self.assertNotIn(
             "protein_protein_similarity",
@@ -241,8 +241,8 @@ class TestHeteroGraphBuilder(unittest.TestCase):
 
         # 手动添加多条不同 edge_type 的边，raw_score 不同
         builder._edges = [
-            [0, 3, "interacts_with", "bindingdb", 10.0],
-            [1, 4, "interacts_with", "gtopdb", 100.0],
+            [0, 3, "drug_protein_interaction", "bindingdb", 10.0],
+            [1, 4, "drug_protein_interaction", "gtopdb", 100.0],
             [0, 1, "drug_drug_similarity", "computed", 0.6],
             [1, 2, "drug_drug_similarity", "computed", 0.9],
         ]
@@ -253,11 +253,11 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         self.assertIn("score", graph_df.columns)
         self.assertNotIn("raw_score", graph_df.columns)
 
-        # 验证 interacts_with 组归一化: min=10, max=100
+        # 验证 drug_protein_interaction 组归一化: min=10, max=100
         # (10-10)/(100-10) = 0.0, (100-10)/(100-10) = 1.0
-        dti_rows = graph_df[graph_df["edge_type"] == "interacts_with"].sort_values(
-            "source"
-        )
+        dti_rows = graph_df[
+            graph_df["edge_type"] == "drug_protein_interaction"
+        ].sort_values("source")
         self.assertAlmostEqual(dti_rows["score"].iloc[0], 0.0, places=5)
         self.assertAlmostEqual(dti_rows["score"].iloc[1], 1.0, places=5)
 
@@ -291,7 +291,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         )
 
         builder._edges = [
-            [0, 3, "interacts_with", "bindingdb", 42.0],
+            [0, 3, "drug_protein_interaction", "bindingdb", 42.0],
         ]
 
         graph_df = builder.get_graph()

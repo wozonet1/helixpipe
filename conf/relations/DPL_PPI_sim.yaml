@@ -1,0 +1,15 @@
+# DPL (Drug-Protein-Ligand) + PPI (Protein-Protein Interaction) + Similarity
+# For DTI research that also leverages protein interaction network context
+name: DPL_PPI_sim
+defaults:
+  - _base
+  - _self_
+
+flags:
+  drug_protein_interaction: true
+  ligand_protein_interaction: true
+  protein_protein_association: true
+  protein_protein_similarity: true
+  drug_drug_similarity: true
+  drug_ligand_similarity: true
+  ligand_ligand_similarity: true

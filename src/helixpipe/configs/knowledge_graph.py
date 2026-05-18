@@ -106,21 +106,23 @@ class KnowledgeGraphConfig:
 
 
 def build_routing_table(
-    edge_ontology: dict[str, EdgeDefinition],
+    kg_config: "KnowledgeGraphConfig",
 ) -> dict[tuple[str, str, str], str]:
-    """构建反向路由表: (source_type, target_type, base_relation) -> flag_key。"""
-    return {
-        (e.source_type, e.target_type, e.base_relation): k
-        for k, e in edge_ontology.items()
-    }
-
-
-def build_similarity_lookup(
-    edge_ontology: dict[str, EdgeDefinition],
-) -> dict[str, tuple[str, EdgeDefinition]]:
-    """构建相似边工厂: entity_type -> (flag_key, EdgeDefinition)。"""
-    return {
-        e.source_type: (k, e)
-        for k, e in edge_ontology.items()
-        if e.source_type == e.target_type and e.base_relation == "similar_to"
-    }
+    """
+    构建反向路由表: (source_type, target_type, base_relation) -> flag_key。
+    source/target 顺序按 entity_meta priority 规范化：
+    - 异质边：priority 低的做 source（如 drug→protein）
+    - 同质边：字典序小的做 source
+    """
+    entity_meta = getattr(kg_config, "entity_meta", None) or {}
+    priority_map = {t: m.priority for t, m in entity_meta.items()}
+    table: dict[tuple[str, str, str], str] = {}
+    for key, edge in kg_config.edge_ontology.items():
+        sp = priority_map.get(edge.source_type, 999)
+        tp = priority_map.get(edge.target_type, 999)
+        if sp < tp or (sp == tp and edge.source_type <= edge.target_type):
+            canonical = (edge.source_type, edge.target_type, edge.base_relation)
+        else:
+            canonical = (edge.target_type, edge.source_type, edge.base_relation)
+        table[canonical] = key
+    return table

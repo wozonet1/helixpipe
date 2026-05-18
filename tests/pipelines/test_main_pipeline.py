@@ -174,6 +174,80 @@ class TestMainPipeline(unittest.TestCase):
 
         print("\n✅ End-to-End Main Pipeline test passed successfully!")
 
+    @patch("helixpipe.pipelines.main_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.main_pipeline.extract_features")
+    @patch("helixpipe.pipelines.main_pipeline.validate_and_filter_entities")
+    def test_ppi_pipeline_smoke(
+        self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
+    ):
+        """Smoke test: STRING PPI edges enter the graph as protein_protein_association."""
+        print("\n" + "=" * 80 + "\n--- Running Test: PPI Pipeline Smoke Test ---")
+
+        # --- 1. 准备 Mock (与 DTI 测试相同的蛋白质) ---
+        mock_sp_instance = mock_structure_provider_cls.return_value
+        mock_sp_instance.get_sequences.return_value = {
+            "P00533": "SEQ_P00533",
+            "P04637": "SEQ_P04637",
+        }
+        mock_sp_instance.get_smiles.return_value = {
+            101: "CCO",
+            102: "CCC",
+            201: "C1=CC=C(C=C1)C(=O)O",
+            202: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+        }
+
+        def extract_features_side_effect(
+            entity_type, config, device, authoritative_ids, **kwargs
+        ):
+            if entity_type == "molecule":
+                return {mid: torch.randn(128) for mid in authoritative_ids}
+            elif entity_type == "protein":
+                return {pid: torch.randn(128) for pid in authoritative_ids}
+            return {}
+
+        mock_extract_features.side_effect = extract_features_side_effect
+
+        def smart_validation_mock(enriched_entities_df, config):
+            valid_mask = enriched_entities_df["structure"].notna()
+            return enriched_entities_df[valid_mask].copy()
+
+        mock_validate_entities.side_effect = smart_validation_mock
+
+        # --- 2. 配置: 加载 stringdb 辅助数据, 启用 PPI 边 ---
+        cfg = self._get_test_config(
+            overrides=[
+                "data_structure=bindingdb",
+                "dataset_collection=stringdb_aux",
+                "relations=DPL_PPI_sim",  # 启用 protein_protein_association
+                "data_params=test_main_pipeline",
+                "training.k_folds=1",
+                "runtime.verbose=1",
+            ]
+        )
+
+        processor_outputs = load_datasets(cfg)
+        process_data(cfg, processor_outputs)
+
+        # --- 3. 验证 PPI 边存在 ---
+        graph_path = get_path(
+            cfg, "processed.specific.graph_template", prefix="fold_1", suffix="train"
+        )()
+        self.assertTrue(graph_path.exists(), "Graph file was not created.")
+
+        graph_df = pd.read_csv(graph_path)
+        ppi_edges = graph_df[graph_df["edge_type"] == "protein_protein_association"]
+        self.assertGreater(
+            len(ppi_edges), 0, "No protein_protein_association edges in graph."
+        )
+        # 验证 score 列存在且已归一化
+        self.assertIn("score", graph_df.columns)
+        self.assertTrue(
+            (ppi_edges["score"] >= 0).all() and (ppi_edges["score"] <= 1).all(),
+            "PPI edge scores should be normalized to [0, 1].",
+        )
+
+        print("\n✅ PPI Pipeline Smoke Test passed!")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

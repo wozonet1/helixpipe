@@ -1,4 +1,4 @@
-# src/helixpipe/data_processing/datasets/string_processor.py
+# src/helixpipe/data_processing/datasets/stringdb_processor.py
 import logging
 from typing import cast
 
@@ -14,7 +14,7 @@ from .base_processor import BaseProcessor
 logger = logging.getLogger(__name__)
 
 
-class StringProcessor(BaseProcessor):
+class StringdbProcessor(BaseProcessor):
     """
     【V3 - 最终纯净架构版】
     专门处理 STRING DB 原始数据的处理器。
@@ -42,7 +42,7 @@ class StringProcessor(BaseProcessor):
 
         if self.verbose > 0:
             logger.info(
-                f"  - [StringProcessor Pre-computation] Building ID map from '{aliases_path.name}'..."
+                f"  - [StringdbProcessor Pre-computation] Building ID map from '{aliases_path.name}'..."
             )
 
         aliases_df = pd.read_csv(aliases_path, sep="\t", compression="gzip")
@@ -87,8 +87,8 @@ class StringProcessor(BaseProcessor):
             raise FileNotFoundError(f"STRING links file not found at '{links_path}'")
 
         # 使用 usecols 提前筛选所需列
-        protein1_col = self.external_schema.get_col("protein1")
-        protein2_col = self.external_schema.get_col("protein2")
+        protein1_col = self.external_schema.get_col("protein1_id")
+        protein2_col = self.external_schema.get_col("protein2_id")
         score_col = self.external_schema.get_col("combined_score")
 
         return pd.read_csv(
@@ -105,8 +105,8 @@ class StringProcessor(BaseProcessor):
         # raw_data 现在就是 links_df
         links_df = raw_data
 
-        protein1_col = self.external_schema.get_col("protein1")
-        protein2_col = self.external_schema.get_col("protein2")
+        protein1_col = self.external_schema.get_col("protein1_id")
+        protein2_col = self.external_schema.get_col("protein2_id")
 
         # 使用 .map() 进行高效映射
         links_df["protein1_uniprot"] = links_df[protein1_col].map(self._id_map)
@@ -143,8 +143,14 @@ class StringProcessor(BaseProcessor):
 
     def _filter_data(self, df: pd.DataFrame) -> pd.DataFrame:
         """步骤4: 按 combined_score 阈值过滤低置信度 PPI 边。"""
-        params = cast(StringParams, self.config.data_params.stringdb)
-        threshold = params.combined_score_threshold
+        params = self.config.data_params.stringdb
+        if params is None:
+            if self.verbose > 0:
+                logger.info(
+                    "  - No stringdb params configured, skipping threshold filter."
+                )
+            return df
+        threshold = cast(StringParams, params).combined_score_threshold
         score_col = self.schema.raw_score
 
         if score_col not in df.columns or df.empty:
@@ -200,7 +206,7 @@ if __name__ == "__main__":
     logger.info(OmegaConf.to_yaml(cfg))
     logger.info("~" * 80 + "\n")
 
-    processor = StringProcessor(config=cfg)
+    processor = StringdbProcessor(config=cfg)
     final_df = processor.process()
 
     if final_df is not None and not final_df.empty:

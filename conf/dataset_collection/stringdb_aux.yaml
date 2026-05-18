@@ -1,0 +1,7 @@
+defaults:
+  - _base
+  - _self_
+
+auxiliary_datasets:
+  - stringdb
+name: stringdb_aux
