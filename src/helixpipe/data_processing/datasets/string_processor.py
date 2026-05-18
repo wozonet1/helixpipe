@@ -5,7 +5,7 @@ from typing import cast
 import pandas as pd
 
 import helixlib as hx
-from helixpipe.configs import register_all_schemas
+from helixpipe.configs import StringParams, register_all_schemas
 from helixpipe.typing import AppConfig
 from helixpipe.utils import SchemaAccessor, get_path, register_hydra_resolvers
 
@@ -142,13 +142,25 @@ class StringProcessor(BaseProcessor):
         return final_df
 
     def _filter_data(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        步骤4: 无需进行任何过滤。
-        - 置信度过滤已在下载时完成。
-        - 通用校验（如ID白名单）将在下游的 EntityValidator 中统一进行。
-        """
+        """步骤4: 按 combined_score 阈值过滤低置信度 PPI 边。"""
+        params = cast(StringParams, self.config.data_params.stringdb)
+        threshold = params.combined_score_threshold
+        score_col = self.schema.raw_score
+
+        if score_col not in df.columns or df.empty:
+            if self.verbose > 0:
+                logger.info("  - No score column found, skipping threshold filter.")
+            return df
+
+        before = len(df)
+        df = df[pd.to_numeric(df[score_col], errors="coerce") >= threshold]
+        after = len(df)
+
         if self.verbose > 0:
-            logger.info("  - No domain-specific filters to apply for StringProcessor.")
+            logger.info(
+                f"  - Filtered by combined_score >= {threshold}: "
+                f"{before} -> {after} rows ({before - after} removed)."
+            )
 
         return df
 
