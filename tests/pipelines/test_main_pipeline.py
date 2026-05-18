@@ -65,8 +65,8 @@ class TestMainPipeline(unittest.TestCase):
         # a. 模拟 StructureProvider
         mock_sp_instance = mock_structure_provider_cls.return_value
         mock_sp_instance.get_sequences.return_value = {
-            "P01": "SEQ_P01_AUTH",
-            "P02": "SEQ_P02_AUTH",
+            "P00533": "SEQ_P00533",
+            "P04637": "SEQ_P04637",
         }
         mock_sp_instance.get_smiles.return_value = {
             101: "CCO",

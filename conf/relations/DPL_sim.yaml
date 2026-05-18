@@ -5,7 +5,7 @@ defaults:
 flags:
   drug_protein_interaction: true
   ligand_protein_interaction: true
-  associated_with: true
+  protein_protein_association: true
   protein_protein_similarity: true
   drug_drug_similarity: true
   drug_ligand_similarity: true

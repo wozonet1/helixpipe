@@ -9,15 +9,16 @@ import faiss
 import numpy as np
 import pandas as pd
 import torch
-from omegaconf import OmegaConf
 
+from helixpipe.configs.knowledge_graph import (
+    build_routing_table,
+    build_similarity_lookup,
+)
 from helixpipe.typing import (
     AppConfig,
     LogicID,
     LogicInteractionQuintuple,
 )
-
-from .relation_utils import get_similarity_relation_type
 
 SimilarityResult = tuple[int, int, float, str]
 logger = logging.getLogger(__name__)
@@ -94,6 +95,10 @@ class HeteroGraphBuilder(GraphBuilder):
         self._graph_schema = self.config.data_structure.schema.internal.graph_output
         self._cold_start_entity_ids = cold_start_entity_ids_local
 
+        # 从 config 获取路由表和相似边工厂
+        self._routing_table = build_routing_table(self.kg_config.edge_ontology)
+        self._similarity_lookup = build_similarity_lookup(self.kg_config.edge_ontology)
+
         logger.info(
             "--- [HeteroGraphBuilder] Initialized for on-the-fly similarity computation. ---"
         )
@@ -141,20 +146,14 @@ class HeteroGraphBuilder(GraphBuilder):
 
     def _resolve_flag_key(
         self, source_id: int, target_id: int, relation_type: str
-    ) -> str:
-        """
-        根据约定组合 flag key。
-        - 单实体关系 (inhibits, catalyzes, associated_with): 直接用 relation_type 作为 flag key
-        - 双实体关系 (interacts_with): 用模板 {source_type}_{target_type}_interaction 组合
-        """
-        if relation_type != self.kg_config.relation_types.default:
-            return relation_type
-
+    ) -> Union[str, None]:
+        """通过查路由表确定最终边类型，返回 None 表示 ontology 中未定义。"""
         source_type = self.local_id_to_type[source_id]
         target_type = self.local_id_to_type[target_id]
-        return self.kg_config.relation_templates.interaction.format(
-            source_type=source_type, target_type=target_type
-        )
+        result = self._routing_table.get((source_type, target_type, relation_type))
+        if result is None:
+            result = self._routing_table.get((target_type, source_type, relation_type))
+        return result
 
     def add_interaction_edges(
         self, train_pairs: list[LogicInteractionQuintuple]
@@ -165,6 +164,13 @@ class HeteroGraphBuilder(GraphBuilder):
 
         for u, v, final_edge_type, source_dataset, raw_score in train_pairs:
             flag_key = self._resolve_flag_key(u, v, final_edge_type)
+            if flag_key is None:
+                logger.warning(
+                    f"    - Skipping edge ({u}, {v}): "
+                    f"no ontology entry for ({self.local_id_to_type[u]}, "
+                    f"{self.local_id_to_type[v]}, {final_edge_type})"
+                )
+                continue
             if flags.get(flag_key, False):
                 self._edges.append([u, v, final_edge_type, source_dataset, raw_score])
                 counts[final_edge_type] += 1
@@ -222,14 +228,31 @@ class HeteroGraphBuilder(GraphBuilder):
         - 正常模式：筛选边并添加到 self._edges。
         - 分析模式：返回所有候选相似度对的列表。
         """
+        # 通过 config 工厂获取 flag_key 和 threshold_key
+        lookup = self._similarity_lookup.get(entity_type)
+        if lookup is None:
+            logger.warning(
+                f"No similarity edge defined for entity_type '{entity_type}'"
+            )
+            return None if not analysis_mode else []
+
+        flag_key, edge_def = lookup
+        threshold_key = f"{edge_def.source_type}_{edge_def.target_type}"
+
+        # flag 检查提到循环外
+        flags = self.config.relations.flags
+        if not analysis_mode and not flags.get(flag_key, False):
+            return None
+
         if not analysis_mode:
             logger.info(
                 f"\n    -> Calculating '{entity_type}' similarities using ANN (Faiss) for Top-{k} neighbors..."
             )
-        candidate_pairs_for_analysis: Union[list, None] = None
+
         num_embeddings = embeddings.shape[0]
         if num_embeddings <= k:
             return None if not analysis_mode else []
+
         embeddings_np = embeddings.cpu().detach().numpy().astype(np.float32)
         dim = embeddings_np.shape[1]
         index = faiss.IndexFlatL2(dim)
@@ -238,9 +261,10 @@ class HeteroGraphBuilder(GraphBuilder):
         distances, indices = index.search(embeddings_np, k + 1)  # type: ignore
         if distances is None or indices is None:
             return [] if analysis_mode else None
-        id_offset = 0 if entity_type == "molecule" else self.protein_id_offset
 
+        id_offset = 0 if entity_type == "molecule" else self.protein_id_offset
         edge_counts: DefaultDict[str, int] = defaultdict(int)
+        candidate_pairs: list[SimilarityResult] = []
 
         logger.debug(
             f"\n    --- [DEBUG] Inside _add_similarity_edges_ann for '{entity_type}' ---"
@@ -249,13 +273,9 @@ class HeteroGraphBuilder(GraphBuilder):
             f"    - Thresholds dictionary being used: {self.config.data_params.similarity_thresholds}"
         )
 
-        if analysis_mode:
-            candidate_pairs_for_analysis = []
-
         for i in range(num_embeddings):
             for neighbor_idx in range(1, k + 1):
                 j = indices[i, neighbor_idx]
-
                 local_id_i = i + id_offset
                 local_id_j = j + id_offset
 
@@ -264,51 +284,32 @@ class HeteroGraphBuilder(GraphBuilder):
 
                 similarity = 1 - 0.5 * (distances[i, neighbor_idx] ** 2)
 
-                type1 = self.local_id_to_type[local_id_i]
-                type2 = self.local_id_to_type[local_id_j]
-
-                source_type, target_type, final_edge_type = (
-                    get_similarity_relation_type(type1, type2, self.kg_config)
-                )
-                relation_prefix = f"{source_type}_{target_type}"
-                source_id, target_id = (
-                    (local_id_i, local_id_j)
-                    if type1 == source_type
-                    else (local_id_j, local_id_i)
-                )
-
                 if analysis_mode:
-                    candidate_pairs_for_analysis.append(
-                        (source_id, target_id, similarity, final_edge_type)
+                    candidate_pairs.append(
+                        (local_id_i, local_id_j, similarity, flag_key)
                     )
                 else:
-                    flags = self.config.relations.flags
-                    if flags.get(final_edge_type, False):
-                        thresholds = self.config.data_params.similarity_thresholds
-                        threshold = getattr(
-                            thresholds,
-                            relation_prefix,
-                            1.1,
+                    thresholds = self.config.data_params.similarity_thresholds
+                    threshold = getattr(thresholds, threshold_key, 1.1)
+                    if similarity > threshold:
+                        self._edges.append(
+                            [
+                                local_id_i,
+                                local_id_j,
+                                flag_key,
+                                "computed",
+                                float(similarity),
+                            ]
                         )
-                        if similarity > threshold:
-                            self._edges.append(
-                                [
-                                    source_id,
-                                    target_id,
-                                    final_edge_type,
-                                    "computed",
-                                    float(similarity),
-                                ]
-                            )
-                            edge_counts[final_edge_type] += 1
-                        if similarity > 0.5:
-                            logger.debug(
-                                f"      - Candidate Edge: ({local_id_i}, {local_id_j}), "
-                                f"Type: {final_edge_type}, "
-                                f"Similarity: {similarity:.4f}, "
-                                f"Threshold: {threshold}, "
-                                f"Passes?: {similarity > threshold}"
-                            )
+                        edge_counts[flag_key] += 1
+                    if similarity > 0.5:
+                        logger.debug(
+                            f"      - Candidate Edge: ({local_id_i}, {local_id_j}), "
+                            f"Type: {flag_key}, "
+                            f"Similarity: {similarity:.4f}, "
+                            f"Threshold: {threshold}, "
+                            f"Passes?: {similarity > threshold}"
+                        )
 
         if not analysis_mode:
             if edge_counts:
@@ -317,7 +318,7 @@ class HeteroGraphBuilder(GraphBuilder):
                     logger.info(f"      - {count} '{edge_type}' edges.")
             return None
         else:
-            return candidate_pairs_for_analysis
+            return candidate_pairs
 
     def get_graph(self) -> pd.DataFrame:
         """返回构建完成的图 DataFrame，并对 raw_score 列统一归一化。"""
@@ -376,19 +377,13 @@ class HeteroGraphBuilder(GraphBuilder):
             "    - [Builder] Applying 'strict' cold-start filter to background edges..."
         )
 
-        rel_types_dict = OmegaConf.to_container(
-            self.config.knowledge_graph.relation_types, resolve=True
-        )
-        if isinstance(rel_types_dict, dict):
-            interaction_rel_types = set(rel_types_dict.values())
-        else:
-            interaction_rel_types = set()
+        interaction_types = set(self.config.relations.interaction_edge_types)
 
         edges_to_keep = []
         num_removed = 0
         for edge in self._edges:
             source, target, edge_type = edge[0], edge[1], edge[2]
-            is_background = edge_type not in interaction_rel_types
+            is_background = edge_type not in interaction_types
             is_touching_cold = (source in self._cold_start_entity_ids) or (
                 target in self._cold_start_entity_ids
             )

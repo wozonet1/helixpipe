@@ -14,6 +14,18 @@ class RelationsConfig:
     # name: 用于识别这套关系配置的名称，例如 "ppi_and_similarity"。
     name: str = "default_relations"
 
+    # interaction_edge_types: 声明哪些 flag key 是"交互边"（非背景知识边）。
+    # 用于 strict 冷启动模式下的背景边过滤。
+    interaction_edge_types: list[str] = field(
+        default_factory=lambda: [
+            "drug_protein_interaction",
+            "ligand_protein_interaction",
+            "protein_protein_association",
+            "ligand_protein_inhibition",
+            "ligand_protein_catalysis",
+        ]
+    )
+
     # flags: 一个全局的开关字典。
     # - 键 (key): 最终要生成到图文件中的【边类型字符串】。
     # - 值 (value): 布尔值 (true/false)，决定是否启用该类型的边。
@@ -23,10 +35,10 @@ class RelationsConfig:
             # 默认的DTI/LPI关系
             "drug_protein_interaction": True,
             # 来自BRENDA的细粒度关系
-            "inhibits": False,
-            "catalyzes": False,
+            "ligand_protein_inhibition": False,
+            "ligand_protein_catalysis": False,
             # 来自STRING DB的PPI关系
-            "associated_with": False,
+            "protein_protein_association": False,
             # 相似性关系
             "drug_drug_similarity": False,
             "ligand_ligand_similarity": False,

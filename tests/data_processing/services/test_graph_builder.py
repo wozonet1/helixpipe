@@ -45,8 +45,22 @@ class TestHeteroGraphBuilder(unittest.TestCase):
                 "runtime": {"verbose": 1},
                 "knowledge_graph": {
                     "relation_types": {"default": "interacts_with"},
-                    "relation_templates": {
-                        "interaction": "{source_type}_{target_type}_interaction",
+                    "edge_ontology": {
+                        "drug_protein_interaction": {
+                            "source_type": "drug",
+                            "target_type": "protein",
+                            "base_relation": "interacts_with",
+                        },
+                        "drug_drug_similarity": {
+                            "source_type": "drug",
+                            "target_type": "drug",
+                            "base_relation": "similar_to",
+                        },
+                        "protein_protein_similarity": {
+                            "source_type": "protein",
+                            "target_type": "protein",
+                            "base_relation": "similar_to",
+                        },
                     },
                 },
                 "data_params": {
@@ -54,11 +68,12 @@ class TestHeteroGraphBuilder(unittest.TestCase):
                     "similarity_thresholds": {"drug_drug": 0.8, "protein_protein": 0.8},
                 },
                 "relations": {
+                    "interaction_edge_types": ["drug_protein_interaction"],
                     "flags": {
                         "drug_protein_interaction": True,
                         "drug_drug_similarity": True,
                         "protein_protein_similarity": True,
-                    }
+                    },
                 },
                 "training": {"coldstart": {"strictness": "informed"}},
                 "data_structure": {

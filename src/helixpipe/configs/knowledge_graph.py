@@ -12,7 +12,7 @@ class EntityMetaConfig:
 
 @dataclass
 class EntityTypeNames:
-    """定义项目中所有已知实体类型的权威名称字符串。"""
+    """定义项目中所有已知实体类型的权威名称字符串."""
 
     molecule: str = "molecule"
     protein: str = "protein"
@@ -26,35 +26,63 @@ class EntityTypeNames:
 
 @dataclass
 class RelationTypeNames:
-    """定义项目中所有已知“原始”关系类型的权威名称字符串。"""
+    """定义项目中所有已知"原始"关系类型的权威名称字符串."""
 
     default: str = "interacts_with"
     inhibits: str = "inhibits"
     catalyzes: str = "catalyzes"
     ppi: str = "associated_with"
+    similar_to: str = "similar_to"
 
 
 @dataclass
-class RelationTemplateNames:
-    """定义【派生】关系类型的命名模板。"""
+class EdgeDefinition:
+    """定义一条合法的图边:源类型 + 目标类型 + 原始关系."""
 
-    # {source_type} 和 {target_type} 将作为占位符
-    similarity: str = "{source_type}_{target_type}_similarity"
-    interaction: str = "{source_type}_{target_type}_interaction"
+    source_type: str
+    target_type: str
+    base_relation: str
 
 
 @dataclass
 class KnowledgeGraphConfig:
     """
-    【新增】定义知识图谱的逻辑/语义层。
-    它描述了图中有哪些类型的实体和概念。
+    【新增】定义知识图谱的逻辑/语义层.
+    它描述了图中有哪些类型的实体和概念.
     """
 
     # 实体类型名称的官方注册表
     entity_types: EntityTypeNames = field(default_factory=EntityTypeNames)
     relation_types: RelationTypeNames = field(default_factory=RelationTypeNames)
-    relation_templates: RelationTemplateNames = field(
-        default_factory=RelationTemplateNames
+    edge_ontology: dict[str, EdgeDefinition] = field(
+        default_factory=lambda: {
+            # 交互边（名词短语）
+            "drug_protein_interaction": EdgeDefinition(
+                "drug", "protein", "interacts_with"
+            ),
+            "ligand_protein_interaction": EdgeDefinition(
+                "ligand", "protein", "interacts_with"
+            ),
+            "protein_protein_association": EdgeDefinition(
+                "protein", "protein", "associated_with"
+            ),
+            # BRENDA 细粒度（名词短语）
+            "ligand_protein_inhibition": EdgeDefinition(
+                "ligand", "protein", "inhibits"
+            ),
+            "ligand_protein_catalysis": EdgeDefinition(
+                "ligand", "protein", "catalyzes"
+            ),
+            # 相似性边
+            "drug_drug_similarity": EdgeDefinition("drug", "drug", "similar_to"),
+            "ligand_ligand_similarity": EdgeDefinition(
+                "ligand", "ligand", "similar_to"
+            ),
+            "drug_ligand_similarity": EdgeDefinition("drug", "ligand", "similar_to"),
+            "protein_protein_similarity": EdgeDefinition(
+                "protein", "protein", "similar_to"
+            ),
+        }
     )
     # TODO: 整理
     entity_meta: dict[str, EntityMetaConfig] = field(
@@ -75,3 +103,24 @@ class KnowledgeGraphConfig:
         }
     )
     type_mapping_strategy: Optional[dict[str, str]] = None
+
+
+def build_routing_table(
+    edge_ontology: dict[str, EdgeDefinition],
+) -> dict[tuple[str, str, str], str]:
+    """构建反向路由表: (source_type, target_type, base_relation) -> flag_key。"""
+    return {
+        (e.source_type, e.target_type, e.base_relation): k
+        for k, e in edge_ontology.items()
+    }
+
+
+def build_similarity_lookup(
+    edge_ontology: dict[str, EdgeDefinition],
+) -> dict[str, tuple[str, EdgeDefinition]]:
+    """构建相似边工厂: entity_type -> (flag_key, EdgeDefinition)。"""
+    return {
+        e.source_type: (k, e)
+        for k, e in edge_ontology.items()
+        if e.source_type == e.target_type and e.base_relation == "similar_to"
+    }

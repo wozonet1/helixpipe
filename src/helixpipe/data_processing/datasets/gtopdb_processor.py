@@ -86,18 +86,21 @@ class GtopdbProcessor(BaseProcessor):
 
         final_df = pd.DataFrame()
 
+        # 提前读取 endogenous_flag（后续 source_type 赋值依赖此列）
+        endogenous_col = self.external_schema.get_col("interactions.endogenous_flag")
+        final_df["endogenous_flag"] = df[endogenous_col]
+
         # --- 核心规范化列 ---
         entity_names = self.config.knowledge_graph.entity_types
 
         # 1. Source (Molecule)
-        # 我们不再在这里重命名，而是直接赋值给新列
         final_df[self.schema.source_id] = df[
             self.external_schema.get_col("ligands.molecule_id")
         ]
         final_df[self.schema.source_type] = np.where(
-            df["endogenous_flag"],  # 条件: if endogenous_flag is True
-            entity_names.ligand_endo,  # 值为 True 时的结果
-            entity_names.ligand_exo,  # 值为 False 时的结果
+            final_df["endogenous_flag"],
+            entity_names.ligand_endo,
+            entity_names.ligand_exo,
         )
 
         # 2. Target (Protein)
@@ -125,9 +128,6 @@ class GtopdbProcessor(BaseProcessor):
         # 5. 用于下一步过滤的领域特定信息
         final_df[self.schema.raw_score] = df[
             self.external_schema.get_col("interactions.affinity")
-        ]
-        final_df["endogenous_flag"] = df[
-            self.external_schema.get_col("interactions.endogenous_flag")
         ]
 
         return final_df
