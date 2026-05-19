@@ -48,6 +48,8 @@ _examples/
 # ===================================================================
 # Ignore the entire data directory by default
 data/
+*.gz
+fake_data*/
 
 # But, DO NOT ignore the data configurations stored within the conf/ directory
 !conf/data/
@@ -61,6 +63,7 @@ data/
 *.tsv
 *.md
 *.png
+*.xml
 
 !requirements.txt
 # ===================================================================

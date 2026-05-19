@@ -7,4 +7,4 @@ auxiliary_datasets:
   - brenda
   - stringdb
 
-name: gtopdb_brenda_aux
+name: gtopdb_brenda_stringdb_aux
