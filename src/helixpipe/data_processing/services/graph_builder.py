@@ -187,12 +187,33 @@ class HeteroGraphBuilder(GraphBuilder):
                 logger.info(f"      - {count} '{edge_type}' edges.")
 
     def add_molecule_similarity_edges(self) -> None:
-        """调用ANN方法计算并添加分子相似性边。"""
-        self._add_similarity_edges_ann(
-            entity_type="molecule",
-            embeddings=self.molecule_embeddings,
-            k=self.config.data_params.similarity_top_k,
-        )
+        """按具体分子子类型（drug, ligand 等）分别计算并添加相似性边。"""
+        entity_meta = getattr(self.kg_config, "entity_meta", None) or {}
+        molecule_subtypes = {
+            t for t, m in entity_meta.items() if m.metatype == "molecule"
+        }
+
+        type_counts: dict[str, int] = {}
+        for _lid, etype in self.local_id_to_type.items():
+            if etype in molecule_subtypes:
+                type_counts[etype] = type_counts.get(etype, 0) + 1
+
+        offset = 0
+        for etype, count in type_counts.items():
+            flag_key = self._routing_table.get((etype, etype, "similar_to"))
+            if flag_key is None:
+                continue
+            flags = self.config.relations.flags
+            if not flags.get(flag_key, False):
+                continue
+            chunk = self.molecule_embeddings[offset : offset + count]
+            self._add_similarity_edges_ann(
+                entity_type=etype,
+                embeddings=chunk,
+                k=self.config.data_params.similarity_top_k,
+                id_offset=offset,
+            )
+            offset += count
 
     def add_protein_similarity_edges(self) -> None:
         """调用ANN方法计算并添加蛋白质相似性边。"""
@@ -200,6 +221,7 @@ class HeteroGraphBuilder(GraphBuilder):
             entity_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
+            id_offset=self.protein_id_offset,
         )
 
     @overload
@@ -209,6 +231,7 @@ class HeteroGraphBuilder(GraphBuilder):
         entity_type: str,
         embeddings: torch.Tensor,
         k: int,
+        id_offset: int = ...,
         analysis_mode: Literal[True],
     ) -> list[SimilarityResult]: ...
 
@@ -219,6 +242,7 @@ class HeteroGraphBuilder(GraphBuilder):
         entity_type: str,
         embeddings: torch.Tensor,
         k: int,
+        id_offset: int = ...,
         analysis_mode: Literal[False] = False,
     ) -> None: ...
 
@@ -227,6 +251,7 @@ class HeteroGraphBuilder(GraphBuilder):
         entity_type: str,
         embeddings: torch.Tensor,
         k: int,
+        id_offset: int = 0,
         analysis_mode: bool = False,
     ) -> Union[list[SimilarityResult], None]:
         """
@@ -267,7 +292,6 @@ class HeteroGraphBuilder(GraphBuilder):
         if distances is None or indices is None:
             return [] if analysis_mode else None
 
-        id_offset = 0 if entity_type == "molecule" else self.protein_id_offset
         edge_counts: DefaultDict[str, int] = defaultdict(int)
         candidate_pairs: list[SimilarityResult] = []
 
@@ -409,17 +433,36 @@ class HeteroGraphBuilder(GraphBuilder):
             "\n--- [HeteroGraphBuilder] Running in ANALYSIS-ONLY mode for similarities..."
         )
 
-        mol_sim_pairs = self._add_similarity_edges_ann(
-            entity_type="molecule",
-            embeddings=self.molecule_embeddings,
-            k=self.config.data_params.similarity_top_k,
-            analysis_mode=True,
-        )
+        # Split molecule embeddings by concrete type for analysis
+        entity_meta = getattr(self.kg_config, "entity_meta", None) or {}
+        molecule_subtypes = {
+            t for t, m in entity_meta.items() if m.metatype == "molecule"
+        }
+        type_counts: dict[str, int] = {}
+        for _lid, etype in self.local_id_to_type.items():
+            if etype in molecule_subtypes:
+                type_counts[etype] = type_counts.get(etype, 0) + 1
+
+        mol_sim_pairs: list[SimilarityResult] = []
+        offset = 0
+        for etype, count in type_counts.items():
+            chunk = self.molecule_embeddings[offset : offset + count]
+            pairs = self._add_similarity_edges_ann(
+                entity_type=etype,
+                embeddings=chunk,
+                k=self.config.data_params.similarity_top_k,
+                id_offset=offset,
+                analysis_mode=True,
+            )
+            if pairs:
+                mol_sim_pairs.extend(pairs)
+            offset += count
 
         prot_sim_pairs = self._add_similarity_edges_ann(
             entity_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
+            id_offset=self.protein_id_offset,
             analysis_mode=True,
         )
 

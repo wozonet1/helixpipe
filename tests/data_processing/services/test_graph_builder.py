@@ -62,6 +62,10 @@ class TestHeteroGraphBuilder(unittest.TestCase):
                             "base_relation": "similar_to",
                         },
                     },
+                    "entity_meta": {
+                        "drug": {"metatype": "molecule", "priority": 0},
+                        "protein": {"metatype": "protein", "priority": 19},
+                    },
                 },
                 "data_params": {
                     "similarity_top_k": 10,
@@ -112,7 +116,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
 
         # 定义模拟方法的行为：直接向builder实例的_edges列表添加我们想要的边
         def add_fake_edges(self_builder, entity_type, **kwargs):
-            if entity_type == "molecule":
+            if entity_type == "drug":
                 # 添加一条训练集内部的 drug-drug 边
                 self_builder._edges.append(
                     [0, 1, "drug_drug_similarity", "computed", 0.92]
@@ -174,7 +178,7 @@ class TestHeteroGraphBuilder(unittest.TestCase):
 
         # 模拟方法的行为与上面完全相同
         def add_fake_edges(self_builder, entity_type, **kwargs):
-            if entity_type == "molecule":
+            if entity_type == "drug":
                 self_builder._edges.append(
                     [0, 1, "drug_drug_similarity", "computed", 0.92]
                 )
