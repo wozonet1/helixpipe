@@ -191,9 +191,9 @@ class HeteroGraphBuilder(GraphBuilder):
 
     def add_molecule_similarity_edges(self) -> None:
         """按具体分子子类型（drug, ligand 等）分别计算并添加相似性边。"""
-        entity_meta = getattr(self.kg_config, "node_ontology", None) or {}
+        node_ontology = getattr(self.kg_config, "node_ontology", None) or {}
         molecule_subtypes = {
-            t for t, m in entity_meta.items() if m.category == "molecule"
+            t for t, m in node_ontology.items() if m.category == "molecule"
         }
 
         type_counts: dict[str, int] = {}
@@ -211,7 +211,7 @@ class HeteroGraphBuilder(GraphBuilder):
                 continue
             chunk = self.molecule_embeddings[offset : offset + count]
             self._add_similarity_edges_ann(
-                entity_type=etype,
+                node_type=etype,
                 embeddings=chunk,
                 k=self.config.data_params.similarity_top_k,
                 id_offset=offset,
@@ -221,7 +221,7 @@ class HeteroGraphBuilder(GraphBuilder):
     def add_protein_similarity_edges(self) -> None:
         """调用ANN方法计算并添加蛋白质相似性边。"""
         self._add_similarity_edges_ann(
-            entity_type="protein",
+            node_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
             id_offset=self.protein_id_offset,
@@ -232,7 +232,7 @@ class HeteroGraphBuilder(GraphBuilder):
     def _add_similarity_edges_ann(
         self,
         *,
-        entity_type: str,
+        node_type: NodeType,
         embeddings: torch.Tensor,
         k: int,
         id_offset: int = ...,
@@ -244,7 +244,7 @@ class HeteroGraphBuilder(GraphBuilder):
     def _add_similarity_edges_ann(
         self,
         *,
-        entity_type: str,
+        node_type: NodeType,
         embeddings: torch.Tensor,
         k: int,
         id_offset: int = ...,
@@ -254,7 +254,7 @@ class HeteroGraphBuilder(GraphBuilder):
 
     def _add_similarity_edges_ann(
         self,
-        entity_type: str,
+        node_type: NodeType,
         embeddings: torch.Tensor,
         k: int,
         id_offset: int = 0,
@@ -267,14 +267,12 @@ class HeteroGraphBuilder(GraphBuilder):
         - 分析模式：返回所有候选相似度对的列表。
         """
         # 从路由表直接获取 flag_key 和 threshold_key
-        flag_key = self._routing_table.get((entity_type, entity_type, "similar_to"))
+        flag_key = self._routing_table.get((node_type, node_type, "similar_to"))
         if flag_key is None:
-            logger.warning(
-                f"No similarity edge defined for entity_type '{entity_type}'"
-            )
+            logger.warning(f"No similarity edge defined for node_type '{node_type}'")
             return None if not analysis_mode else []
 
-        threshold_key = f"{entity_type}_{entity_type}"
+        threshold_key = f"{node_type}_{node_type}"
 
         # flag 检查提到循环外
         flags = self.config.relations.flags
@@ -283,7 +281,7 @@ class HeteroGraphBuilder(GraphBuilder):
 
         if not analysis_mode:
             logger.info(
-                f"\n    -> Calculating '{entity_type}' similarities using ANN (Faiss) for Top-{k} neighbors..."
+                f"\n    -> Calculating '{node_type}' similarities using ANN (Faiss) for Top-{k} neighbors..."
             )
 
         num_embeddings = embeddings.shape[0]
@@ -303,7 +301,7 @@ class HeteroGraphBuilder(GraphBuilder):
         candidate_pairs: list[SimilarityResult] = []
 
         logger.debug(
-            f"\n    --- [DEBUG] Inside _add_similarity_edges_ann for '{entity_type}' ---"
+            f"\n    --- [DEBUG] Inside _add_similarity_edges_ann for '{node_type}' ---"
         )
         logger.debug(
             f"    - Thresholds dictionary being used: {self.config.data_params.similarity_thresholds}"
@@ -441,9 +439,9 @@ class HeteroGraphBuilder(GraphBuilder):
         )
 
         # Split molecule embeddings by concrete type for analysis
-        entity_meta = getattr(self.kg_config, "node_ontology", None) or {}
+        node_ontology = getattr(self.kg_config, "node_ontology", None) or {}
         molecule_subtypes = {
-            t for t, m in entity_meta.items() if m.category == "molecule"
+            t for t, m in node_ontology.items() if m.category == "molecule"
         }
         type_counts: dict[str, int] = {}
         for _lid, etype in self.local_id_to_type.items():
@@ -455,7 +453,7 @@ class HeteroGraphBuilder(GraphBuilder):
         for etype, count in type_counts.items():
             chunk = self.molecule_embeddings[offset : offset + count]
             pairs = self._add_similarity_edges_ann(
-                entity_type=etype,
+                node_type=etype,
                 embeddings=chunk,
                 k=self.config.data_params.similarity_top_k,
                 id_offset=offset,
@@ -466,7 +464,7 @@ class HeteroGraphBuilder(GraphBuilder):
             offset += count
 
         prot_sim_pairs = self._add_similarity_edges_ann(
-            entity_type="protein",
+            node_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
             id_offset=self.protein_id_offset,

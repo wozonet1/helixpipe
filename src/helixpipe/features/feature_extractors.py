@@ -5,7 +5,7 @@ from typing import Any
 import torch
 from transformers import AutoModel, AutoTokenizer, EsmModel
 
-from helixpipe.typing import SMILES, AppConfig, FeatureDict, ProteinSequence
+from helixpipe.typing import SMILES, AppConfig, FeatureDict, NodeType, ProteinSequence
 
 from .base_extractor import BaseFeatureExtractor  # 导入我们的新基类
 
@@ -73,15 +73,15 @@ class ChembertaFeatureExtractor(BaseFeatureExtractor):
 
 # --- 高阶分派函数 ---
 def extract_features(
-    entity_type: str, config: AppConfig, device, **kwargs
+    node_type: NodeType, config: AppConfig, device, **kwargs
 ) -> FeatureDict:
-    """一个高阶函数，根据 entity_type 动态选择并运行正确的提取器。"""
+    """一个高阶函数，根据 node_type 动态选择并运行正确的提取器。"""
     extractor: BaseFeatureExtractor
-    if entity_type == "protein":
-        extractor = EsmFeatureExtractor(entity_type, config, device)
+    if node_type == "protein":
+        extractor = EsmFeatureExtractor(node_type, config, device)
         return extractor.extract(**kwargs)
-    elif entity_type == "molecule":
-        extractor = ChembertaFeatureExtractor(entity_type, config, device)
+    elif node_type == "molecule":
+        extractor = ChembertaFeatureExtractor(node_type, config, device)
         return extractor.extract(**kwargs)
     else:
-        raise ValueError(f"Unknown entity type for feature extraction: {entity_type}")
+        raise ValueError(f"Unknown entity type for feature extraction: {node_type}")

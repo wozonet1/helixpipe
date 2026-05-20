@@ -48,8 +48,10 @@ _examples/
 # ===================================================================
 # Ignore the entire data directory by default
 data/
+data
 *.gz
 fake_data*/
+analysis_outputs
 
 # But, DO NOT ignore the data configurations stored within the conf/ directory
 !conf/data/

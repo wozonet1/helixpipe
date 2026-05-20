@@ -95,7 +95,7 @@ class IDMapper:
         # --- 3. 初始化内部状态变量 ---
         self.is_finalized = False
         self._node_profiles: dict[AuthID, NodeProfile] = {}
-        self.nodes_by_type: dict[str, list[AuthID]] = defaultdict(list)
+        self.nodes_by_type: dict[NodeType, list[AuthID]] = defaultdict(list)
         self._logic_id_to_type_map: dict[LogicID, NodeType] = {}
         self._logic_id_to_auth_id_map: dict[LogicID, AuthID] = {}
         self._auth_id_to_logic_id_map: dict[AuthID, LogicID] = {}
@@ -365,7 +365,7 @@ class IDMapper:
             raise RuntimeError("IDMapper must be finalized before querying counts.")
         return len(self._logic_id_to_auth_id_map)
 
-    def get_num_nodes(self, node_type: str) -> int:
+    def get_num_nodes(self, node_type: NodeType) -> int:
         """
         获取指定【最终】节点类型的节点数量。
 
@@ -381,13 +381,13 @@ class IDMapper:
             )
         return len(self.nodes_by_type.get(node_type, []))
 
-    def get_ordered_ids(self, node_type: str) -> list[AuthID]:
+    def get_ordered_ids(self, node_type: NodeType) -> list[AuthID]:
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
         return self.nodes_by_type.get(node_type, [])
 
     @property
-    def node_types(self) -> list[str]:
+    def node_types(self) -> list[NodeType]:
         """获取所有最终存在的、排序后的节点类型列表。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
@@ -401,7 +401,7 @@ class IDMapper:
         return self._logic_id_to_auth_id_map
 
     @property
-    def logic_id_to_type_map(self) -> dict[LogicID, str]:
+    def logic_id_to_type_map(self) -> dict[LogicID, NodeType]:
         """获取 逻辑ID -> 节点类型 的映射字典。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
@@ -414,10 +414,10 @@ class IDMapper:
             raise RuntimeError("IDMapper must be finalized first.")
         return self._auth_id_to_logic_id_map
 
-    def is_molecule(self, node_type: str) -> bool:
+    def is_molecule(self, node_type: NodeType) -> bool:
         """通过查询配置，检查一个节点类型是否属于“分子”大类。"""
         return node_type in self._molecule_subtypes
 
-    def is_protein(self, node_type: str) -> bool:
+    def is_protein(self, node_type: NodeType) -> bool:
         """通过查询配置，检查一个节点类型是否属于“蛋白质/基因”大类。"""
         return node_type in self._protein_subtypes

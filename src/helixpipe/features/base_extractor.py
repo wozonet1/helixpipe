@@ -10,7 +10,7 @@ import torch
 from tqdm import tqdm
 
 import helixlib as hx
-from helixpipe.typing import AppConfig, AuthID
+from helixpipe.typing import AppConfig, AuthID, NodeType
 from helixpipe.utils import get_path
 
 logger = logging.getLogger(__name__)
@@ -21,19 +21,19 @@ class BaseFeatureExtractor(ABC):
     一个通用的、基于“每个实体一个缓存文件”策略的特征提取器框架 (模板方法模式)。
     """
 
-    def __init__(self, entity_type: str, config: AppConfig, device: str) -> None:
-        self.entity_type = entity_type
+    def __init__(self, node_type: NodeType, config: AppConfig, device: str) -> None:
+        self.node_type = node_type
         self.config = config
         self.device = device
 
         # 1. 读取通用配置
         try:
-            entity_cfg = self.config.data_params.feature_extractors[entity_type]
+            entity_cfg = self.config.data_params.feature_extractors[node_type]
             self.model_name = entity_cfg.model_name
             self.batch_size = entity_cfg.batch_size
         except KeyError:
             raise ValueError(
-                f"No feature extractor configuration found for entity type '{entity_type}'."
+                f"No feature extractor configuration found for entity type '{node_type}'."
             )
 
         # 2. 准备缓存路径工厂
@@ -41,7 +41,7 @@ class BaseFeatureExtractor(ABC):
         self._cache_path_factory = get_path(
             config,
             "cache.features.template",
-            entity_type=f"{entity_type}s",  # e.g., 'proteins', 'molecules'
+            node_type=f"{node_type}s",  # e.g., 'proteins', 'molecules'
             model_name=safe_model_name,
         )
 
@@ -53,7 +53,7 @@ class BaseFeatureExtractor(ABC):
         force_regenerate: bool = False,
     ) -> dict[Any, torch.Tensor]:
         logger.info(
-            f"\n--> [Generic Extractor] Processing {len(authoritative_ids)} {self.entity_type}s using model '{self.model_name}'..."
+            f"\n--> [Generic Extractor] Processing {len(authoritative_ids)} {self.node_type}s using model '{self.model_name}'..."
         )
 
         results_dict: dict[Any, torch.Tensor] = {}
@@ -99,7 +99,7 @@ class BaseFeatureExtractor(ABC):
 
             progress_bar = tqdm(
                 range(0, len(missed_data), self.batch_size),
-                desc=f"      {self.entity_type.capitalize()} Batches",
+                desc=f"      {self.node_type.capitalize()} Batches",
             )
 
             for i in progress_bar:
@@ -127,7 +127,7 @@ class BaseFeatureExtractor(ABC):
                     torch.save(embedding, cache_path)
 
         logger.info(
-            f"--> [{self.entity_type.capitalize()} Extractor] Processing complete."
+            f"--> [{self.node_type.capitalize()} Extractor] Processing complete."
         )
         return results_dict
 

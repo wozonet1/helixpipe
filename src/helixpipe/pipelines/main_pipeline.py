@@ -34,6 +34,7 @@ from helixpipe.typing import (
     AppConfig,
     AuthID,
     FeatureDict,
+    NodeCategory,
     ProcessorOutputs,
 )
 from helixpipe.utils import get_path
@@ -281,15 +282,15 @@ def _stage6_generate_features(
     ordered_molecule_ids: list[CID] = []
     ordered_protein_ids: list[PID] = []
 
-    entity_types = id_mapper.entity_types
-    for entity_type in entity_types:
-        if id_mapper.is_molecule(entity_type):
+    node_types = id_mapper.node_types
+    for node_type in node_types:
+        if id_mapper.is_molecule(node_type):
             ordered_molecule_ids.extend(
-                cast(list[CID], id_mapper.get_ordered_ids(entity_type))
+                cast(list[CID], id_mapper.get_ordered_ids(node_type))
             )
-        elif id_mapper.is_protein(entity_type):
+        elif id_mapper.is_protein(node_type):
             ordered_protein_ids.extend(
-                cast(list[PID], id_mapper.get_ordered_ids(entity_type))
+                cast(list[PID], id_mapper.get_ordered_ids(node_type))
             )
 
     structure_map = entities_with_structures.set_index("entity_id")["structure"]
@@ -304,7 +305,7 @@ def _stage6_generate_features(
     molecule_features_dict = {}
     if ordered_molecule_ids:
         molecule_features_dict = extract_features(
-            entity_type="molecule",
+            node_type="molecule",
             config=config,
             device=device,
             # [修复] 传入有序的 ID 列表
@@ -316,7 +317,7 @@ def _stage6_generate_features(
     protein_features_dict = {}
     if ordered_protein_ids:
         protein_features_dict = extract_features(
-            entity_type="protein",
+            node_type="protein",
             config=config,
             device=device,
             # [修复] 传入有序的 ID 列表
@@ -327,7 +328,9 @@ def _stage6_generate_features(
 
     # --- 3. 按顺序组装最终的特征矩阵 (您的优秀重构) ---
     def extract_ordered_embeddings(
-        ordered_ids: Sequence[AuthID], features_dict: FeatureDict, meta: str
+        ordered_ids: Sequence[AuthID],
+        features_dict: FeatureDict,
+        node_category: NodeCategory,
     ) -> list[torch.Tensor]:
         ordered_embeddings = []
         for entity_id in ordered_ids:
@@ -335,7 +338,7 @@ def _stage6_generate_features(
             if feature is None:
                 # 提供了更具体的错误信息
                 raise RuntimeError(
-                    f"Feature extraction failed for {meta} entity with ID: {entity_id}."
+                    f"Feature extraction failed for {node_category} node with ID: {entity_id}."
                 )
             ordered_embeddings.append(feature)
         return ordered_embeddings
@@ -343,12 +346,12 @@ def _stage6_generate_features(
     ordered_mol_embeddings = extract_ordered_embeddings(
         ordered_ids=ordered_molecule_ids,
         features_dict=molecule_features_dict,
-        meta="molecule",
+        node_category="molecule",
     )
     ordered_prot_embeddings = extract_ordered_embeddings(
         ordered_ids=ordered_protein_ids,
         features_dict=protein_features_dict,
-        meta="protein",
+        node_category="protein",
     )
     molecule_embeddings = (
         torch.stack(ordered_mol_embeddings)

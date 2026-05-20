@@ -359,7 +359,7 @@ def validate_and_filter_entities(
     if entities_df.empty:
         return pd.DataFrame()
 
-    entity_types = config.knowledge_graph.node_types
+    node_types = config.knowledge_graph.node_types
     validated_indices = []
 
     # --- 分子部分 ---
@@ -370,10 +370,10 @@ def validate_and_filter_entities(
     #       'protein' metatype，但新增 gene/disease processor 时会绕过所有校验。
     molecule_mask = entities_df["entity_type"].isin(
         [
-            entity_types.drug,
-            entity_types.ligand,
-            entity_types.ligand_endo,
-            entity_types.ligand_exo,
+            node_types.drug,
+            node_types.ligand,
+            node_types.ligand_endo,
+            node_types.ligand_exo,
         ]
     ) | (entities_df["entity_type"] == "molecule")
 
@@ -393,7 +393,7 @@ def validate_and_filter_entities(
         )
 
     # --- 蛋白质部分 ---
-    protein_mask = entities_df["entity_type"] == entity_types.protein
+    protein_mask = entities_df["entity_type"] == node_types.protein
     if protein_mask.any():
         if config.runtime.verbose > 0:
             logger.info(f"  -> Validating {protein_mask.sum()} protein entities...")

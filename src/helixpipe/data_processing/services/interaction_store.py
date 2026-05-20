@@ -90,10 +90,11 @@ class InteractionStore:
         t_id_col, t_type_col = self._schema.target_id, self._schema.target_type
 
         # 1. 准备优先级映射
-        entity_meta = self._config.knowledge_graph.node_ontology
-        # 创建一个从 entity_type -> priority 的字典，对于未知类型给予一个高优先级
+        node_ontology = self._config.knowledge_graph.node_ontology
+        # 创建一个从 node_type -> priority 的字典，对于未知类型给予一个高优先级
         priority_map = {
-            entity_type: meta.priority for entity_type, meta in entity_meta.items()
+            node_type: node_def.priority
+            for node_type, node_def in node_ontology.items()
         }
         unknown_priority = 999
 

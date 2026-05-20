@@ -15,7 +15,7 @@ import helixlib as hx
 from helixpipe.configs import register_all_schemas
 
 # 导入所有需要的项目内部模块
-from helixpipe.typing import AppConfig
+from helixpipe.typing import AppConfig, NodeType
 from helixpipe.utils import get_path, register_hydra_resolvers
 
 # 在所有Hydra操作之前，执行全局注册
@@ -25,7 +25,7 @@ register_hydra_resolvers()
 
 def process_and_plot_embeddings(
     embeddings: np.ndarray,
-    entity_type: str,
+    node_type: NodeType,
     output_dir: Path,
     config: AppConfig,
     n_samples: int = 5000,
@@ -36,7 +36,7 @@ def process_and_plot_embeddings(
     一个辅助函数，负责对给定的嵌入进行采样、降维、聚类和绘图。
     """
     print(
-        f"\n--- [Visualizer] Processing {entity_type} embeddings ({len(embeddings)} total)..."
+        f"\n--- [Visualizer] Processing {node_type} embeddings ({len(embeddings)} total)..."
     )
     if len(embeddings) == 0:
         print("    - No embeddings to process. Skipping.")
@@ -88,14 +88,14 @@ def process_and_plot_embeddings(
     )
 
     title = (
-        f"UMAP Projection of {entity_type} Embedding Space ({n_samples} samples)\n"
+        f"UMAP Projection of {node_type} Embedding Space ({n_samples} samples)\n"
         f"Colors indicate K-Means clusters (k={n_clusters})"
     )
     ax.set_title(title, fontsize=16, fontweight="bold")
     ax.set_xlabel("UMAP Dimension 1")
     ax.set_ylabel("UMAP Dimension 2")
 
-    output_path = output_dir / f"{entity_type.lower()}_embedding_space_umap.png"
+    output_path = output_dir / f"{node_type.lower()}_embedding_space_umap.png"
     plt.tight_layout()
     plt.savefig(output_path, dpi=300)
     plt.close(fig)
@@ -142,7 +142,7 @@ def main(cfg: AppConfig) -> None:
         # 为分子和蛋白质分别进行可视化
         process_and_plot_embeddings(
             embeddings=molecule_embeddings,
-            entity_type="Molecule",
+            node_type="Molecule",
             output_dir=output_dir,
             config=cfg,
             seed=cfg.runtime.seed,
@@ -150,7 +150,7 @@ def main(cfg: AppConfig) -> None:
 
         process_and_plot_embeddings(
             embeddings=protein_embeddings,
-            entity_type="Protein",
+            node_type="Protein",
             output_dir=output_dir,
             config=cfg,
             seed=cfg.runtime.seed,

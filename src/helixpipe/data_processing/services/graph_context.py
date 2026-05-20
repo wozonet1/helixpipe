@@ -102,12 +102,10 @@ def build_local_id_to_type(
     """根据局部→全局映射，查询 IDMapper 构建局部 ID→类型的字典。"""
     result: dict[LocalID, NodeType] = {}
     for local_id, global_id in enumerate(local_to_global):
-        meta = id_mapper.get_profile_by_logic_id(global_id)
-        if meta is None:
-            raise RuntimeError(
-                f"Failed to get entity profile for logic ID: {global_id}"
-            )
-        result[local_id] = meta.node_type
+        profile = id_mapper.get_profile_by_logic_id(global_id)
+        if profile is None:
+            raise RuntimeError(f"Failed to get node profile for logic ID: {global_id}")
+        result[local_id] = profile.node_type
     return result
 
 
