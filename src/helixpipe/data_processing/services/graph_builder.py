@@ -225,7 +225,6 @@ class HeteroGraphBuilder(GraphBuilder):
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
             id_offset=self.protein_id_offset,
-            id_offset=self.protein_id_offset,
         )
 
     @overload
@@ -235,7 +234,6 @@ class HeteroGraphBuilder(GraphBuilder):
         node_type: NodeType,
         embeddings: torch.Tensor,
         k: int,
-        id_offset: int = ...,
         id_offset: int = ...,
         analysis_mode: Literal[True],
     ) -> list[SimilarityResult]: ...
@@ -248,7 +246,6 @@ class HeteroGraphBuilder(GraphBuilder):
         embeddings: torch.Tensor,
         k: int,
         id_offset: int = ...,
-        id_offset: int = ...,
         analysis_mode: Literal[False] = False,
     ) -> None: ...
 
@@ -257,7 +254,6 @@ class HeteroGraphBuilder(GraphBuilder):
         node_type: NodeType,
         embeddings: torch.Tensor,
         k: int,
-        id_offset: int = 0,
         id_offset: int = 0,
         analysis_mode: bool = False,
     ) -> Union[list[SimilarityResult], None]:
@@ -467,7 +463,6 @@ class HeteroGraphBuilder(GraphBuilder):
             node_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
-            id_offset=self.protein_id_offset,
             id_offset=self.protein_id_offset,
             analysis_mode=True,
         )
