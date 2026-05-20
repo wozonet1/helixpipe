@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from helixpipe.typing import SourceDataset
+
 # --------------------------------------------------------------------------
 # 这些是嵌套在主 DataStructureConfig 内部的、更小的配置块
 # --------------------------------------------------------------------------
@@ -292,7 +294,7 @@ class SchemaConfig:
 @dataclass
 class DataStructureConfig:
     name: str = "baseline"
-    primary_dataset: str = "default_dataset"
+    primary_dataset: SourceDataset = "default_dataset"
 
     # 【核心修正】
     filenames: FilenamesConfig = FilenamesConfig()

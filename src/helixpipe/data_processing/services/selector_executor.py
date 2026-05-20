@@ -12,6 +12,7 @@ if TYPE_CHECKING:
         AuthID,
         EntitySelectorConfig,
         InteractionSelectorConfig,
+        NodeProfile,
     )
 
     from .id_mapper import IDMapper
@@ -56,9 +57,9 @@ class SelectorExecutor:
                     f"  [DEBUG-PROBE] InteractionStore ID Samples: Source={sample_s_id} (type={type(sample_s_id)}), Target={sample_t_id} (type={type(sample_t_id)})"
                 )
                 # 检查 IDMapper 中是否存在
-                s_meta = self.id_mapper.get_meta_by_auth_id(sample_s_id)
+                s_profile = self.id_mapper.get_profile_by_auth_id(sample_s_id)
                 logger.debug(
-                    f"  [DEBUG-PROBE] IDMapper lookup for Source ID '{sample_s_id}': {s_meta}"
+                    f"  [DEBUG-PROBE] IDMapper lookup for Source ID '{sample_s_id}': {s_profile}"
                 )
 
                 logger.debug(
@@ -99,58 +100,54 @@ class SelectorExecutor:
             return pd.Series(True, index=entity_id_column.index)
 
         unique_ids = entity_id_column.dropna().unique()
-        meta_cache = {}
+        profile_cache = {}
         for auth_id in unique_ids:
             # 1. 尝试直接查找
-            meta = self.id_mapper.get_meta_by_auth_id(auth_id)
+            profile = self.id_mapper.get_profile_by_auth_id(auth_id)
 
             # 2. 如果没找到，且是浮点数（例如 123.0），尝试转为 int 查找
-            if meta is None and isinstance(auth_id, float) and auth_id.is_integer():
-                meta = self.id_mapper.get_meta_by_auth_id(int(auth_id))
+            if profile is None and isinstance(auth_id, float) and auth_id.is_integer():
+                profile = self.id_mapper.get_profile_by_auth_id(int(auth_id))
 
             # 3. 如果没找到，且是字符串数字（例如 "123"），尝试转为 int 查找
-            if meta is None and isinstance(auth_id, str) and auth_id.isdigit():
-                meta = self.id_mapper.get_meta_by_auth_id(int(auth_id))
+            if profile is None and isinstance(auth_id, str) and auth_id.isdigit():
+                profile = self.id_mapper.get_profile_by_auth_id(int(auth_id))
 
-            meta_cache[auth_id] = meta
-            if meta is None and self.verbose:
+            profile_cache[auth_id] = profile
+            if profile is None and self.verbose:
                 logger.debug(
-                    f"Failed to find meta for ID: {auth_id} (type: {type(auth_id)})"
+                    f"Failed to find profile for ID: {auth_id} (type: {type(auth_id)})"
                 )
         match_map = {}
-        for uid, meta in meta_cache.items():
-            if meta is None:
+        for uid, profile in profile_cache.items():
+            if profile is None:
                 # 核心规则：如果一个实体没有元数据，它不可能匹配任何有具体要求的选择器。
                 # 只有当选择器为空时，它才可能“通过”（返回True）。
                 match_map[uid] = False
             else:
-                # 只有在 meta 存在时，才调用纯净版的匹配函数
-                match_map[uid] = self._entity_meta_matches_selector(meta, selector)
+                # 只有在 profile 存在时，才调用纯净版的匹配函数
+                match_map[uid] = self._entity_profile_matches_selector(
+                    profile, selector
+                )
 
         return entity_id_column.map(match_map).fillna(False)
 
-    def _entity_meta_matches_selector(
-        self, meta: dict, selector: EntitySelectorConfig
+    def _entity_profile_matches_selector(
+        self, profile: NodeProfile, selector: EntitySelectorConfig
     ) -> bool:
-        # 这个辅助方法已经是正确的“严格模式”，保持不变
-        if selector.entity_types and meta.get("type") not in selector.entity_types:
+        if selector.node_types and profile.node_type not in selector.node_types:
             return False
-        if selector.meta_types:
-            entity_type = meta.get("type")
-            if entity_type is None:
-                return False
-            is_meta_type_match = (
-                self.id_mapper.is_molecule(entity_type)
-                and "molecule" in selector.meta_types
+        if selector.node_categories:
+            is_category_match = (
+                self.id_mapper.is_molecule(profile.node_type)
+                and "molecule" in selector.node_categories
             ) or (
-                self.id_mapper.is_protein(entity_type)
-                and "protein" in selector.meta_types
+                self.id_mapper.is_protein(profile.node_type)
+                and "protein" in selector.node_categories
             )
-            if not is_meta_type_match:
+            if not is_category_match:
                 return False
-        if selector.from_sources and meta.get("sources", set()).isdisjoint(
-            selector.from_sources
-        ):
+        if selector.from_sources and profile.sources.isdisjoint(selector.from_sources):
             return False
         return True
 
@@ -180,12 +177,12 @@ class SelectorExecutor:
         matching_ids = set()
         for auth_id in all_final_auth_ids:
             # a. 获取元数据
-            meta = self.id_mapper.get_meta_by_auth_id(auth_id)
+            profile = self.id_mapper.get_profile_by_auth_id(auth_id)
             # [修改] 在这里处理 None
-            if meta is None:
+            if profile is None:
                 continue  # 跳过后续的匹配
             # b. 调用我们已经测试过的、可靠的匹配函数
-            if self._entity_meta_matches_selector(meta, selector):
+            if self._entity_profile_matches_selector(profile, selector):
                 matching_ids.add(auth_id)
 
         if self.verbose:

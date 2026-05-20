@@ -1,12 +1,11 @@
 # src/helixpipe/typing.py
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal, Union
 
 import pandas as pd
 import torch
-
-from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
 
 # ==============================================================================
 # 1. 基础类型别名 (Primitive Type Aliases)
@@ -24,8 +23,8 @@ AuthID = Union[CID, PID]
 # 逻辑ID (Logic ID)，是项目中统一分配的、从0开始的连续整数。
 LogicID = int
 
-# 关系类型 (Relation Type)，表示边的类型的字符串。
-RelationType = str
+# 局部ID (Local ID)，是当前 fold/子图中 0-based 的连续整数索引（用于 GraphBuilder / PyG Tensor）。
+LocalID = int
 
 SMILES = str
 
@@ -36,6 +35,24 @@ SourceDataset = str
 
 # 边置信度分数 (Edge Score)，归一化到 [0, 1] 的浮点数。
 EdgeScore = float
+
+# --- 新增分类学类型别名
+NodeCategory = str  # 节点大类，例如: "molecule", "protein"
+NodeType = str  # 节点细类，例如: "drug", "ligand", "enzyme"
+
+BaseRelation = str  # 基础关系，例如: "interacts_with", "similar_to"
+EdgeTypeName = str  # 终极图边名称，例如: "drug_protein_interaction"
+
+
+# --- 新增运行时实体档案 ---
+@dataclass
+class NodeProfile:
+    """定义实体在运行时的完整档案（替代旧版的无类型 meta 字典）"""
+
+    node_type: NodeType
+    sources: set[SourceDataset]
+
+
 # ==============================================================================
 # 2. 核心数据结构别名 (Core Data Structure Aliases)
 # ==============================================================================
@@ -44,13 +61,18 @@ EdgeScore = float
 # --- 交互元组 (Interaction Tuples) ---
 
 # 使用【权威ID】表示的交互元组: (source_auth_id, target_auth_id, relation_type)
-AuthInteractionTuple = tuple[AuthID, AuthID, RelationType]
+AuthInteractionTuple = tuple[AuthID, AuthID, BaseRelation]
 
 
 # 使用【逻辑ID】表示的交互五元组: (source, target, relation_type, source_dataset, score)
 # 用于图构建时携带完整的来源和置信度信息。
 LogicInteractionQuintuple = tuple[
-    LogicID, LogicID, RelationType, SourceDataset, EdgeScore
+    LogicID, LogicID, BaseRelation, SourceDataset, EdgeScore
+]
+
+# 使用【局部ID】表示的交互五元组: GraphBuilder 接收的是已本地化的五元组。
+LocalInteractionQuintuple = tuple[
+    LocalID, LocalID, BaseRelation, SourceDataset, EdgeScore
 ]
 
 
@@ -60,7 +82,7 @@ LogicInteractionQuintuple = tuple[
 FeatureDict = dict[AuthID, torch.Tensor]
 
 # 所有 Processor 聚合后的输出格式: {数据集名称: DataFrame}
-ProcessorOutputs = dict[str, pd.DataFrame]
+ProcessorOutputs = dict[SourceDataset, pd.DataFrame]
 
 # ==============================================================================
 # 3. 函数签名与复杂组合别名 (Function Signatures & Compositions)
@@ -126,10 +148,7 @@ StaticPathKey = Literal[
     "assets.uniprot_proteome_tsv",
 ]
 if TYPE_CHECKING:
-    # 这个块中的代码只会被 MyPy 等类型检查器执行，
-    # Python 解释器在运行时会完全忽略它。
-    # 在这里，我们导入所有被前向引用 ("...") 的类型。
-    pass
+    from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
 
 __all__ = [
     "AppConfig",
@@ -139,13 +158,19 @@ __all__ = [
     "PID",
     "AuthID",
     "LogicID",
-    "RelationType",
+    "LocalID",
     "SMILES",
     "ProteinSequence",
     "SourceDataset",
     "EdgeScore",
+    "NodeCategory",
+    "NodeType",
+    "BaseRelation",
+    "EdgeTypeName",
+    "NodeProfile",
     "AuthInteractionTuple",
     "LogicInteractionQuintuple",
+    "LocalInteractionQuintuple",
     "FeatureDict",
     "ProcessorOutputs",
     "PathFactory",
@@ -154,3 +179,17 @@ __all__ = [
     "TemplatePathKey",
     "StaticPathKey",
 ]
+
+
+def __getattr__(name: str):
+    """Lazy re-export to break circular import: typing → configs → selectors → typing."""
+    if name in ("AppConfig", "EntitySelectorConfig", "InteractionSelectorConfig"):
+        from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
+
+        _lazy = {
+            "AppConfig": AppConfig,
+            "EntitySelectorConfig": EntitySelectorConfig,
+            "InteractionSelectorConfig": InteractionSelectorConfig,
+        }
+        return _lazy[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

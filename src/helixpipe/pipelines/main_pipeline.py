@@ -78,7 +78,7 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     valid_entity_ids = set(valid_entities_df["entity_id"])
 
     # a. IDMapper 最终化
-    id_mapper.finalize_with_valid_entities(valid_entity_ids)
+    id_mapper.finalize_with_valid_nodes(valid_entity_ids)
     id_mapper.save_maps_to_csv(valid_entities_df)
 
     # b. InteractionStore 最终化 (过滤)
@@ -236,9 +236,9 @@ def _stage6_generate_features(
         features_np = np.load(final_features_path)
         valid_cache = True
 
-        if len(features_np) != id_mapper.num_total_entities:
+        if len(features_np) != id_mapper.num_total_nodes:
             logger.warning(
-                f"    - Cached feature count ({len(features_np)}) != IDMapper count ({id_mapper.num_total_entities}). Regenerating."
+                f"    - Cached feature count ({len(features_np)}) != IDMapper count ({id_mapper.num_total_nodes}). Regenerating."
             )
             valid_cache = False
         elif metadata_path.exists():

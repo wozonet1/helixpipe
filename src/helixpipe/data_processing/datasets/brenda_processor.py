@@ -145,7 +145,7 @@ class BrendaProcessor(BaseProcessor):
 
         # 2. 重塑为规范化格式
         final_df = pd.DataFrame()
-        entity_names = self.config.knowledge_graph.entity_types
+        entity_names = self.config.knowledge_graph.node_types
 
         final_df[self.schema.source_id] = df["PubChem_CID"]
         final_df[self.schema.source_type] = (
@@ -183,7 +183,7 @@ class BrendaProcessor(BaseProcessor):
         ).km_threshold_nM
 
         # 从配置获取关系类型名称
-        rel_types = self.config.knowledge_graph.relation_types
+        rel_types = self.config.knowledge_graph.base_relations
 
         # 创建一个默认通过的掩码
         pass_mask = pd.Series(True, index=df.index)

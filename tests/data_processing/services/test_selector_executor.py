@@ -5,6 +5,7 @@ import pandas as pd
 # 导入我们需要测试的类和相关的dataclass
 from helixpipe.configs import EntitySelectorConfig, InteractionSelectorConfig
 from helixpipe.data_processing.services.selector_executor import SelectorExecutor
+from helixpipe.typing import NodeProfile
 
 # --- 模拟 (Mock) 依赖 ---
 
@@ -14,15 +15,15 @@ class MockIDMapper:
 
     def __init__(self):
         self.meta_data = {
-            101: {"type": "drug", "sources": {"bindingdb"}},
-            102: {"type": "drug", "sources": {"gtopdb"}},
-            201: {"type": "ligand", "sources": {"brenda"}},
-            "P01": {"type": "protein", "sources": {"bindingdb", "stringdb"}},
-            "P02": {"type": "protein", "sources": {"brenda"}},
+            101: NodeProfile(node_type="drug", sources={"bindingdb"}),
+            102: NodeProfile(node_type="drug", sources={"gtopdb"}),
+            201: NodeProfile(node_type="ligand", sources={"brenda"}),
+            "P01": NodeProfile(node_type="protein", sources={"bindingdb", "stringdb"}),
+            "P02": NodeProfile(node_type="protein", sources={"brenda"}),
             999: None,  # 一个没有元信息的实体
         }
 
-    def get_meta_by_auth_id(self, auth_id):
+    def get_profile_by_auth_id(self, auth_id):
         return self.meta_data.get(auth_id)
 
     def get_all_final_ids(self):
@@ -83,7 +84,7 @@ class TestSelectorExecutor(unittest.TestCase):
     def test_by_source_properties_with_bidirectional(self):
         print("--- Running Test: By Source Properties with Bidirectional Match ---")
         selector = InteractionSelectorConfig(
-            source_selector=EntitySelectorConfig(entity_types=["drug"])
+            source_selector=EntitySelectorConfig(node_types=["drug"])
         )
         mask = self.executor.get_interaction_match_mask(
             self.df, selector, self.source_col, self.target_col, self.relation_col
@@ -97,7 +98,7 @@ class TestSelectorExecutor(unittest.TestCase):
         print("--- Running Test: Complex Bidirectional Match ---")
         selector = InteractionSelectorConfig(
             source_selector=EntitySelectorConfig(from_sources=["brenda"]),
-            target_selector=EntitySelectorConfig(meta_types=["protein"]),
+            target_selector=EntitySelectorConfig(node_categories=["protein"]),
         )
         mask = self.executor.get_interaction_match_mask(
             self.df, selector, self.source_col, self.target_col, self.relation_col
@@ -115,7 +116,7 @@ class TestSelectorExecutor(unittest.TestCase):
 
         # 场景a: 选择器对未知实体提出了要求
         selector_a = InteractionSelectorConfig(
-            source_selector=EntitySelectorConfig(meta_types=["protein"])
+            source_selector=EntitySelectorConfig(node_categories=["protein"])
         )
         mask_a = self.executor.get_interaction_match_mask(
             self.df, selector_a, self.source_col, self.target_col, self.relation_col
@@ -134,7 +135,7 @@ class TestSelectorExecutor(unittest.TestCase):
 
         # 场景b: 保持不变
         selector_b = InteractionSelectorConfig(
-            source_selector=EntitySelectorConfig(entity_types=["drug"]),
+            source_selector=EntitySelectorConfig(node_types=["drug"]),
             target_selector=None,
         )
         mask_b = self.executor.get_interaction_match_mask(
@@ -150,19 +151,19 @@ class TestSelectorExecutor(unittest.TestCase):
         """测试点: SelectorExecutor.select_entities 方法。"""
         print("--- Running Test: select_entities ---")
 
-        # 场景a: 按 entity_types 筛选
-        selector_a = EntitySelectorConfig(entity_types=["drug", "ligand"])
+        # 场景a: 按 node_types 筛选
+        selector_a = EntitySelectorConfig(node_types=["drug", "ligand"])
         result_a = self.executor.select_entities(selector_a)
         # 预期: 101, 102, 201
         self.assertSetEqual(result_a, {101, 102, 201})
-        print("  ✅ Passed (a): Correctly selects by entity_types.")
+        print("  ✅ Passed (a): Correctly selects by node_types.")
 
-        # 场景b: 按 meta_types 筛选
-        selector_b = EntitySelectorConfig(meta_types=["molecule"])
+        # 场景b: 按 node_categories 筛选
+        selector_b = EntitySelectorConfig(node_categories=["molecule"])
         result_b = self.executor.select_entities(selector_b)
         # 预期: 101, 102, 201 (drug 和 ligand 都属于 molecule)
         self.assertSetEqual(result_b, {101, 102, 201})
-        print("  ✅ Passed (b): Correctly selects by meta_types.")
+        print("  ✅ Passed (b): Correctly selects by node_categories.")
 
         # 场景c: 按 from_sources 筛选
         selector_c = EntitySelectorConfig(from_sources=["brenda", "stringdb"])
@@ -173,7 +174,7 @@ class TestSelectorExecutor(unittest.TestCase):
 
         # 场景d: 组合筛选
         selector_d = EntitySelectorConfig(
-            entity_types=["protein"], from_sources=["bindingdb"]
+            node_types=["protein"], from_sources=["bindingdb"]
         )
         result_d = self.executor.select_entities(selector_d)
         # 预期: 只有 P01 既是 protein 又来自 bindingdb

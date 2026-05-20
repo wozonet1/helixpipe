@@ -123,7 +123,7 @@ class StringdbProcessor(BaseProcessor):
             logger.info("  - Reshaping DataFrame to canonical interaction format...")
 
         final_df = pd.DataFrame()
-        entity_names = self.config.knowledge_graph.entity_types
+        entity_names = self.config.knowledge_graph.node_types
 
         # 核心规范化列
         final_df[self.schema.source_id] = df["protein1_uniprot"]
@@ -131,7 +131,7 @@ class StringdbProcessor(BaseProcessor):
         final_df[self.schema.target_id] = df["protein2_uniprot"]
         final_df[self.schema.target_type] = entity_names.protein
         final_df[self.schema.relation_type] = (
-            self.config.knowledge_graph.relation_types.ppi
+            self.config.knowledge_graph.base_relations.ppi
         )
 
         # 保留置信度分数用于下游过滤和图构建

@@ -20,6 +20,7 @@ from helixpipe.configs.data_params import (
     UniformSamplingConfig,
 )
 from helixpipe.data_processing.services import InteractionStore, SelectorExecutor
+from helixpipe.typing import NodeProfile
 
 logging.basicConfig(level=logging.DEBUG, format="[%(levelname)s] %(message)s")
 
@@ -30,15 +31,15 @@ class MockIDMapper:
     它的实现必须足够精确，以支持真实的 Executor 运行。
     """
 
-    def get_meta_by_auth_id(self, auth_id):
+    def get_profile_by_auth_id(self, auth_id):
         # 根据ID的范围和类型，返回模拟的元数据
         if isinstance(auth_id, int):
             if 0 <= auth_id < 10:
-                return {"type": "drug"}
+                return NodeProfile(node_type="drug", sources=set())
             if 10 <= auth_id < 15:
-                return {"type": "ligand"}
+                return NodeProfile(node_type="ligand", sources=set())
         if isinstance(auth_id, str) and auth_id.startswith("P"):
-            return {"type": "protein"}
+            return NodeProfile(node_type="protein", sources=set())
         return None
 
     def is_molecule(self, entity_type):
@@ -55,10 +56,10 @@ MOCK_CONFIG: AppConfig = cast(
         {
             "runtime": {"verbose": 2},
             "knowledge_graph": {
-                "entity_meta": {
-                    "drug": {"metatype": "molecule", "priority": 0},
-                    "ligand": {"metatype": "molecule", "priority": 1},
-                    "protein": {"metatype": "protein", "priority": 10},
+                "node_ontology": {
+                    "drug": {"category": "molecule", "priority": 0},
+                    "ligand": {"category": "molecule", "priority": 1},
+                    "protein": {"category": "protein", "priority": 10},
                 }
             },
             "data_structure": {
@@ -234,16 +235,14 @@ class TestInteractionStore(unittest.TestCase):
                     StratumConfig(
                         name="ligands_anchor",
                         selector=InteractionSelectorConfig(
-                            source_selector=EntitySelectorConfig(
-                                entity_types=["ligand"]
-                            )
+                            source_selector=EntitySelectorConfig(node_types=["ligand"])
                         ),
                         fraction=1.0,
                     ),
                     StratumConfig(
                         name="drugs_target",
                         selector=InteractionSelectorConfig(
-                            source_selector=EntitySelectorConfig(entity_types=["drug"])
+                            source_selector=EntitySelectorConfig(node_types=["drug"])
                         ),
                         fraction=None,
                         ratio_to="ligands_anchor",

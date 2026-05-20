@@ -16,11 +16,11 @@ MOCK_CONFIG = OmegaConf.create(
     {
         "runtime": {"verbose": 2},
         "knowledge_graph": {
-            "entity_meta": {
-                "drug": {"metatype": "molecule", "priority": 0},
-                "ligand": {"metatype": "molecule", "priority": 1},
-                "protein": {"metatype": "protein", "priority": 10},
-                "gene": {"metatype": "protein", "priority": 11},
+            "node_ontology": {
+                "drug": {"category": "molecule", "priority": 0},
+                "ligand": {"category": "molecule", "priority": 1},
+                "protein": {"category": "protein", "priority": 10},
+                "gene": {"category": "protein", "priority": 11},
             }
         },
         "data_structure": {
@@ -61,7 +61,7 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        collected = mapper._collected_entities
+        collected = mapper._collected_nodes
 
         # 唯一实体: 101, P01, P02
         self.assertEqual(len(collected), 3)
@@ -91,16 +91,16 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        mapper.finalize_with_valid_entities({101, 102, "P01", "P02"})
-        meta_101 = mapper.get_meta_by_auth_id(101)
+        mapper.finalize_with_valid_nodes({101, 102, "P01", "P02"})
+        meta_101 = mapper.get_profile_by_auth_id(101)
         if meta_101 is None:
             logger.error("meta_101 is None")
             raise RuntimeError
-        self.assertEqual(meta_101["type"], "drug")
+        self.assertEqual(meta_101.node_type, "drug")
 
-        self.assertEqual(mapper.get_num_entities("drug"), 1)
-        self.assertEqual(mapper.get_num_entities("protein"), 2)
-        self.assertEqual(mapper.num_total_entities, 4)
+        self.assertEqual(mapper.get_num_nodes("drug"), 1)
+        self.assertEqual(mapper.get_num_nodes("protein"), 2)
+        self.assertEqual(mapper.num_total_nodes, 4)
 
         self.assertEqual(mapper.auth_id_to_logic_id_map[101], 0)
         self.assertIn(mapper.auth_id_to_logic_id_map["P01"], {1, 2})
@@ -120,30 +120,32 @@ class TestIDMapperV5(unittest.TestCase):
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
         with self.assertRaisesRegex(
-            ValueError, "ID format mismatch detected for entity type 'protein'"
+            ValueError, "ID format mismatch detected for node type 'protein'"
         ):
-            mapper.finalize_with_valid_entities({"P01", 102, "P02"})
+            mapper.finalize_with_valid_nodes({"P01", 102, "P02"})
         print("  ✅ Passed.")
 
     def test_query_apis(self):
         print("\n--- Running Test: V5 Query APIs ---")
         mapper = self._create_complex_finalized_mapper()
 
-        # a. get_entity_meta
-        meta_p01 = mapper.get_meta_by_logic_id(mapper.auth_id_to_logic_id_map["P01"])
-        assert meta_p01 is not None
+        # a. get_entity_profile
+        profile_p01 = mapper.get_profile_by_logic_id(
+            mapper.auth_id_to_logic_id_map["P01"]
+        )
+        assert profile_p01 is not None
 
-        self.assertEqual(meta_p01["type"], "protein")
-        self.assertSetEqual(meta_p01["sources"], {"bindingdb", "stringdb"})
+        self.assertEqual(profile_p01.node_type, "protein")
+        self.assertSetEqual(profile_p01.sources, {"bindingdb", "stringdb"})
 
         # b. get_ids_by_filter
         stringdb_ids = mapper.get_ids_by_filter(
-            lambda meta: "stringdb" in meta["sources"]
+            lambda profile: "stringdb" in profile.sources
         )
         # P01, P02, P03, P04 来自 stringdb -> 逻辑ID 1, 2, 3, 4
         self.assertCountEqual(stringdb_ids, [1, 2, 3, 4])
 
-        drug_ids = mapper.get_ids_by_filter(lambda meta: meta["type"] == "drug")
+        drug_ids = mapper.get_ids_by_filter(lambda profile: profile.node_type == "drug")
         self.assertCountEqual(drug_ids, [0])
         print("  ✅ Passed.")
 
@@ -175,7 +177,7 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        mapper.finalize_with_valid_entities({101, "P01", "P02", "P03", "P04"})
+        mapper.finalize_with_valid_nodes({101, "P01", "P02", "P03", "P04"})
         return mapper
 
 

@@ -13,6 +13,8 @@ from .plot_utils import plot_bar_chart_with_counts
 register_all_schemas()
 register_hydra_resolvers()
 
+# TODO: 分析自然物理图与加了相似边的图的差异
+
 
 @hydra.main(
     config_path=str(hx.get_project_root() / "conf"),

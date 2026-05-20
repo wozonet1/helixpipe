@@ -63,15 +63,21 @@ def _compute_filtering_criteria(
     #       而非在此硬编码数据源名称。当前新增的 processor（如 StringProcessor）
     #       无法享受来源感知的放宽策略。
     source_configs: Dict[str, Optional[FilteringConfig]] = {
-        "bindingdb": getattr(config.data_params.bindingdb, "filtering", None)
-        if config.data_params.bindingdb
-        else None,
-        "brenda": getattr(config.data_params.brenda, "filtering", None)
-        if config.data_params.brenda
-        else None,
-        "gtopdb": getattr(config.data_params.gtopdb, "filtering", None)
-        if config.data_params.gtopdb
-        else None,
+        "bindingdb": (
+            getattr(config.data_params.bindingdb, "filtering", None)
+            if config.data_params.bindingdb
+            else None
+        ),
+        "brenda": (
+            getattr(config.data_params.brenda, "filtering", None)
+            if config.data_params.brenda
+            else None
+        ),
+        "gtopdb": (
+            getattr(config.data_params.gtopdb, "filtering", None)
+            if config.data_params.gtopdb
+            else None
+        ),
         # "string": getattr(config.data_params.string, "filtering", None)
         # if config.data_params.string
         # else None,
@@ -353,7 +359,7 @@ def validate_and_filter_entities(
     if entities_df.empty:
         return pd.DataFrame()
 
-    entity_types = config.knowledge_graph.entity_types
+    entity_types = config.knowledge_graph.node_types
     validated_indices = []
 
     # --- 分子部分 ---

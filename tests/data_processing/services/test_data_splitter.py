@@ -16,6 +16,7 @@ from helixpipe.configs.training import ColdstartConfig
 from helixpipe.data_processing.services.interaction_store import InteractionStore
 from helixpipe.data_processing.services.selector_executor import SelectorExecutor
 from helixpipe.data_processing.services.splitter import DataSplitter
+from helixpipe.typing import NodeProfile
 
 logging.basicConfig(level=logging.DEBUG, format="[%(levelname)s] %(name)s: %(message)s")
 
@@ -33,16 +34,16 @@ class MockIDMapper:
             "p3": 6,  # 3 proteins
         }
         self.meta_data = {
-            "d1": {"type": "drug", "sources": {"db1"}},
-            "d2": {"type": "drug", "sources": {"db1"}},
-            "d3": {"type": "drug", "sources": {"db2"}},
-            "d4": {"type": "drug", "sources": {"db2"}},
-            "p1": {"type": "protein", "sources": {"db1"}},
-            "p2": {"type": "protein", "sources": {"db2"}},
-            "p3": {"type": "protein", "sources": {"db1", "db2"}},
+            "d1": NodeProfile(node_type="drug", sources={"db1"}),
+            "d2": NodeProfile(node_type="drug", sources={"db1"}),
+            "d3": NodeProfile(node_type="drug", sources={"db2"}),
+            "d4": NodeProfile(node_type="drug", sources={"db2"}),
+            "p1": NodeProfile(node_type="protein", sources={"db1"}),
+            "p2": NodeProfile(node_type="protein", sources={"db2"}),
+            "p3": NodeProfile(node_type="protein", sources={"db1", "db2"}),
         }
 
-    def get_meta_by_auth_id(self, auth_id):
+    def get_profile_by_auth_id(self, auth_id):
         return self.meta_data.get(auth_id)
 
     def get_all_final_ids(self):
@@ -63,7 +64,7 @@ MOCK_BASE_CONFIG: AppConfig = cast(
         {
             "runtime": {"verbose": 0},
             "knowledge_graph": {
-                "entity_meta": {"drug": {"priority": 0}, "protein": {"priority": 10}}
+                "node_ontology": {"drug": {"priority": 0}, "protein": {"priority": 10}}
             },
             "data_structure": {
                 "primary_dataset": "db1",

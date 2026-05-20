@@ -15,8 +15,11 @@ from helixpipe.configs.knowledge_graph import (
 )
 from helixpipe.typing import (
     AppConfig,
-    LogicID,
-    LogicInteractionQuintuple,
+    BaseRelation,
+    EdgeTypeName,
+    LocalID,
+    LocalInteractionQuintuple,
+    NodeType,
 )
 
 SimilarityResult = tuple[int, int, float, str]
@@ -32,13 +35,13 @@ class GraphBuilder(ABC):
     """【Builder接口】定义了构建一个异构图所需的所有步骤的抽象方法。"""
 
     @abstractmethod
-    def build(self, train_pairs: list[LogicInteractionQuintuple]) -> None:
+    def build(self, train_pairs: list[LocalInteractionQuintuple]) -> None:
         """执行完整的图构建流程。"""
         raise NotImplementedError
 
     @abstractmethod
     def add_interaction_edges(
-        self, train_pairs: list[LogicInteractionQuintuple]
+        self, train_pairs: list[LocalInteractionQuintuple]
     ) -> None:
         raise NotImplementedError
 
@@ -76,9 +79,9 @@ class HeteroGraphBuilder(GraphBuilder):
         config: AppConfig,
         molecule_embeddings: torch.Tensor,
         protein_embeddings: torch.Tensor,
-        local_id_to_type: dict[int, str],
+        local_id_to_type: dict[LocalID, NodeType],
         protein_id_offset: int,
-        cold_start_entity_ids_local: Union[set[LogicID], None] = None,
+        cold_start_entity_ids_local: Union[set[LocalID], None] = None,
     ):
         self.config = config
         self.kg_config = config.knowledge_graph
@@ -101,7 +104,7 @@ class HeteroGraphBuilder(GraphBuilder):
             "--- [HeteroGraphBuilder] Initialized for on-the-fly similarity computation. ---"
         )
 
-    def build(self, train_pairs: list[LogicInteractionQuintuple]) -> None:
+    def build(self, train_pairs: list[LocalInteractionQuintuple]) -> None:
         """根据配置的 flags，按预设顺序执行完整的图构建流程。"""
         if self.config.runtime.verbose > 0:
             logger.info(
@@ -143,8 +146,8 @@ class HeteroGraphBuilder(GraphBuilder):
             )
 
     def _resolve_flag_key(
-        self, source_id: int, target_id: int, relation_type: str
-    ) -> Union[str, None]:
+        self, source_id: LocalID, target_id: LocalID, relation_type: BaseRelation
+    ) -> Union[EdgeTypeName, None]:
         """通过查路由表确定最终边类型，返回 None 表示 ontology 中未定义。"""
         source_type = self.local_id_to_type[source_id]
         target_type = self.local_id_to_type[target_id]
@@ -162,7 +165,7 @@ class HeteroGraphBuilder(GraphBuilder):
         return swapped
 
     def add_interaction_edges(
-        self, train_pairs: list[LogicInteractionQuintuple]
+        self, train_pairs: list[LocalInteractionQuintuple]
     ) -> None:
         """根据 final_edge_type 和 relations.flags 添加交互边（含 source_dataset 和 score）。"""
         flags = self.config.relations.flags
@@ -188,9 +191,9 @@ class HeteroGraphBuilder(GraphBuilder):
 
     def add_molecule_similarity_edges(self) -> None:
         """按具体分子子类型（drug, ligand 等）分别计算并添加相似性边。"""
-        entity_meta = getattr(self.kg_config, "entity_meta", None) or {}
+        entity_meta = getattr(self.kg_config, "node_ontology", None) or {}
         molecule_subtypes = {
-            t for t, m in entity_meta.items() if m.metatype == "molecule"
+            t for t, m in entity_meta.items() if m.category == "molecule"
         }
 
         type_counts: dict[str, int] = {}
@@ -222,6 +225,7 @@ class HeteroGraphBuilder(GraphBuilder):
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
             id_offset=self.protein_id_offset,
+            id_offset=self.protein_id_offset,
         )
 
     @overload
@@ -231,6 +235,7 @@ class HeteroGraphBuilder(GraphBuilder):
         entity_type: str,
         embeddings: torch.Tensor,
         k: int,
+        id_offset: int = ...,
         id_offset: int = ...,
         analysis_mode: Literal[True],
     ) -> list[SimilarityResult]: ...
@@ -243,6 +248,7 @@ class HeteroGraphBuilder(GraphBuilder):
         embeddings: torch.Tensor,
         k: int,
         id_offset: int = ...,
+        id_offset: int = ...,
         analysis_mode: Literal[False] = False,
     ) -> None: ...
 
@@ -251,6 +257,7 @@ class HeteroGraphBuilder(GraphBuilder):
         entity_type: str,
         embeddings: torch.Tensor,
         k: int,
+        id_offset: int = 0,
         id_offset: int = 0,
         analysis_mode: bool = False,
     ) -> Union[list[SimilarityResult], None]:
@@ -434,9 +441,9 @@ class HeteroGraphBuilder(GraphBuilder):
         )
 
         # Split molecule embeddings by concrete type for analysis
-        entity_meta = getattr(self.kg_config, "entity_meta", None) or {}
+        entity_meta = getattr(self.kg_config, "node_ontology", None) or {}
         molecule_subtypes = {
-            t for t, m in entity_meta.items() if m.metatype == "molecule"
+            t for t, m in entity_meta.items() if m.category == "molecule"
         }
         type_counts: dict[str, int] = {}
         for _lid, etype in self.local_id_to_type.items():
@@ -462,6 +469,7 @@ class HeteroGraphBuilder(GraphBuilder):
             entity_type="protein",
             embeddings=self.protein_embeddings,
             k=self.config.data_params.similarity_top_k,
+            id_offset=self.protein_id_offset,
             id_offset=self.protein_id_offset,
             analysis_mode=True,
         )

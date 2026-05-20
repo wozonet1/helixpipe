@@ -84,7 +84,9 @@ class DataSplitter:
 
         # 检查 pool_scope 是否为“空”的默认配置
         is_pool_scope_default = not (
-            pool_scope.entity_types or pool_scope.meta_types or pool_scope.from_sources
+            pool_scope.node_types
+            or pool_scope.node_categories
+            or pool_scope.from_sources
         )
 
         if is_pool_scope_default:  # 只有在交叉验证时才应用默认冷启动
@@ -92,7 +94,7 @@ class DataSplitter:
                 "  - [DataSplitter] `pool_scope` is default. Auto-configuring for 'molecule' metatype cold-start."
             )
             # 直接修改传入的 config 对象
-            self.coldstart_cfg.pool_scope.meta_types = ["molecule"]
+            self.coldstart_cfg.pool_scope.node_categories = ["molecule"]
 
         # --- 2. 修正 evaluation_scope (决定最终评估的交互) ---
         if self.coldstart_cfg.evaluation_scope is None:
@@ -113,11 +115,11 @@ class DataSplitter:
             # b. 创建默认的选择器
             # 默认源: 是 'molecule' 元类型，并且必须来自主数据集
             source_selector = EntitySelectorConfig(
-                meta_types=["molecule"], from_sources=[primary_dataset]
+                node_categories=["molecule"], from_sources=[primary_dataset]
             )
             # 默认目标: 是 'protein' 元类型，并且也必须来自主数据集
             target_selector = EntitySelectorConfig(
-                meta_types=["protein"], from_sources=[primary_dataset]
+                node_categories=["protein"], from_sources=[primary_dataset]
             )
 
             # c. 组合成 InteractionSelectorConfig 并赋值

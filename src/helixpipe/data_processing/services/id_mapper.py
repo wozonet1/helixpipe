@@ -1,15 +1,24 @@
 import logging
 from collections import defaultdict
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 import pandas as pd
 
 import helixlib as hx
 from helixpipe.configs import EntitySelectorConfig
-from helixpipe.configs.knowledge_graph import EntityMetaConfig
+from helixpipe.configs.knowledge_graph import NodeTypeDefinition
 
 # TODO: 考虑解耦
-from helixpipe.typing import CID, PID, AppConfig, AuthID, LogicID
+from helixpipe.typing import (
+    CID,
+    PID,
+    AppConfig,
+    AuthID,
+    LogicID,
+    NodeProfile,
+    NodeType,
+    SourceDataset,
+)
 from helixpipe.utils import get_path
 
 from .selector_executor import SelectorExecutor
@@ -20,37 +29,37 @@ logger = logging.getLogger(__name__)
 class IDMapper:
     """
     【V5.1 - 元数据中心版】
-    一个纯粹的、通用的实体身份管理器，能够追踪每个实体的来源和多重类型，
+    一个纯粹的、通用的节点身份管理器，能够追踪每个节点的来源和多重类型，
     并提供丰富的、由配置驱动的查询API。
     """
 
     def __init__(
-        self, processor_outputs: dict[str, pd.DataFrame], config: AppConfig
+        self, processor_outputs: dict[SourceDataset, pd.DataFrame], config: AppConfig
     ) -> None:
         """
-        构造函数从 Processor 的输出字典中，聚合所有实体的元信息，
-        并预处理实体类型的元数据。
+        构造函数从 Processor 的输出字典中，聚合所有节点的元信息，
+        并预处理节点类型的元数据。
         """
         logger.info(
-            "--- [IDMapper V5.1] Initializing with metadata-aware entity aggregation..."
+            "--- [IDMapper V5.1] Initializing with metadata-aware node aggregation..."
         )
         self._config = config
         self._schema = config.data_structure.schema.internal.canonical_interaction
 
-        # --- 1. 预处理实体元类型 ---
+        # --- 1. 预处理节点元类型 ---
         self._molecule_subtypes = set()
         self._protein_subtypes = set()
-        entity_meta_config = config.knowledge_graph.entity_meta
+        node_ontology_config = config.knowledge_graph.node_ontology
 
-        # 遍历所有已注册的实体类型及其元信息
-        for entity_type, meta in entity_meta_config.items():
-            if meta.metatype == "molecule":
-                self._molecule_subtypes.add(entity_type)
-            elif meta.metatype in [
+        # 遍历所有已注册的节点类型及其元信息
+        for node_type, node_def in node_ontology_config.items():
+            if node_def.category == "molecule":
+                self._molecule_subtypes.add(node_type)
+            elif node_def.category in [
                 "protein",
                 "gene",
             ]:  # 我们可以定义哪些元类型属于蛋白质大类
-                self._protein_subtypes.add(entity_type)
+                self._protein_subtypes.add(node_type)
 
         if self._config.runtime.verbose > 1:
             logger.debug(
@@ -60,8 +69,8 @@ class IDMapper:
                 f"    - [DEBUG] Identified protein subtypes: {self._protein_subtypes}"
             )
 
-        # --- 2. 聚合实体元信息 ---
-        self._collected_entities: dict[AuthID, dict[str, set]] = defaultdict(
+        # --- 2. 聚合节点元信息 ---
+        self._collected_nodes: dict[AuthID, dict[str, set]] = defaultdict(
             lambda: {"types": set(), "sources": set()}
         )
         for source_dataset, df in processor_outputs.items():
@@ -69,31 +78,31 @@ class IDMapper:
                 continue
 
             source_df = df[[self._schema.source_id, self._schema.source_type]]
-            for entity_id, entity_type in source_df.itertuples(index=False, name=None):
-                self._collected_entities[entity_id]["types"].add(entity_type)
-                self._collected_entities[entity_id]["sources"].add(source_dataset)
+            for node_id, node_type in source_df.itertuples(index=False, name=None):
+                self._collected_nodes[node_id]["types"].add(node_type)
+                self._collected_nodes[node_id]["sources"].add(source_dataset)
 
             target_df = df[[self._schema.target_id, self._schema.target_type]]
-            for entity_id, entity_type in target_df.itertuples(index=False, name=None):
-                self._collected_entities[entity_id]["types"].add(entity_type)
-                self._collected_entities[entity_id]["sources"].add(source_dataset)
+            for node_id, node_type in target_df.itertuples(index=False, name=None):
+                self._collected_nodes[node_id]["types"].add(node_type)
+                self._collected_nodes[node_id]["sources"].add(source_dataset)
 
         if self._config.runtime.verbose > 0:
             logger.info(
-                f"--> Collected metadata for {len(self._collected_entities)} unique entities across all sources."
+                f"--> Collected metadata for {len(self._collected_nodes)} unique nodes across all sources."
             )
 
         # --- 3. 初始化内部状态变量 ---
         self.is_finalized = False
-        self._final_entity_map: dict[AuthID, dict[str, Any]] = {}
-        self.entities_by_type: dict[str, list[AuthID]] = defaultdict(list)
-        self._logic_id_to_type_map: dict[LogicID, str] = {}
+        self._node_profiles: dict[AuthID, NodeProfile] = {}
+        self.nodes_by_type: dict[str, list[AuthID]] = defaultdict(list)
+        self._logic_id_to_type_map: dict[LogicID, NodeType] = {}
         self._logic_id_to_auth_id_map: dict[LogicID, AuthID] = {}
         self._auth_id_to_logic_id_map: dict[AuthID, LogicID] = {}
 
-    def finalize_with_valid_entities(self, valid_entity_ids: set[AuthID]) -> None:
+    def finalize_with_valid_nodes(self, valid_node_ids: set[AuthID]) -> None:
         """
-        接收一个纯净的实体ID集合，并只为这些实体执行类型合并和最终的ID分配。
+        接收一个纯净的节点ID集合，并只为这些节点执行类型合并和最终的ID分配。
         """
         verbose = self._config.runtime.verbose
         if self.is_finalized:
@@ -101,85 +110,83 @@ class IDMapper:
             return
 
         logger.info(
-            "\n--- [IDMapper V5.1] Finalizing mappings for valid entities only... ---"
+            "\n--- [IDMapper V5.1] Finalizing mappings for valid nodes only... ---"
         )
 
-        entity_meta_config = self._config.knowledge_graph.entity_meta
+        node_ontology_config = self._config.knowledge_graph.node_ontology
 
-        # 1. 类型合并，但只针对有效实体
-        for entity_id in valid_entity_ids:
-            if entity_id in self._collected_entities:
-                meta = self._collected_entities[entity_id]
-                entity_types = meta["types"]
-                if not entity_types:
+        # 1. 类型合并，但只针对有效节点
+        for node_id in valid_node_ids:
+            if node_id in self._collected_nodes:
+                node_def = self._collected_nodes[node_id]
+                node_types = node_def["types"]
+                if not node_types:
                     continue
 
                 final_type = min(
-                    entity_types,
-                    key=lambda t: entity_meta_config.get(
-                        t, EntityMetaConfig(metatype="unknown", priority=999)
+                    node_types,
+                    key=lambda t: node_ontology_config.get(
+                        t, NodeTypeDefinition(category="unknown", priority=999)
                     ).priority,
                 )
-                self._final_entity_map[entity_id] = {
-                    "type": final_type,
-                    "sources": meta["sources"],
-                }
+                self._node_profiles[node_id] = NodeProfile(
+                    node_type=final_type,
+                    sources=node_def["sources"],
+                )
                 if verbose > 1:
                     logger.debug(
-                        f"      - ID: {entity_id:<10} | Types: {str(entity_types):<30} | Final Type: {final_type}"
+                        f"      - ID: {node_id:<10} | Types: {str(node_types):<30} | Final Type: {final_type}"
                     )
-        # 2. 按最终确定的类型对实体进行分组
-        for entity_id, final_meta in self._final_entity_map.items():
-            final_type = final_meta["type"]
-            self.entities_by_type[final_type].append(entity_id)
+        # 2. 按最终确定的类型对节点进行分组
+        for node_id, profile in self._node_profiles.items():
+            final_type = profile.node_type
+            self.nodes_by_type[final_type].append(node_id)
         if verbose > 1:
-            for t, ents in self.entities_by_type.items():
+            for t, ents in self.nodes_by_type.items():
                 logger.debug(
                     f"      - Type: {t:<10} | Count: {len(ents)} | Sample IDs: {ents[:3]}"
                 )
         # 3. 分配连续的逻辑ID
         current_id = 0
-        entity_meta_config = self._config.knowledge_graph.entity_meta
+        node_ontology_config = self._config.knowledge_graph.node_ontology
         sorted_types = sorted(
-            self.entities_by_type.keys(),
-            key=lambda t: entity_meta_config.get(
-                t, EntityMetaConfig(metatype="unknown", priority=999)
+            self.nodes_by_type.keys(),
+            key=lambda t: node_ontology_config.get(
+                t, NodeTypeDefinition(category="unknown", priority=999)
             ).priority,
         )
         if verbose > 1:
             logger.debug(f"      - ID assignment order: {sorted_types}")
-        for entity_type in sorted_types:
+        for node_type in sorted_types:
             try:
                 # 尝试进行排序。如果类型混合，这里会失败。
-                sorted_entities = sorted(self.entities_by_type[entity_type])
+                sorted_entities = sorted(self.nodes_by_type[node_type])
             except TypeError:
                 # [NEW] 捕获TypeError，并包装成一个信息量更大的ValueError
                 # 我们可以做一个快速检查，找出罪魁祸首
                 culprits = []
-                for entity_id in self.entities_by_type[entity_type]:
+                for node_id in self.nodes_by_type[node_type]:
                     if (
-                        self.is_molecule(entity_type) and not isinstance(entity_id, CID)
-                    ) or (
-                        self.is_protein(entity_type) and not isinstance(entity_id, PID)
-                    ):
+                        self.is_molecule(node_type) and not isinstance(node_id, CID)
+                    ) or (self.is_protein(node_type) and not isinstance(node_id, PID)):
                         culprits.append(
-                            f"(ID: {entity_id}, Type: {type(entity_id).__name__})"
+                            f"(ID: {node_id}, Type: {type(node_id).__name__})"
                         )
 
                 raise ValueError(
-                    f"ID format mismatch detected for entity type '{entity_type}'. "
+                    f"ID format mismatch detected for node type '{node_type}'. "
                     f"This type expects a specific ID format, but received mixed types. "
                     f"This indicates an error in the upstream data validation. "
-                    f"Problematic entities (sample): {culprits[:5]}"
+                    f"Problematic nodes (sample): {culprits[:5]}"
                 )
-            self.entities_by_type[entity_type] = sorted_entities
+            self.nodes_by_type[node_type] = sorted_entities
             if verbose > 1:
                 logger.debug(
-                    f"        - Assigning IDs for type '{entity_type}' (starts at {current_id})..."
+                    f"        - Assigning IDs for type '{node_type}' (starts at {current_id})..."
                 )
             for logic_id, auth_id in enumerate(sorted_entities, start=current_id):
                 # 构建logic_id -> type 的map
-                self._logic_id_to_type_map[logic_id] = entity_type
+                self._logic_id_to_type_map[logic_id] = node_type
                 # 加入总体的auth_id <->logic_id map中
                 self._logic_id_to_auth_id_map[logic_id] = auth_id
                 self._auth_id_to_logic_id_map[auth_id] = logic_id
@@ -187,36 +194,36 @@ class IDMapper:
 
         self.is_finalized = True
         logger.info("--- [IDMapper V5.1] Finalization complete. Final counts: ---")
-        for entity_type in sorted_types:
+        for node_type in sorted_types:
             logger.info(
-                f"  - Found {self.get_num_entities(entity_type)} unique '{entity_type}' entities."
+                f"  - Found {self.get_num_nodes(node_type)} unique '{node_type}' nodes."
             )
-        logger.info(f"  - Total entities: {self.num_total_entities}")
+        logger.info(f"  - Total entities: {self.num_total_nodes}")
         if verbose > 1:
             logger.debug(self._auth_id_to_logic_id_map)
             logger.debug(self._logic_id_to_auth_id_map)
 
-    def build_entity_manifest(self) -> pd.DataFrame:
+    def build_node_manifest(self) -> pd.DataFrame:
         """
-        根据收集到的原始实体信息，构建一个用于下游丰富化和校验的“实体清单”DataFrame。
+        根据收集到的原始节点信息，构建一个用于下游丰富化和校验的“节点清单”DataFrame。
         """
-        logger.info("--- [IDMapper V5.1] Building initial entity manifest...")
+        logger.info("--- [IDMapper V5.1] Building initial node manifest...")
         manifest_data = []
-        entity_meta_config = self._config.knowledge_graph.entity_meta
+        node_ontology_config = self._config.knowledge_graph.node_ontology
 
-        for entity_id, meta in self._collected_entities.items():
+        for node_id, node_def in self._collected_nodes.items():
             primary_type = min(
-                meta["types"],
-                key=lambda t: entity_meta_config.get(
-                    t, EntityMetaConfig(metatype="unknown", priority=999)
+                node_def["types"],
+                key=lambda t: node_ontology_config.get(
+                    t, NodeTypeDefinition(category="unknown", priority=999)
                 ).priority,
             )
             manifest_data.append(
                 {
-                    "entity_id": entity_id,
-                    "entity_type": primary_type,
-                    "all_types": list(meta["types"]),
-                    "all_sources": list(meta["sources"]),
+                    "node_id": node_id,
+                    "node_type": primary_type,
+                    "all_types": list(node_def["types"]),
+                    "all_sources": list(node_def["sources"]),
                     "structure": None,
                 }
             )
@@ -240,13 +247,13 @@ class IDMapper:
         node_data = []
 
         for logic_id, auth_id in self._logic_id_to_auth_id_map.items():
-            meta = self._final_entity_map[auth_id]
+            profile = self._node_profiles[auth_id]
             node_data.append(
                 {
                     nodes_schema.global_id: logic_id,
-                    nodes_schema.node_type: meta["type"],
+                    nodes_schema.node_type: profile.node_type,
                     nodes_schema.authoritative_id: auth_id,
-                    "sources": ",".join(sorted(list(meta["sources"]))),
+                    "sources": ",".join(sorted(list(profile.sources))),
                 }
             )
 
@@ -256,7 +263,7 @@ class IDMapper:
 
         nodes_df = pd.DataFrame(node_data).sort_values(by=nodes_schema.global_id)
 
-        structure_map = entities_with_structures.set_index("entity_id")["structure"]
+        structure_map = entities_with_structures.set_index("node_id")["structure"]
         nodes_df[nodes_schema.structure] = nodes_df[nodes_schema.authoritative_id].map(
             structure_map
         )
@@ -269,35 +276,37 @@ class IDMapper:
         logger.info(f"--> Core metadata file 'nodes.csv' saved to: {output_path}")
 
     # --- 公共 Getter 和查询 API ---
-    def get_meta_by_auth_id(self, auth_id: AuthID) -> Optional[dict[str, Any]]:
-        """【新增】根据【权威ID】，获取一个实体最终的元信息。"""
+    def get_profile_by_auth_id(self, auth_id: AuthID) -> Optional[NodeProfile]:
+        """根据【权威ID】，获取一个节点最终的档案。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
 
-        return self._final_entity_map.get(auth_id)
+        return self._node_profiles.get(auth_id)
 
-    def get_meta_by_logic_id(self, logic_id: LogicID) -> Optional[dict[str, Any]]:
-        """根据逻辑ID，获取一个实体最终的元信息（最终类型、来源等）。"""
+    def get_profile_by_logic_id(self, logic_id: LogicID) -> Optional[NodeProfile]:
+        """根据逻辑ID，获取一个节点最终的档案。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
         auth_id = self._logic_id_to_auth_id_map.get(logic_id)
-        return self._final_entity_map.get(auth_id) if auth_id else None
+        return self._node_profiles.get(auth_id) if auth_id else None
 
     def get_all_final_ids(self) -> list[AuthID]:
-        """返回所有【最终纯净的】权威实体ID。"""
+        """返回所有【最终纯净的】权威节点ID。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
-        return list(self._final_entity_map.keys())
+        return list(self._node_profiles.keys())
 
-    def get_ids_by_filter(self, filter_func: Callable[[dict], bool]) -> list[LogicID]:
+    def get_ids_by_filter(
+        self, filter_func: Callable[[NodeProfile], bool]
+    ) -> list[LogicID]:
         """一个通用的查询接口，返回所有元信息满足过滤条件的【逻辑ID】。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized before filtering.")
 
         return [
-            self._auth_id_to_logic_id_map[entity_id]
-            for entity_id, meta in self._final_entity_map.items()
-            if filter_func(meta)
+            self._auth_id_to_logic_id_map[node_id]
+            for node_id, profile in self._node_profiles.items()
+            if filter_func(profile)
         ]
 
     def get_ids_by_selector(self, selector: EntitySelectorConfig) -> list[LogicID]:
@@ -326,63 +335,63 @@ class IDMapper:
 
     @property
     def num_molecules(self) -> int:
-        """【V2】返回所有“分子”大类的实体总数。"""
+        """【V2】返回所有“分子”大类的节点总数。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized before querying counts.")
 
-        # 遍历所有已知的实体类型，累加所有属于“分子”元类型的实体数量
+        # 遍历所有已知的节点类型，累加所有属于“分子”元类型的节点数量
         count = 0
-        for entity_type in self.entity_types:
-            if self.is_molecule(entity_type):
-                count += self.get_num_entities(entity_type)
+        for node_type in self.node_types:
+            if self.is_molecule(node_type):
+                count += self.get_num_nodes(node_type)
         return count
 
     @property
     def num_proteins(self) -> int:
-        """【V2】返回所有“蛋白质/基因”大类的实体总数。"""
+        """【V2】返回所有“蛋白质/基因”大类的节点总数。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized before querying counts.")
 
         count = 0
-        for entity_type in self.entity_types:
-            if self.is_protein(entity_type):
-                count += self.get_num_entities(entity_type)
+        for node_type in self.node_types:
+            if self.is_protein(node_type):
+                count += self.get_num_nodes(node_type)
         return count
 
     @property
-    def num_total_entities(self) -> int:
-        """【V2】返回所有实体总数。"""
+    def num_total_nodes(self) -> int:
+        """【V2】返回所有节点总数。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized before querying counts.")
         return len(self._logic_id_to_auth_id_map)
 
-    def get_num_entities(self, entity_type: str) -> int:
+    def get_num_nodes(self, node_type: str) -> int:
         """
-        获取指定【最终】实体类型的实体数量。
+        获取指定【最终】节点类型的节点数量。
 
         Args:
-            entity_type (str): 要查询的最终实体类型字符串 (e.g., 'drug', 'protein')。
+            node_type (str): 要查询的最终节点类型字符串 (e.g., 'drug', 'protein')。
 
         Returns:
-            int: 该类型的实体数量。如果类型不存在，返回0。
+            int: 该类型的节点数量。如果类型不存在，返回0。
         """
         if not self.is_finalized:
             raise RuntimeError(
-                "IDMapper must be finalized before querying entity counts."
+                "IDMapper must be finalized before querying node counts."
             )
-        return len(self.entities_by_type.get(entity_type, []))
+        return len(self.nodes_by_type.get(node_type, []))
 
-    def get_ordered_ids(self, entity_type: str) -> list[AuthID]:
+    def get_ordered_ids(self, node_type: str) -> list[AuthID]:
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
-        return self.entities_by_type.get(entity_type, [])
+        return self.nodes_by_type.get(node_type, [])
 
     @property
-    def entity_types(self) -> list[str]:
-        """获取所有最终存在的、排序后的实体类型列表。"""
+    def node_types(self) -> list[str]:
+        """获取所有最终存在的、排序后的节点类型列表。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
-        return sorted(self.entities_by_type.keys())
+        return sorted(self.nodes_by_type.keys())
 
     @property
     def logic_id_to_auth_id_map(self) -> dict[LogicID, AuthID]:
@@ -393,7 +402,7 @@ class IDMapper:
 
     @property
     def logic_id_to_type_map(self) -> dict[LogicID, str]:
-        """获取 逻辑ID -> 实体类型 的映射字典。"""
+        """获取 逻辑ID -> 节点类型 的映射字典。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
         return self._logic_id_to_type_map
@@ -405,10 +414,10 @@ class IDMapper:
             raise RuntimeError("IDMapper must be finalized first.")
         return self._auth_id_to_logic_id_map
 
-    def is_molecule(self, entity_type: str) -> bool:
-        """通过查询配置，检查一个实体类型是否属于“分子”大类。"""
-        return entity_type in self._molecule_subtypes
+    def is_molecule(self, node_type: str) -> bool:
+        """通过查询配置，检查一个节点类型是否属于“分子”大类。"""
+        return node_type in self._molecule_subtypes
 
-    def is_protein(self, entity_type: str) -> bool:
-        """通过查询配置，检查一个实体类型是否属于“蛋白质/基因”大类。"""
-        return entity_type in self._protein_subtypes
+    def is_protein(self, node_type: str) -> bool:
+        """通过查询配置，检查一个节点类型是否属于“蛋白质/基因”大类。"""
+        return node_type in self._protein_subtypes

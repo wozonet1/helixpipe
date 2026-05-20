@@ -47,9 +47,9 @@ class MockSelectorExecutor:
         self.id_mapper = id_mapper
 
     def select_entities(self, selector):
-        if selector and selector.entity_types == ["drug"]:
+        if selector and selector.node_types == ["drug"]:
             return {"d1", "d2", "d3"}
-        if selector and selector.entity_types == ["protein"]:
+        if selector and selector.node_types == ["protein"]:
             return {"p1", "p2", "p3"}
         return set()
 
@@ -61,8 +61,8 @@ MOCK_CONFIG: AppConfig = create_test_config(
         "training": {
             "coldstart": {
                 "evaluation_scope": {
-                    "source_selector": {"entity_types": ["drug"]},
-                    "target_selector": {"entity_types": ["protein"]},
+                    "source_selector": {"node_types": ["drug"]},
+                    "target_selector": {"node_types": ["protein"]},
                 }
             }
         },

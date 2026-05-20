@@ -3,45 +3,59 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+from helixpipe.typing import (
+    BaseRelation,
+    EdgeTypeName,
+    NodeCategory,
+    NodeType,
+)
+
 
 @dataclass
-class EntityMetaConfig:
-    metatype: str  # 'molecule', 'protein', 'gene', etc.
+class NodeTypeDefinition:
+    """定义一个具体细类(NodeType)的本体属性"""
+
+    category: NodeCategory  # e.g., "molecule", "protein"
     priority: int
 
 
 @dataclass
-class EntityTypeNames:
+class NodeTypeConstants:
     """定义项目中所有已知实体类型的权威名称字符串."""
 
-    molecule: str = "molecule"
-    protein: str = "protein"
-    gene: str = "gene"
-    disease: str = "disease"
-    drug: str = "drug"
-    ligand: str = "ligand"
-    ligand_endo: str = "endogenous_ligand"  # 内源性配体
-    ligand_exo: str = "exogenous_ligand"  # 外源性配体
+    molecule: NodeType = "molecule"
+    protein: NodeType = "protein"
+    gene: NodeType = "gene"
+    disease: NodeType = "disease"
+    drug: NodeType = "drug"
+    ligand: NodeType = "ligand"
+    ligand_endo: NodeType = "endogenous_ligand"  # 内源性配体
+    ligand_exo: NodeType = "exogenous_ligand"  # 外源性配体
 
 
 @dataclass
-class RelationTypeNames:
+class BaseRelationConstants:
     """定义项目中所有已知"原始"关系类型的权威名称字符串."""
 
-    default: str = "interacts_with"
-    inhibits: str = "inhibits"
-    catalyzes: str = "catalyzes"
-    ppi: str = "associated_with"
-    similar_to: str = "similar_to"
+    default: BaseRelation = "interacts_with"
+    inhibits: BaseRelation = "inhibits"
+    catalyzes: BaseRelation = "catalyzes"
+    ppi: BaseRelation = "associated_with"
+    similar_to: BaseRelation = "similar_to"
 
 
 @dataclass
 class EdgeDefinition:
     """定义一条合法的图边:源类型 + 目标类型 + 原始关系."""
 
-    source_type: str
-    target_type: str
-    base_relation: str
+    source_type: NodeType
+    target_type: NodeType
+    base_relation: BaseRelation
+    subject_role: Optional[NodeType] = None  # 显式指定主体角色，同质边可为 None
+    is_directed: bool = False  # 指示该关系是否有方向性
+    normalization_strategy: str = (
+        "min_max"  # 策略枚举: 'pkd', 'string_prob', 'identity', 'min_max'
+    )
 
 
 @dataclass
@@ -52,9 +66,9 @@ class KnowledgeGraphConfig:
     """
 
     # 实体类型名称的官方注册表
-    entity_types: EntityTypeNames = field(default_factory=EntityTypeNames)
-    relation_types: RelationTypeNames = field(default_factory=RelationTypeNames)
-    edge_ontology: dict[str, EdgeDefinition] = field(
+    node_types: NodeTypeConstants = field(default_factory=NodeTypeConstants)
+    base_relations: BaseRelationConstants = field(default_factory=BaseRelationConstants)
+    edge_ontology: dict[EdgeTypeName, EdgeDefinition] = field(
         default_factory=lambda: {
             # 交互边（名词短语）
             "drug_protein_interaction": EdgeDefinition(
@@ -84,39 +98,35 @@ class KnowledgeGraphConfig:
             ),
         }
     )
-    # TODO: 整理
-    entity_meta: dict[str, EntityMetaConfig] = field(
+    node_ontology: dict[NodeType, NodeTypeDefinition] = field(
         default_factory=lambda: {
-            # 分子大类
-            "drug": EntityMetaConfig(metatype="molecule", priority=0),
-            "exogenous_ligand": EntityMetaConfig(metatype="molecule", priority=1),
-            "ligand": EntityMetaConfig(metatype="molecule", priority=2),
-            "endogenous_ligand": EntityMetaConfig(metatype="molecule", priority=3),
-            "molecule": EntityMetaConfig(metatype="molecule", priority=9),
-            # 蛋白质/基因大类
-            "enzyme": EntityMetaConfig(metatype="protein", priority=10),
-            "receptor": EntityMetaConfig(metatype="protein", priority=11),
-            "protein": EntityMetaConfig(metatype="protein", priority=19),
-            "gene": EntityMetaConfig(metatype="gene", priority=20),
-            # 其他大类
-            "disease": EntityMetaConfig(metatype="disease", priority=30),
+            "drug": NodeTypeDefinition(category="molecule", priority=0),
+            "exogenous_ligand": NodeTypeDefinition(category="molecule", priority=1),
+            "ligand": NodeTypeDefinition(category="molecule", priority=2),
+            "endogenous_ligand": NodeTypeDefinition(category="molecule", priority=3),
+            "molecule": NodeTypeDefinition(category="molecule", priority=9),
+            "enzyme": NodeTypeDefinition(category="protein", priority=10),
+            "receptor": NodeTypeDefinition(category="protein", priority=11),
+            "protein": NodeTypeDefinition(category="protein", priority=19),
+            "gene": NodeTypeDefinition(category="gene", priority=20),
+            "disease": NodeTypeDefinition(category="disease", priority=30),
         }
     )
-    type_mapping_strategy: Optional[dict[str, str]] = None
+    type_mapping_strategy: Optional[dict[NodeType, NodeType]] = None
 
 
 def build_routing_table(
     kg_config: "KnowledgeGraphConfig",
-) -> dict[tuple[str, str, str], str]:
+) -> dict[tuple[NodeType, NodeType, BaseRelation], EdgeTypeName]:
     """
     构建反向路由表: (source_type, target_type, base_relation) -> flag_key。
-    source/target 顺序按 entity_meta priority 规范化：
+    source/target 顺序按 node_ontology priority 规范化：
     - 异质边：priority 低的做 source（如 drug→protein）
     - 同质边：字典序小的做 source
     """
-    entity_meta = getattr(kg_config, "entity_meta", None) or {}
-    priority_map = {t: m.priority for t, m in entity_meta.items()}
-    table: dict[tuple[str, str, str], str] = {}
+    node_ontology = getattr(kg_config, "node_ontology", None) or {}
+    priority_map = {t: m.priority for t, m in node_ontology.items()}
+    table: dict[tuple[NodeType, NodeType, BaseRelation], EdgeTypeName] = {}
     for key, edge in kg_config.edge_ontology.items():
         sp = priority_map.get(edge.source_type, 999)
         tp = priority_map.get(edge.target_type, 999)

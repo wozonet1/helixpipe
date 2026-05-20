@@ -3,13 +3,15 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from helixpipe.typing import BaseRelation, NodeCategory, NodeType, SourceDataset
+
 
 # 这是我们已有的实体选择器
 @dataclass
 class EntitySelectorConfig:
-    entity_types: Optional[list[str]] = None
-    meta_types: Optional[list[str]] = None
-    from_sources: Optional[list[str]] = None
+    node_types: Optional[list[NodeType]] = None
+    node_categories: Optional[list[NodeCategory]] = None
+    from_sources: Optional[list[SourceDataset]] = None
 
 
 # 【全新】这是我们的边选择器
@@ -24,6 +26,6 @@ class InteractionSelectorConfig:
     target_selector: Optional[EntitySelectorConfig] = None
 
     # 规则3: 对边的“关系类型”进行筛选
-    relation_types: Optional[list[str]] = None
+    relation_types: Optional[list[BaseRelation]] = None
 
     # 逻辑: 一个交互必须同时满足所有非None的选择器规则。

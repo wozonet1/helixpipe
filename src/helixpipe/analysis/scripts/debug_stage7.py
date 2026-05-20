@@ -11,7 +11,7 @@ import torch
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_processing import IDMapper, InteractionStore
 from helixpipe.pipelines.main_pipeline import _stage7_split_and_build_graphs
-from helixpipe.typing import AppConfig, AuthID
+from helixpipe.typing import AppConfig, AuthID, NodeProfile
 from helixpipe.utils import get_path, register_hydra_resolvers, setup_logging
 
 logger = logging.getLogger(__name__)
@@ -45,28 +45,28 @@ def rehydrate_id_mapper(config: AppConfig, nodes_df: pd.DataFrame) -> IDMapper:
         nodes_df.node_type.values, index=nodes_df.global_id
     ).to_dict()
 
-    # 注入 _final_entity_map (包含 sources)
-    mapper._final_entity_map = {}
+    # 注入 _node_profiles (包含 sources)
+    mapper._node_profiles = {}
     for row in nodes_df.itertuples():
         sources_set = (
             set(str(row.sources).split(",")) if pd.notna(row.sources) else set()
         )
         safe_auth_id = cast(AuthID, row.authoritative_id)
 
-        mapper._final_entity_map[safe_auth_id] = {
-            "type": row.node_type,
-            "sources": sources_set,
-        }
+        mapper._node_profiles[safe_auth_id] = NodeProfile(
+            node_type=row.node_type,
+            sources=sources_set,
+        )
 
-    # 重建 entities_by_type 索引
+    # 重建 nodes_by_type 索引
     for row in nodes_df.itertuples():
         safe_auth_id = cast(AuthID, row.authoritative_id)
-        mapper.entities_by_type[cast(str, row.node_type)].append(safe_auth_id)
+        mapper.nodes_by_type[cast(str, row.node_type)].append(safe_auth_id)
 
     # 标记为已完成
     mapper.is_finalized = True
 
-    logger.info(f"    - IDMapper restored. Total entities: {mapper.num_total_entities}")
+    logger.info(f"    - IDMapper restored. Total nodes: {mapper.num_total_nodes}")
     return mapper
 
 

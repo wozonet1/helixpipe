@@ -15,6 +15,7 @@ if TYPE_CHECKING:
         AppConfig,
         AuthID,
         LogicInteractionQuintuple,
+        SourceDataset,
     )
 
     from .id_mapper import IDMapper
@@ -33,7 +34,7 @@ class InteractionStore:
     """
 
     def __init__(
-        self, processor_outputs: dict[str, pd.DataFrame], config: AppConfig
+        self, processor_outputs: dict[SourceDataset, pd.DataFrame], config: AppConfig
     ) -> None:
         """
         通过聚合所有 Processor 的输出来初始化，并立即规范化交互对。
@@ -89,7 +90,7 @@ class InteractionStore:
         t_id_col, t_type_col = self._schema.target_id, self._schema.target_type
 
         # 1. 准备优先级映射
-        entity_meta = self._config.knowledge_graph.entity_meta
+        entity_meta = self._config.knowledge_graph.node_ontology
         # 创建一个从 entity_type -> priority 的字典，对于未知类型给予一个高优先级
         priority_map = {
             entity_type: meta.priority for entity_type, meta in entity_meta.items()

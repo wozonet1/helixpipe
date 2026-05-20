@@ -91,7 +91,7 @@ class GtopdbProcessor(BaseProcessor):
         final_df["endogenous_flag"] = df[endogenous_col]
 
         # --- 核心规范化列 ---
-        entity_names = self.config.knowledge_graph.entity_types
+        entity_names = self.config.knowledge_graph.node_types
 
         # 1. Source (Molecule)
         final_df[self.schema.source_id] = df[
@@ -114,7 +114,7 @@ class GtopdbProcessor(BaseProcessor):
 
         # 3. Relation Type
         final_df[self.schema.relation_type] = (
-            self.config.knowledge_graph.relation_types.default
+            self.config.knowledge_graph.base_relations.default
         )
 
         # --- 附带下游需要的“原材料” ---

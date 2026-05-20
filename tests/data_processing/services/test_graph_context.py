@@ -15,7 +15,7 @@ from helixpipe.data_processing.services.graph_context import (
 )
 
 # 导入所有需要的真实模块和配置类
-from helixpipe.typing import AppConfig
+from helixpipe.typing import AppConfig, NodeProfile
 
 # FIXME: helper导入
 from tests.helper import create_test_config
@@ -48,10 +48,10 @@ class MockIDMapper:
         for i in range(num_mols, num_mols + num_prots):
             self.logic_id_to_type_map[i] = "protein"
 
-    def get_meta_by_logic_id(self, logic_id: int) -> dict:
-        """返回实体的元数据，包含 type 字段。"""
+    def get_profile_by_logic_id(self, logic_id: int) -> NodeProfile:
+        """返回实体的档案。"""
         entity_type = self.logic_id_to_type_map.get(logic_id, "unknown")
-        return {"type": entity_type}
+        return NodeProfile(node_type=entity_type, sources=set())
 
     def is_molecule(self, entity_type: str) -> bool:
         return entity_type in ["drug", "ligand"]
