@@ -145,14 +145,14 @@ class BrendaProcessor(BaseProcessor):
 
         # 2. 重塑为规范化格式
         final_df = pd.DataFrame()
-        entity_names = self.config.knowledge_graph.node_types
+        node_names = self.config.knowledge_graph.node_types
 
         final_df[self.schema.source_id] = df["PubChem_CID"]
         final_df[self.schema.source_type] = (
-            entity_names.ligand
+            node_names.ligand
         )  # BRENDA的分子被定义为ligand
         final_df[self.schema.target_id] = df["protein_id"]
-        final_df[self.schema.target_type] = entity_names.protein
+        final_df[self.schema.target_type] = node_names.protein
 
         # BRENDA的 relation_type 来自其字段名，更加精细
         final_df[self.schema.relation_type] = df["relation_type"]

@@ -105,13 +105,13 @@ class BindingdbProcessor(BaseProcessor):
         final_df = pd.DataFrame()
 
         # 核心规范化列
-        entity_names = self.config.knowledge_graph.node_types
+        node_names = self.config.knowledge_graph.node_types
         final_df[self.schema.source_id] = df[
             self.external_schema.get_col("molecule_id")
         ]
-        final_df[self.schema.source_type] = entity_names.drug
+        final_df[self.schema.source_type] = node_names.drug
         final_df[self.schema.target_id] = df[self.external_schema.get_col("protein_id")]
-        final_df[self.schema.target_type] = entity_names.protein
+        final_df[self.schema.target_type] = node_names.protein
         final_df[self.schema.relation_type] = (
             self.config.knowledge_graph.base_relations.default
         )

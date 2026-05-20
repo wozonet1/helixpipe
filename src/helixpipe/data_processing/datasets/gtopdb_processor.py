@@ -91,7 +91,7 @@ class GtopdbProcessor(BaseProcessor):
         final_df["endogenous_flag"] = df[endogenous_col]
 
         # --- 核心规范化列 ---
-        entity_names = self.config.knowledge_graph.node_types
+        node_names = self.config.knowledge_graph.node_types
 
         # 1. Source (Molecule)
         final_df[self.schema.source_id] = df[
@@ -99,8 +99,8 @@ class GtopdbProcessor(BaseProcessor):
         ]
         final_df[self.schema.source_type] = np.where(
             final_df["endogenous_flag"],
-            entity_names.ligand_endo,
-            entity_names.ligand_exo,
+            node_names.ligand_endo,
+            node_names.ligand_exo,
         )
 
         # 2. Target (Protein)
@@ -110,7 +110,7 @@ class GtopdbProcessor(BaseProcessor):
             .str.split("|")
             .str[0]
         )
-        final_df[self.schema.target_type] = entity_names.protein
+        final_df[self.schema.target_type] = node_names.protein
 
         # 3. Relation Type
         final_df[self.schema.relation_type] = (

@@ -130,7 +130,7 @@ class TestSelectorExecutor(unittest.TestCase):
         self.assertTrue(mask_a.loc[["inter_1", "inter_2", "inter_3", "inter_4"]].all())
         self.assertFalse(mask_a["inter_5"])
         print(
-            "  ✅ Passed (a): Correctly rejects unknown meta AND performs correct bidirectional match."
+            "  ✅ Passed (a): Correctly rejects unknown profile AND performs correct bidirectional match."
         )
 
         # 场景b: 保持不变

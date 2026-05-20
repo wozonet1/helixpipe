@@ -243,20 +243,20 @@ def _stage6_generate_features(
             )
             valid_cache = False
         elif metadata_path.exists():
-            meta = json.loads(metadata_path.read_text())
+            metadata = json.loads(metadata_path.read_text())
             mol_model = config.data_params.feature_extractors["molecule"].model_name
             prot_model = config.data_params.feature_extractors["protein"].model_name
             if (
-                meta.get("molecule_model") != mol_model
-                or meta.get("protein_model") != prot_model
+                metadata.get("molecule_model") != mol_model
+                or metadata.get("protein_model") != prot_model
             ):
                 logger.warning(
                     "    - Cached feature metadata does not match current config model names. Regenerating."
                 )
                 valid_cache = False
-            elif meta.get("embedding_dim") != features_np.shape[1]:
+            elif metadata.get("embedding_dim") != features_np.shape[1]:
                 logger.warning(
-                    f"    - Cached embedding dim ({features_np.shape[1]}) != expected ({meta.get('embedding_dim')}). Regenerating."
+                    f"    - Cached embedding dim ({features_np.shape[1]}) != expected ({metadata.get('embedding_dim')}). Regenerating."
                 )
                 valid_cache = False
         else:
