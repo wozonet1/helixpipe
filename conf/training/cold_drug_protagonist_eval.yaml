@@ -14,27 +14,23 @@ coldstart:
 
   # b. 定义冷启动划分的实体池：只在'drug'类型的实体上进行划分
   pool_scope:
-    entity_types: [drug]
+    node_types: [drug]
     # (我们也可以用 meta_types: [molecule]，但 entity_types 更精确)
 
   # c. 定义最终评估的范围：只关心“主角DTI”
   evaluation_scope:
     # 源节点：必须是 'drug' 类型，并且来自主数据集 'bindingdb'
     source_selector:
-      entity_types: [drug]
+      node_types: [drug]
       from_sources: [bindingdb]
     # 目标节点：必须是 'protein' 类型，并且也来自主数据集 'bindingdb'
     target_selector:
-      entity_types: [protein]
+      node_types: [protein]
       from_sources: [bindingdb]
 
   # d. 其他冷启动参数
   test_fraction: 0.2
   strictness: "strict" # 采用严格模式，防止任何信息泄露
 
-# 3. 其他训练参数 (可以根据需要调整)
-k_folds: 5
-epochs: 200
-learning_rate: 0.001
-batch_size: 512
+
 # ...
