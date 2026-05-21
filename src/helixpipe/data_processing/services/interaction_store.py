@@ -1,10 +1,13 @@
 from __future__ import annotations  # 允许类方法返回自身的类型提示
 
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+
+import helixlib as hx
 
 from .selector_executor import SelectorExecutor
 
@@ -460,6 +463,30 @@ class InteractionStore:
         filtered_df = self._df.loc[final_mask]
 
         return self._from_dataframe(filtered_df, self._config, skip_canonicalize=True)
+
+    def dump_to_parquet(self, output_path: Path) -> None:
+        """【持久化】将当前干净的物理关系数据无损落盘为 Parquet 格式。"""
+        hx.ensure_path_exists(output_path)
+        self._df.to_parquet(output_path, engine="pyarrow", index=False)
+        logger.info(
+            f"    - [InteractionStore] Dumped {len(self._df)} edges to '{output_path.name}'."
+        )
+
+    @classmethod
+    def load_from_parquet(
+        cls, file_path: Path, config: "AppConfig"
+    ) -> "InteractionStore":
+        """【反序列化】从 Parquet 文件快速恢复 InteractionStore 实例。"""
+        if not file_path.exists():
+            raise FileNotFoundError(
+                f"Cannot load InteractionStore. File not found: {file_path}"
+            )
+        df = pd.read_parquet(file_path, engine="pyarrow")
+        store = cls._from_dataframe(df, config, skip_canonicalize=True)
+        logger.info(
+            f"    - [InteractionStore] Rehydrated {len(store._df)} edges from '{file_path.name}'."
+        )
+        return store
 
     def __len__(self) -> int:
         return len(self._df)

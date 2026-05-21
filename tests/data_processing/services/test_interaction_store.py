@@ -1,5 +1,7 @@
 import logging
+import tempfile
 import unittest
+from pathlib import Path
 from typing import cast
 from unittest.mock import patch
 
@@ -639,6 +641,70 @@ class TestInteractionStore(unittest.TestCase):
 
         result = store.get_mapped_positive_pairs_with_metadata(MockIDMapperWithMap())
         self.assertEqual(result, [])
+
+    def test_dump_and_load_parquet(self):
+        """测试 Parquet 落盘与反序列化复活。"""
+        print("\n--- Running Test: Parquet dump and load ---")
+
+        processor_outputs = {
+            "test": pd.DataFrame(
+                {
+                    "s_id": [1, 2, 3],
+                    "s_type": ["drug", "drug", "ligand"],
+                    "t_id": ["P01", "P02", "P03"],
+                    "t_type": ["protein", "protein", "protein"],
+                    "rel_type": ["dti", "dti", "lti"],
+                    "source_dataset": ["bindingdb", "gtopdb", "brenda"],
+                }
+            )
+        }
+        original_store = InteractionStore(processor_outputs, MOCK_CONFIG)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "test_edges.parquet"
+            original_store.dump_to_parquet(output_path)
+
+            self.assertTrue(output_path.exists())
+
+            loaded_store = InteractionStore.load_from_parquet(output_path, MOCK_CONFIG)
+
+            self.assertEqual(len(loaded_store), len(original_store))
+
+            orig_df = original_store.dataframe.sort_values("s_id").reset_index(
+                drop=True
+            )
+            loaded_df = loaded_store.dataframe.sort_values("s_id").reset_index(
+                drop=True
+            )
+
+            pd.testing.assert_frame_equal(orig_df, loaded_df)
+        print("  ✅ Passed.")
+
+    def test_dump_to_parquet_creates_file(self):
+        """测试 dump_to_parquet 是否正确创建文件。"""
+        print("\n--- Running Test: Parquet file creation ---")
+
+        store = InteractionStore._from_dataframe(
+            pd.DataFrame(
+                {
+                    "s_id": [1],
+                    "s_type": ["drug"],
+                    "t_id": ["P01"],
+                    "t_type": ["protein"],
+                    "rel_type": ["dti"],
+                    "source_dataset": ["test"],
+                }
+            ),
+            MOCK_CONFIG,
+            skip_canonicalize=True,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "edges.parquet"
+            store.dump_to_parquet(output_path)
+            self.assertTrue(output_path.exists())
+            self.assertGreater(output_path.stat().st_size, 0)
+        print("  ✅ Passed.")
 
 
 if __name__ == "__main__":

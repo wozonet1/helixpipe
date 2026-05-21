@@ -42,6 +42,7 @@ class CommonProcessedFilenames:
     similarity_matrices: SimilarityMatrixFilenames = field(
         default_factory=SimilarityMatrixFilenames
     )
+    pure_physical_edges: str = "pure_physical_edges.parquet"
     uniprot_whitelist: str = "uniprot_whitelist.txt"
     cid_whitelist: str = "cid_whitelist.txt"
 
@@ -216,7 +217,7 @@ class CanonicalInteractionSchema:
     target_type: str = "target_type"
     relation_type: str = "relation_type"
     label: str = "label"
-    source_dataset: str = "source_dataset"
+    source_dataset: SourceDataset = "source_dataset"
     raw_score: str = "raw_score"
 
 
@@ -239,7 +240,7 @@ class GraphOutputSchema:
     source_node: str = "source"
     target_node: str = "target"
     edge_type: str = "edge_type"
-    source_dataset: str = "source_dataset"
+    source_dataset: SourceDataset = "source_dataset"
     score: str = "score"
 
 
@@ -260,6 +261,7 @@ class NodesOutputSchema:
     node_type: str = "node_type"
     authoritative_id: str = "authoritative_id"
     structure: str = "sequence_or_smiles"
+    source_dataset: SourceDataset = "source_dataset"
 
 
 @dataclass

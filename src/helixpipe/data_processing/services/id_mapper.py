@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from pathlib import Path
 from typing import Callable, Optional
 
 import pandas as pd
@@ -119,7 +120,9 @@ class IDMapper:
         for node_id in valid_node_ids:
             if node_id in self._collected_nodes:
                 node_def = self._collected_nodes[node_id]
-                node_types = node_def["types"]
+                node_types = node_def[
+                    "types"
+                ]  # 这里node_def实际上是待定的，但我们知道它至少有一个 "types" 键，值是一个集合。
                 if not node_types:
                     continue
 
@@ -223,7 +226,7 @@ class IDMapper:
                     "node_id": node_id,
                     "node_type": primary_type,
                     "all_types": list(node_def["types"]),
-                    "all_sources": list(node_def["sources"]),
+                    "source_dataset": list(node_def["sources"]),
                     "structure": None,
                 }
             )
@@ -253,7 +256,9 @@ class IDMapper:
                     nodes_schema.global_id: logic_id,
                     nodes_schema.node_type: profile.node_type,
                     nodes_schema.authoritative_id: auth_id,
-                    "sources": ",".join(sorted(list(profile.sources))),
+                    nodes_schema.source_dataset: "|".join(
+                        sorted(list(profile.sources))
+                    ),
                 }
             )
 
@@ -274,6 +279,65 @@ class IDMapper:
         hx.ensure_path_exists(output_path)
         nodes_df.to_csv(output_path, index=False)
         logger.info(f"--> Core metadata file 'nodes.csv' saved to: {output_path}")
+
+    @classmethod
+    def load_from_csv(cls, file_path: Path, config: "AppConfig") -> "IDMapper":
+        """【反序列化】从 nodes.csv 快速恢复一个已 Finalized 的 IDMapper 实例。"""
+        if not file_path.exists():
+            raise FileNotFoundError(
+                f"Cannot load IDMapper. File not found: {file_path}"
+            )
+        logger.info(f"    - [IDMapper] Rehydrating from '{file_path.name}'...")
+        mapper = cls(processor_outputs={}, config=config)
+        nodes_df = pd.read_csv(file_path)
+        nodes_schema = config.data_structure.schema.internal.nodes_output
+
+        mapper._logic_id_to_type_map = {}
+        mapper._logic_id_to_auth_id_map = {}
+        mapper._auth_id_to_logic_id_map = {}
+        mapper._node_profiles = {}
+        mapper.nodes_by_type = {
+            t: [] for t in config.knowledge_graph.node_ontology.keys()
+        }
+
+        for row in nodes_df.itertuples():
+            logic_id = getattr(row, nodes_schema.global_id)
+            node_type = getattr(row, nodes_schema.node_type)
+            auth_id_raw = getattr(row, nodes_schema.authoritative_id)
+
+            # 智能类型恢复: CSV 将 int 读为 str，需还原为 int
+            if isinstance(auth_id_raw, str):
+                auth_id_raw = auth_id_raw.strip()
+                if auth_id_raw.isdigit():
+                    auth_id = int(auth_id_raw)
+                elif auth_id_raw.replace(".", "", 1).isdigit() and auth_id_raw.endswith(
+                    ".0"
+                ):
+                    auth_id = int(float(auth_id_raw))
+                else:
+                    auth_id = auth_id_raw
+            else:
+                auth_id = auth_id_raw
+            sources_str = getattr(row, nodes_schema.source_dataset)
+            sources_set = (
+                set(str(sources_str).split("|"))
+                if pd.notna(sources_str) and sources_str != ""
+                else set()
+            )
+
+            mapper._logic_id_to_type_map[logic_id] = node_type
+            mapper._logic_id_to_auth_id_map[logic_id] = auth_id
+            mapper._auth_id_to_logic_id_map[auth_id] = logic_id
+            mapper._node_profiles[auth_id] = NodeProfile(
+                node_type=node_type, sources=sources_set
+            )
+            mapper.nodes_by_type[node_type].append(auth_id)
+
+        mapper.is_finalized = True
+        logger.info(
+            f"    - [IDMapper] Rehydration complete. Total nodes: {mapper.num_total_nodes}."
+        )
+        return mapper
 
     # --- 公共 Getter 和查询 API ---
     def get_profile_by_auth_id(self, auth_id: AuthID) -> Optional[NodeProfile]:

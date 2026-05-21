@@ -75,7 +75,7 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
                     "C" * 40,  # 4. MW ~560
                     "C" * 80,  # 5. MW ~1100
                 ],
-                "all_sources": [
+                "source_dataset": [
                     ["other"],  # 101: 仅全局规则
                     ["other"],  # 102: 仅全局规则
                     ["bindingdb"],  # 103: BindingDB 来源
@@ -212,7 +212,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
                 "entity_id": ["P05067", "P99999"],  # P99999 不在白名单
                 "entity_type": ["protein", "protein"],
                 "structure": ["MKTLL", "MKTLL"],
-                "all_sources": [["stringdb"], ["stringdb"]],  # 都是 STRING
+                "source_dataset": [["stringdb"], ["stringdb"]],  # 都是 STRING
             }
         )
 
@@ -252,7 +252,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
                 "entity_id": ["P05067", "P99999"],
                 "entity_type": ["protein", "protein"],
                 "structure": ["MKTLL", "MKTLL"],
-                "all_sources": [["bindingdb"], ["bindingdb"]],  # 都是 DTI 来源
+                "source_dataset": [["bindingdb"], ["bindingdb"]],  # 都是 DTI 来源
             }
         )
 
@@ -290,7 +290,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
                 "entity_id": ["P05067", "P99999"],
                 "entity_type": ["protein", "protein"],
                 "structure": ["MKTLL", "MKTLL"],
-                "all_sources": [
+                "source_dataset": [
                     ["stringdb", "bindingdb"],
                     ["stringdb"],
                 ],  # 混合 vs 纯 STRING
@@ -333,7 +333,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
                 "entity_id": ["P05067", "INVALID_ID"],
                 "entity_type": ["protein", "protein"],
                 "structure": ["MKTLL", "MKTLL"],
-                "all_sources": [["stringdb"], ["stringdb"]],
+                "source_dataset": [["stringdb"], ["stringdb"]],
             }
         )
 

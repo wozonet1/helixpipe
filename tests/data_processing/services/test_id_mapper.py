@@ -1,7 +1,9 @@
 # tests/data_processing/services/test_id_mapper.py
 
 import logging
+import tempfile
 import unittest
+from pathlib import Path
 
 import pandas as pd
 from omegaconf import OmegaConf
@@ -31,7 +33,14 @@ MOCK_CONFIG = OmegaConf.create(
                         "source_type": "source_type",
                         "target_id": "target_id",
                         "target_type": "target_type",
-                    }
+                    },
+                    "nodes_output": {
+                        "global_id": "global_id",
+                        "node_type": "node_type",
+                        "authoritative_id": "authoritative_id",
+                        "structure": "sequence_or_smiles",
+                        "source_dataset": "source_dataset",
+                    },
                 }
             }
         },
@@ -179,6 +188,78 @@ class TestIDMapperV5(unittest.TestCase):
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
         mapper.finalize_with_valid_nodes({101, "P01", "P02", "P03", "P04"})
         return mapper
+
+    def test_load_from_csv(self):
+        """测试 load_from_csv 从 nodes.csv 反序列化恢复 IDMapper 状态。"""
+        print("\n--- Running Test: load_from_csv rehydration ---")
+        mapper = self._create_complex_finalized_mapper()
+
+        # save_maps_to_csv 需要的 DataFrame (含 node_id 和 structure 列)
+        entities_df = pd.DataFrame(
+            {
+                "node_id": [101, "P01", "P02", "P03", "P04"],
+                "structure": [
+                    "SMILES_101",
+                    "SEQ_P01",
+                    "SEQ_P02",
+                    "SEQ_P03",
+                    "SEQ_P04",
+                ],
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "nodes.csv"
+
+            # 覆盖 mapper 的 config，将 nodes_metadata 路径指向 tmpdir
+            test_config = OmegaConf.create(OmegaConf.to_container(MOCK_CONFIG))
+            OmegaConf.update(
+                test_config,
+                "data_structure.paths.processed.common.nodes_metadata",
+                str(output_path),
+                merge=True,
+            )
+            mapper._config = test_config
+
+            # 调用真实的 save_maps_to_csv
+            mapper.save_maps_to_csv(entities_df)
+            self.assertTrue(output_path.exists())
+
+            # 从 CSV 加载
+            loaded = IDMapper.load_from_csv(output_path, test_config)
+
+            # 断言: finalization 状态
+            self.assertTrue(loaded.is_finalized)
+
+            # 断言: 节点总数一致
+            self.assertEqual(loaded.num_total_nodes, mapper.num_total_nodes)
+
+            # 断言: 双向映射严格一致性 (int ID 应被还原为 int)
+            for auth_id, logic_id in mapper.auth_id_to_logic_id_map.items():
+                self.assertIn(auth_id, loaded.auth_id_to_logic_id_map)
+                # 验证 key 类型一致 (int 保持 int，str 保持 str)
+                loaded_key = next(
+                    k for k in loaded.auth_id_to_logic_id_map if k == auth_id
+                )
+                self.assertIs(type(auth_id), type(loaded_key))
+                self.assertEqual(loaded.auth_id_to_logic_id_map[auth_id], logic_id)
+                self.assertEqual(loaded.logic_id_to_auth_id_map[logic_id], auth_id)
+
+            # 断言: NodeProfile 严格一致性
+            for auth_id, orig_profile in mapper._node_profiles.items():
+                loaded_profile = loaded.get_profile_by_auth_id(auth_id)
+                self.assertIsNotNone(loaded_profile)
+                self.assertEqual(loaded_profile.node_type, orig_profile.node_type)
+                self.assertEqual(loaded_profile.sources, orig_profile.sources)
+
+            # 断言: nodes_by_type 严格一致性
+            for node_type in mapper.nodes_by_type:
+                self.assertCountEqual(
+                    loaded.nodes_by_type.get(node_type, []),
+                    mapper.nodes_by_type[node_type],
+                )
+
+        print("  ✅ Passed.")
 
 
 if __name__ == "__main__":

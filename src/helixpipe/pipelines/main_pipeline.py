@@ -42,16 +42,14 @@ from helixpipe.utils import get_path
 logger = logging.getLogger(__name__)
 
 
-def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None:
+def prepare_physical_graph(
+    config: AppConfig, processor_outputs: ProcessorOutputs
+) -> tuple[IDMapper, InteractionStore, pd.DataFrame]:
     """
-    【V5 - 最终完整编排版】数据处理的总编排器。
+    【核心编排器: Stage 1 ~ Stage 5】
+    执行数据聚合、中心化校验和最终物理底图的过滤。
+    执行完毕后，自动触发快照落盘。
     """
-    if not processor_outputs:
-        raise ValueError(
-            "Cannot process data: Input processor_outputs dictionary is empty."
-        )
-
-    # === 实例化共享服务 ===
     provider = StructureProvider(config, proxies=None)
 
     # === STAGE 1: 数据聚合 (Aggregation) ===
@@ -59,14 +57,14 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     interaction_store = InteractionStore(
         processor_outputs=processor_outputs, config=config
     )
-    # === STAGE 2: 实体清单构建 (Entity Manifest Construction) ===
-    # 【调用新版函数】
-    raw_entities_df = id_mapper.build_entity_manifest()
+
+    # === STAGE 2: 节点清单构建 (Node Manifest Construction) ===
+    raw_entities_df = id_mapper.build_node_manifest()
     if raw_entities_df.empty:
         logger.warning("\n⚠️  No entities found after aggregation. Halting pipeline.")
         return
 
-    # === STAGE 3: 实体丰富化 ===
+    # === STAGE 3: 节点丰富化 ===
     enriched_entities_df = _stage3_enrich_entities(raw_entities_df, config, provider)
 
     # === STAGE 4: 中心化校验 ===
@@ -74,7 +72,6 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     if valid_entities_df.empty:
         logger.warning("\n⚠️  No entities passed validation. Halting pipeline.")
         return
-
     # === STAGE 5: 最终交互过滤 ===
     valid_entity_ids = set(valid_entities_df["entity_id"])
 
@@ -88,6 +85,30 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     if len(pure_interaction_store) == 0:
         logger.warning("No interactions remained after filtering. Halting pipeline.")
         return
+
+    # ========================================================
+    # 快照落盘 (Checkpointing)
+    # ========================================================
+    if config.runtime.dump_physical_graph:
+        edges_dump_path = get_path(config, "processed.common.pure_physical_edges")
+        pure_interaction_store.dump_to_parquet(edges_dump_path)
+
+    return id_mapper, pure_interaction_store, valid_entities_df
+
+
+def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None:
+    """
+    【V5 - 最终完整编排版】数据处理的总编排器。
+    """
+    if not processor_outputs:
+        raise ValueError(
+            "Cannot process data: Input processor_outputs dictionary is empty."
+        )
+
+    # === STAGE 1 ~ 5: 物理底图构建 & 落盘 ===
+    id_mapper, pure_interaction_store, valid_entities_df = prepare_physical_graph(
+        config, processor_outputs
+    )
 
     molecule_embeddings, protein_embeddings = _stage6_generate_features(
         config=config,
@@ -192,7 +213,7 @@ def _stage4_validate_entities(
     logger.info("\n--- [Pipeline Stage 4] Validating and filtering entities... ---")
 
     # 直接调用服务层函数
-    # 此时 enriched_df 必须包含 'entity_id', 'structure' 和 'all_sources' 列
+    # 此时 enriched_df 必须包含 'entity_id', 'structure' 和 'source_dataset' 列
     valid_df = validate_and_filter_entities(enriched_df, config)
 
     # 打印统计信息

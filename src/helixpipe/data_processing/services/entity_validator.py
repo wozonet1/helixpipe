@@ -51,7 +51,7 @@ def _compute_filtering_criteria(
     2. 如果实体属于某个特定来源，且该来源配置更宽松，则放宽限制。
 
     Args:
-        entities_subset: 包含 'all_sources' 列的 DataFrame。
+        entities_subset: 包含 'source_dataset' 列的 DataFrame。
         config: 全局 AppConfig。
 
     Returns:
@@ -126,7 +126,7 @@ def _compute_filtering_criteria(
             continue
 
         # 找到属于该来源的所有行
-        mask = entities_subset["all_sources"].apply(lambda s: src_name in s)
+        mask = entities_subset["source_dataset"].apply(lambda s: src_name in s)
 
         if not mask.any():
             continue
@@ -249,7 +249,7 @@ def _validate_molecules(
     # 4. 构建动态策略 (调用本地函数)
     #    只为计算成功的行构建策略
     criteria_df = _compute_filtering_criteria(
-        pd.DataFrame({"all_sources": source_series[valid_calc_indices]}), config
+        pd.DataFrame({"source_dataset": source_series[valid_calc_indices]}), config
     )
 
     # 5. 执行过滤 (调用 filter.py)
@@ -345,7 +345,7 @@ def validate_and_filter_entities(
     中心化的实体校验与过滤服务入口。
 
     Args:
-        entities_df: 包含 'entity_id', 'entity_type', 'structure', 'all_sources' 的 DataFrame。
+        entities_df: 包含 'entity_id', 'entity_type', 'structure', 'source_dataset' 的 DataFrame。
         config: 全局配置。
 
     Returns:
@@ -385,7 +385,7 @@ def validate_and_filter_entities(
         valid_molecule_mask = _validate_molecules(
             id_series=molecule_df["entity_id"],
             structure_series=molecule_df["structure"],
-            source_series=molecule_df["all_sources"],  # 关键：传入来源
+            source_series=molecule_df["source_dataset"],  # 关键：传入来源
             config=config,
         )
         validated_indices.extend(
@@ -403,7 +403,7 @@ def validate_and_filter_entities(
         valid_protein_mask = _validate_proteins(
             id_series=protein_df["entity_id"],
             structure_series=protein_df["structure"],
-            source_series=protein_df["all_sources"],
+            source_series=protein_df["source_dataset"],
             config=config,
         )
         validated_indices.extend(valid_protein_mask[valid_protein_mask].index.tolist())
