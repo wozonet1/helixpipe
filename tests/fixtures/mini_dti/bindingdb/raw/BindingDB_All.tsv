@@ -1,0 +1,5 @@
+Ligand SMILES	PubChem CID	Target Source Organism According to Curator or DataSource	Ki (nM)	IC50 (nM)	Kd (nM)	UniProt (SwissProt) Primary ID of Target Chain 1	BindingDB Target Chain Sequence 1
+CCO	101	Homo sapiens	50			P00533	MKKWKALALAGLGALALALALALALALALAL
+CCC	102	Homo sapiens		80		P04637	MEEPQSDPSVEPPLSQETFSDLWKLLPENNV
+CN(C)C	103	Homo sapiens			20	P00533	MKKWKALALAGLGALALALALALALALALAL
+C1=CC=CS1	104	Mus musculus	100			MOUSE_P	MEEPQSDPSVEPPLSQETFSDLWKLLPENNV

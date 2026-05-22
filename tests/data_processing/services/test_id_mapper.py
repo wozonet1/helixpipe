@@ -70,13 +70,48 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        collected = mapper._collected_nodes
+        collected = mapper._collected_entities
 
         # 唯一实体: 101, P01, P02
         self.assertEqual(len(collected), 3)
         self.assertSetEqual(collected[101]["types"], {"drug", "ligand"})
         self.assertSetEqual(collected[101]["sources"], {"bindingdb", "brenda"})
         self.assertSetEqual(collected["P01"]["sources"], {"bindingdb"})
+        print("  ✅ Passed.")
+
+    def test_build_entity_manifest_uses_entity_stage_contract(self):
+        print("\n--- Running Test: Entity Manifest Contract ---")
+        processor_outputs = {
+            "bindingdb": pd.DataFrame(
+                {
+                    "source_id": [101],
+                    "source_type": ["drug"],
+                    "target_id": ["P01"],
+                    "target_type": ["protein"],
+                }
+            ),
+            "brenda": pd.DataFrame(
+                {
+                    "source_id": [101],
+                    "source_type": ["ligand"],
+                    "target_id": ["P02"],
+                    "target_type": ["protein"],
+                }
+            ),
+        }
+        mapper = IDMapper(processor_outputs, MOCK_CONFIG)
+
+        manifest = mapper.build_entity_manifest()
+
+        self.assertIn("entity_id", manifest.columns)
+        self.assertIn("entity_type", manifest.columns)
+        self.assertNotIn("node_id", manifest.columns)
+        self.assertNotIn("node_type", manifest.columns)
+        self.assertCountEqual(manifest["entity_id"].tolist(), [101, "P01", "P02"])
+        entity_101 = manifest[manifest["entity_id"] == 101].iloc[0]
+        self.assertEqual(entity_101["entity_type"], "drug")
+        self.assertCountEqual(entity_101["all_types"], ["drug", "ligand"])
+
         print("  ✅ Passed.")
 
     def test_finalization_with_type_merging_and_ids(self):
@@ -100,7 +135,7 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        mapper.finalize_with_valid_nodes({101, 102, "P01", "P02"})
+        mapper.finalize_with_valid_entities({101, 102, "P01", "P02"})
         meta_101 = mapper.get_profile_by_auth_id(101)
         if meta_101 is None:
             logger.error("meta_101 is None")
@@ -131,7 +166,7 @@ class TestIDMapperV5(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "ID format mismatch detected for node type 'protein'"
         ):
-            mapper.finalize_with_valid_nodes({"P01", 102, "P02"})
+            mapper.finalize_with_valid_entities({"P01", 102, "P02"})
         print("  ✅ Passed.")
 
     def test_query_apis(self):
@@ -186,7 +221,7 @@ class TestIDMapperV5(unittest.TestCase):
             ),
         }
         mapper = IDMapper(processor_outputs, MOCK_CONFIG)
-        mapper.finalize_with_valid_nodes({101, "P01", "P02", "P03", "P04"})
+        mapper.finalize_with_valid_entities({101, "P01", "P02", "P03", "P04"})
         return mapper
 
     def test_load_from_csv(self):
@@ -194,10 +229,10 @@ class TestIDMapperV5(unittest.TestCase):
         print("\n--- Running Test: load_from_csv rehydration ---")
         mapper = self._create_complex_finalized_mapper()
 
-        # save_maps_to_csv 需要的 DataFrame (含 node_id 和 structure 列)
+        # save_maps_to_csv 接收 enrich/validate 阶段的实体 DataFrame
         entities_df = pd.DataFrame(
             {
-                "node_id": [101, "P01", "P02", "P03", "P04"],
+                "entity_id": [101, "P01", "P02", "P03", "P04"],
                 "structure": [
                     "SMILES_101",
                     "SEQ_P01",

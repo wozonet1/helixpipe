@@ -30,19 +30,21 @@ logger = logging.getLogger(__name__)
 class IDMapper:
     """
     【V5.1 - 元数据中心版】
-    一个纯粹的、通用的节点身份管理器，能够追踪每个节点的来源和多重类型，
-    并提供丰富的、由配置驱动的查询API。
+    一个跨越领域实体阶段与图节点阶段的身份管理器。
+
+    在 finalize 之前，它聚合权威领域实体的候选类型、来源和结构补全所需元数据；
+    finalize 之后，它为通过校验的实体分配图节点身份，并提供由配置驱动的查询 API。
     """
 
     def __init__(
         self, processor_outputs: dict[SourceDataset, pd.DataFrame], config: AppConfig
     ) -> None:
         """
-        构造函数从 Processor 的输出字典中，聚合所有节点的元信息，
-        并预处理节点类型的元数据。
+        构造函数从 Processor 的输出字典中聚合所有领域实体的候选元信息，
+        并预处理图节点类型的本体元数据。
         """
         logger.info(
-            "--- [IDMapper V5.1] Initializing with metadata-aware node aggregation..."
+            "--- [IDMapper V5.1] Initializing with metadata-aware entity aggregation..."
         )
         self._config = config
         self._schema = config.data_structure.schema.internal.canonical_interaction
@@ -70,8 +72,8 @@ class IDMapper:
                 f"    - [DEBUG] Identified protein subtypes: {self._protein_subtypes}"
             )
 
-        # --- 2. 聚合节点元信息 ---
-        self._collected_nodes: dict[AuthID, dict[str, set]] = defaultdict(
+        # --- 2. 聚合领域实体候选元信息 ---
+        self._collected_entities: dict[AuthID, dict[str, set]] = defaultdict(
             lambda: {"types": set(), "sources": set()}
         )
         for source_dataset, df in processor_outputs.items():
@@ -79,18 +81,18 @@ class IDMapper:
                 continue
 
             source_df = df[[self._schema.source_id, self._schema.source_type]]
-            for node_id, node_type in source_df.itertuples(index=False, name=None):
-                self._collected_nodes[node_id]["types"].add(node_type)
-                self._collected_nodes[node_id]["sources"].add(source_dataset)
+            for entity_id, node_type in source_df.itertuples(index=False, name=None):
+                self._collected_entities[entity_id]["types"].add(node_type)
+                self._collected_entities[entity_id]["sources"].add(source_dataset)
 
             target_df = df[[self._schema.target_id, self._schema.target_type]]
-            for node_id, node_type in target_df.itertuples(index=False, name=None):
-                self._collected_nodes[node_id]["types"].add(node_type)
-                self._collected_nodes[node_id]["sources"].add(source_dataset)
+            for entity_id, node_type in target_df.itertuples(index=False, name=None):
+                self._collected_entities[entity_id]["types"].add(node_type)
+                self._collected_entities[entity_id]["sources"].add(source_dataset)
 
         if self._config.runtime.verbose > 0:
             logger.info(
-                f"--> Collected metadata for {len(self._collected_nodes)} unique nodes across all sources."
+                f"--> Collected metadata for {len(self._collected_entities)} unique entities across all sources."
             )
 
         # --- 3. 初始化内部状态变量 ---
@@ -101,9 +103,9 @@ class IDMapper:
         self._logic_id_to_auth_id_map: dict[LogicID, AuthID] = {}
         self._auth_id_to_logic_id_map: dict[AuthID, LogicID] = {}
 
-    def finalize_with_valid_nodes(self, valid_node_ids: set[AuthID]) -> None:
+    def finalize_with_valid_entities(self, valid_entity_ids: set[AuthID]) -> None:
         """
-        接收一个纯净的节点ID集合，并只为这些节点执行类型合并和最终的ID分配。
+        接收一个已通过领域校验的实体ID集合，并将这些实体编译为图节点身份。
         """
         verbose = self._config.runtime.verbose
         if self.is_finalized:
@@ -111,39 +113,37 @@ class IDMapper:
             return
 
         logger.info(
-            "\n--- [IDMapper V5.1] Finalizing mappings for valid nodes only... ---"
+            "\n--- [IDMapper V5.1] Finalizing graph-node mappings for valid entities only... ---"
         )
 
         node_ontology_config = self._config.knowledge_graph.node_ontology
 
-        # 1. 类型合并，但只针对有效节点
-        for node_id in valid_node_ids:
-            if node_id in self._collected_nodes:
-                node_def = self._collected_nodes[node_id]
-                node_types = node_def[
-                    "types"
-                ]  # 这里node_def实际上是待定的，但我们知道它至少有一个 "types" 键，值是一个集合。
-                if not node_types:
+        # 1. 类型合并，但只针对通过领域校验的实体
+        for entity_id in valid_entity_ids:
+            if entity_id in self._collected_entities:
+                entity_def = self._collected_entities[entity_id]
+                candidate_node_types = entity_def["types"]
+                if not candidate_node_types:
                     continue
 
                 final_type = min(
-                    node_types,
+                    candidate_node_types,
                     key=lambda t: node_ontology_config.get(
                         t, NodeTypeDefinition(category="unknown", priority=999)
                     ).priority,
                 )
-                self._node_profiles[node_id] = NodeProfile(
+                self._node_profiles[entity_id] = NodeProfile(
                     node_type=final_type,
-                    sources=node_def["sources"],
+                    sources=entity_def["sources"],
                 )
                 if verbose > 1:
                     logger.debug(
-                        f"      - ID: {node_id:<10} | Types: {str(node_types):<30} | Final Type: {final_type}"
+                        f"      - ID: {entity_id:<10} | Candidate Types: {str(candidate_node_types):<30} | Final Node Type: {final_type}"
                     )
         # 2. 按最终确定的类型对节点进行分组
-        for node_id, profile in self._node_profiles.items():
+        for auth_id, profile in self._node_profiles.items():
             final_type = profile.node_type
-            self.nodes_by_type[final_type].append(node_id)
+            self.nodes_by_type[final_type].append(auth_id)
         if verbose > 1:
             for t, ents in self.nodes_by_type.items():
                 logger.debug(
@@ -165,15 +165,13 @@ class IDMapper:
                 # 尝试进行排序。如果类型混合，这里会失败。
                 sorted_entities = sorted(self.nodes_by_type[node_type])
             except TypeError:
-                # [NEW] 捕获TypeError，并包装成一个信息量更大的ValueError
-                # 我们可以做一个快速检查，找出罪魁祸首
                 culprits = []
-                for node_id in self.nodes_by_type[node_type]:
+                for auth_id in self.nodes_by_type[node_type]:
                     if (
-                        self.is_molecule(node_type) and not isinstance(node_id, CID)
-                    ) or (self.is_protein(node_type) and not isinstance(node_id, PID)):
+                        self.is_molecule(node_type) and not isinstance(auth_id, CID)
+                    ) or (self.is_protein(node_type) and not isinstance(auth_id, PID)):
                         culprits.append(
-                            f"(ID: {node_id}, Type: {type(node_id).__name__})"
+                            f"(ID: {auth_id}, Type: {type(auth_id).__name__})"
                         )
 
                 raise ValueError(
@@ -206,27 +204,31 @@ class IDMapper:
             logger.debug(self._auth_id_to_logic_id_map)
             logger.debug(self._logic_id_to_auth_id_map)
 
-    def build_node_manifest(self) -> pd.DataFrame:
+    def build_entity_manifest(self) -> pd.DataFrame:
         """
-        根据收集到的原始节点信息，构建一个用于下游丰富化和校验的“节点清单”DataFrame。
+        根据收集到的原始实体信息，构建用于下游丰富化和校验的实体清单。
+
+        这是 entity -> node 边界之前的领域数据契约，列名使用
+        entity_id/entity_type。IDMapper.finalize_with_valid_entities() 之后才进入
+        finalized graph-node 语义。
         """
-        logger.info("--- [IDMapper V5.1] Building initial node manifest...")
+        logger.info("--- [IDMapper V5.1] Building initial entity manifest...")
         manifest_data = []
         node_ontology_config = self._config.knowledge_graph.node_ontology
 
-        for node_id, node_def in self._collected_nodes.items():
+        for entity_id, entity_meta in self._collected_entities.items():
             primary_type = min(
-                node_def["types"],
+                entity_meta["types"],
                 key=lambda t: node_ontology_config.get(
                     t, NodeTypeDefinition(category="unknown", priority=999)
                 ).priority,
             )
             manifest_data.append(
                 {
-                    "node_id": node_id,
-                    "node_type": primary_type,
-                    "all_types": list(node_def["types"]),
-                    "source_dataset": list(node_def["sources"]),
+                    "entity_id": entity_id,
+                    "entity_type": primary_type,
+                    "all_types": list(entity_meta["types"]),
+                    "source_dataset": list(entity_meta["sources"]),
                     "structure": None,
                 }
             )
@@ -268,7 +270,12 @@ class IDMapper:
 
         nodes_df = pd.DataFrame(node_data).sort_values(by=nodes_schema.global_id)
 
-        structure_map = entities_with_structures.set_index("node_id")["structure"]
+        id_col = (
+            "entity_id"
+            if "entity_id" in entities_with_structures.columns
+            else "node_id"
+        )
+        structure_map = entities_with_structures.set_index(id_col)["structure"]
         nodes_df[nodes_schema.structure] = nodes_df[nodes_schema.authoritative_id].map(
             structure_map
         )
@@ -354,8 +361,8 @@ class IDMapper:
         auth_id = self._logic_id_to_auth_id_map.get(logic_id)
         return self._node_profiles.get(auth_id) if auth_id else None
 
-    def get_all_final_ids(self) -> list[AuthID]:
-        """返回所有【最终纯净的】权威节点ID。"""
+    def get_all_final_node_auth_ids(self) -> list[AuthID]:
+        """返回所有已被编译为图节点的权威实体 ID。"""
         if not self.is_finalized:
             raise RuntimeError("IDMapper must be finalized first.")
         return list(self._node_profiles.keys())
@@ -368,8 +375,8 @@ class IDMapper:
             raise RuntimeError("IDMapper must be finalized before filtering.")
 
         return [
-            self._auth_id_to_logic_id_map[node_id]
-            for node_id, profile in self._node_profiles.items()
+            self._auth_id_to_logic_id_map[auth_id]
+            for auth_id, profile in self._node_profiles.items()
             if filter_func(profile)
         ]
 

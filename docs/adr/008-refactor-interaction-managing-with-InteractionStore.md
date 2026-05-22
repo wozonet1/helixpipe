@@ -28,7 +28,7 @@
     创建一个新的 `InteractionStore` 类，其职责是：
 
     - a. 在初始化时，聚合所有 `Processor` 的输出，并为每条交互记录打上其**来源数据集**的标签。
-    - b. 提供一个核心的 `filter_by_entities(valid_entity_ids)`方法，用一个纯净的实体 ID 集来过滤自身，并返回一个**新的、纯净的 `InteractionStore` 实例**（不可变模式）。
+    - b. 提供一个核心的 `filter_by_valid_entities(valid_entity_ids)`方法，用一个纯净的实体 ID 集来过滤自身，并返回一个**新的、纯净的 `InteractionStore` 实例**（不可变模式）。
     - c. 提供一个强大的 `query(selector: InteractionSelectorConfig, id_mapper: IDMapper)` API，允许下游服务根据复杂的边规则（源、目标、关系类型）进行声明式查询。
     - d. 提供 `get_mapped_positive_pairs(id_mapper)`方法，将内部的权威 ID 对，高效地映射为下游任务所需的**逻辑 ID 对**。
 
@@ -37,7 +37,7 @@
     - 在 `stage1`，`IDMapper` 和 `InteractionStore` 将被**同时初始化**，并行存在。
     - 在 `stage5`，`IDMapper` 和 `InteractionStore` 将**同时被“最终化”**：
       - `IDMapper` 接收 `valid_entity_ids` 来分配逻辑 ID。
-      - `InteractionStore` 调用 `filter_by_entities(valid_entity_ids)`来生成一个 `pure_interaction_store` 实例。
+      - `InteractionStore` 调用 `filter_by_valid_entities(valid_entity_ids)`来生成一个 `pure_interaction_store` 实例。
     - 所有下游阶段（`stage7` 及以后）将接收这个 `pure_interaction_store` 对象，而不是临时的 DataFrame 或列表。
 
 3.  **下游服务（`sampler`, `splitter`）重构：**

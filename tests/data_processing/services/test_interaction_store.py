@@ -120,9 +120,9 @@ class TestInteractionStore(unittest.TestCase):
         self.assertEqual(row_no_swap.t_id, "P01")
         print("  ✅ Passed.")
 
-    def test_filter_by_entities(self):
-        """测试点2: filter_by_entities 功能。"""
-        print("\n--- Running Test: Filter by Entities ---")
+    def test_filter_by_valid_entities(self):
+        """测试点2: filter_by_valid_entities 功能。"""
+        print("\n--- Running Test: Filter by Valid Entities ---")
         store = InteractionStore(
             {
                 "test": pd.DataFrame(
@@ -137,7 +137,7 @@ class TestInteractionStore(unittest.TestCase):
             },
             MOCK_CONFIG,
         )
-        pure_store = store.filter_by_entities({1, 2})
+        pure_store = store.filter_by_valid_entities({1, 2})
         self.assertEqual(len(pure_store), 1)
         # 经过规范化排序后，(2,1)会变成(1,2)
         self.assertEqual(pure_store.dataframe.s_id.iloc[0], 1)
@@ -343,7 +343,7 @@ class TestInteractionStore(unittest.TestCase):
         验证 source_dataset 列在子集操作中被正确传递：
 
         1. 初始化时记录每条交互的来源
-        2. filter_by_entities 后保留过滤结果的来源
+        2. filter_by_valid_entities 后保留过滤结果的来源
         3. difference 后保留差集的来源
         4. source_dataset 作为 DataFrame Categorical 列存在
         """
@@ -382,8 +382,8 @@ class TestInteractionStore(unittest.TestCase):
         src_3 = df[(df["s_id"] == 3) & (df["t_id"] == "P03")]["source_dataset"].iloc[0]
         self.assertEqual(src_3, "gtopdb")
 
-        # 测试 filter_by_entities 后来源列是否保留
-        filtered = store.filter_by_entities({1, "P01"})
+        # 测试 filter_by_valid_entities 后来源列是否保留
+        filtered = store.filter_by_valid_entities({1, "P01"})
         self.assertEqual(len(filtered), 1)
         self.assertIn("source_dataset", filtered.dataframe.columns)
         self.assertEqual(filtered.dataframe["source_dataset"].iloc[0], "bindingdb")

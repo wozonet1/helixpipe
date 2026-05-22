@@ -1,0 +1,4 @@
+source_id,source_type,target_id,target_type,relation_type,label,source_dataset,raw_score
+101,drug,P00533,protein,interacts_with,1,bindingdb,50.0
+102,drug,P04637,protein,interacts_with,1,bindingdb,80.0
+103,drug,P00533,protein,interacts_with,1,bindingdb,20.0

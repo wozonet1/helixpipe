@@ -26,7 +26,7 @@ class MockIDMapper:
     def get_profile_by_auth_id(self, auth_id):
         return self.meta_data.get(auth_id)
 
-    def get_all_final_ids(self):
+    def get_all_final_node_auth_ids(self):
         return list(self.meta_data.keys())
 
     def is_molecule(self, entity_type):
@@ -185,7 +185,9 @@ class TestSelectorExecutor(unittest.TestCase):
         selector_e = EntitySelectorConfig()
         result_e = self.executor.select_entities(selector_e)
         # 预期: 所有实体 (包括 999，因为严格模式只在有要求时才过滤)
-        self.assertSetEqual(result_e, set(self.mock_id_mapper.get_all_final_ids()))
+        self.assertSetEqual(
+            result_e, set(self.mock_id_mapper.get_all_final_node_auth_ids())
+        )
         print("  ✅ Passed (e): Correctly returns all entities for an empty selector.")
 
 

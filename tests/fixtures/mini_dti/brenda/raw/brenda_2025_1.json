@@ -1,0 +1,97 @@
+{
+    "data": {
+        "1.1.1.1": {
+            "protein": {
+                "1": {
+                    "organism": "Homo sapiens",
+                    "accessions": [
+                        "P01_A",
+                        "P01_B"
+                    ],
+                    "source": "SWISS-PROT"
+                },
+                "2": {
+                    "organism": "Mus musculus",
+                    "accessions": [
+                        "MOUSE_P"
+                    ]
+                },
+                "3": {
+                    "organism": "Homo sapiens",
+                    "accessions": []
+                }
+            },
+            "inhibitor": [
+                {
+                    "value": "aspirin",
+                    "proteins": [
+                        "1"
+                    ],
+                    "comment": "# ... #"
+                }
+            ],
+            "ki_value": [
+                {
+                    "value": "80.0 {caffeine}",
+                    "proteins": [
+                        "1"
+                    ],
+                    "comment": "# pH 7.4 #"
+                }
+            ],
+            "ki_value:1": [
+                {
+                    "value": "15000.0 {theophylline}",
+                    "proteins": [
+                        "1"
+                    ],
+                    "comment": "# ... #"
+                }
+            ]
+        },
+        "2.7.1.1": {
+            "protein": {
+                "4": {
+                    "organism": "Homo sapiens",
+                    "accessions": [
+                        "P02"
+                    ]
+                }
+            },
+            "km_value": [
+                {
+                    "value": "0.1 {glucose}",
+                    "proteins": [
+                        "4"
+                    ]
+                }
+            ],
+            "km_value:1": [
+                {
+                    "value": "0.005 {ATP}",
+                    "proteins": [
+                        "4"
+                    ]
+                }
+            ]
+        },
+        "3.1.1.1": {
+            "protein": {
+                "5": {
+                    "organism": "Escherichia coli",
+                    "accessions": [
+                        "ECOLI_P"
+                    ]
+                }
+            },
+            "inhibitor": [
+                {
+                    "value": "some_inhibitor",
+                    "proteins": [
+                        "5"
+                    ]
+                }
+            ]
+        }
+    }
+}

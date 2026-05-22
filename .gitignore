@@ -55,7 +55,6 @@ analysis_outputs
 
 # But, DO NOT ignore the data configurations stored within the conf/ directory
 !conf/data/
-
 # ===================================================================
 # 5. General File Types to Ignore (宽泛规则)
 # ===================================================================
@@ -83,3 +82,5 @@ analysis_outputs
 
 # Un-ignore all .png files inside the docs/assets/ directory
 !docs/assets/*.png
+
+!tests/fake_data_v3/

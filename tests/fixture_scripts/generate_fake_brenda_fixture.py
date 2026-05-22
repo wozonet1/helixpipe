@@ -2,12 +2,14 @@ import json
 from pathlib import Path
 
 
-def create_fake_brenda_json() -> None:
+def create_fake_brenda_fixture() -> None:
     """
-    为 BrendaProcessor 的单元测试，生成一个最小化的、覆盖所有关键场景的
-    伪造 BRENDA JSON 文件。
+    为 mini_dti fixture 生成 BRENDA 子数据集所需的最小文件。
+
+    注意：这个脚本只生成 BRENDA JSON 和 name-to-CID map，不负责生成整个
+    tests/fixtures/mini_dti fixture。
     """
-    print("--- Generating fake BRENDA JSON file for testing ---")
+    print("--- Generating fake BRENDA fixture files for testing ---")
 
     # --- 设计伪造数据 ---
     # 我们将构建一个包含多个EC条目的字典
@@ -91,11 +93,12 @@ def create_fake_brenda_json() -> None:
 
     # --- 定义输出路径 ---
     # 使用 Path(__file__) 可以让脚本在任何位置运行都找到正确的相对路径
-    project_root = Path(__file__).resolve().parents[2]  # 假设脚本在 tests/scripts/
+    project_root = Path(__file__).resolve().parents[2]
     output_path = (
         project_root
         / "tests"
-        / "fake_data_v3"
+        / "fixtures"
+        / "mini_dti"
         / "brenda"
         / "raw"
         / "brenda_2025_1.json"
@@ -125,7 +128,8 @@ def create_fake_brenda_json() -> None:
     map_output_path = (
         project_root
         / "tests"
-        / "fake_data_v3"
+        / "fixtures"
+        / "mini_dti"
         / "cache"
         / "ids"
         / "pubchem_name_to_cid.pkl"
@@ -143,4 +147,4 @@ def create_fake_brenda_json() -> None:
 
 
 if __name__ == "__main__":
-    create_fake_brenda_json()
+    create_fake_brenda_fixture()

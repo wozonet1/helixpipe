@@ -31,7 +31,7 @@ class TestMainPipeline(unittest.TestCase):
         if self.test_dir.exists():
             shutil.rmtree(self.test_dir)
         # 将包含伪造数据的目录复制到沙箱中
-        shutil.copytree("tests/fake_data_v3", self.test_dir / "data")
+        shutil.copytree("tests/fixtures/mini_dti", self.test_dir / "data")
 
     def tearDown(self):
         """清理测试环境。"""
@@ -77,14 +77,14 @@ class TestMainPipeline(unittest.TestCase):
 
         # c. 模拟 extract_features
         def extract_features_side_effect(
-            entity_type, config, device, authoritative_ids, **kwargs
+            node_type, config, device, authoritative_ids, **kwargs
         ):
             print(
-                f"--- [MOCK] Simulating feature extraction for {len(authoritative_ids)} '{entity_type}' entities. ---"
+                f"--- [MOCK] Simulating feature extraction for {len(authoritative_ids)} '{node_type}' nodes. ---"
             )
-            if entity_type == "molecule":
+            if node_type == "molecule":
                 return {mid: torch.randn(128) for mid in authoritative_ids}
-            elif entity_type == "protein":
+            elif node_type == "protein":
                 return {pid: torch.randn(128) for pid in authoritative_ids}
             return {}
 
@@ -98,6 +98,7 @@ class TestMainPipeline(unittest.TestCase):
                 "relations=DPL_sim",  # 打开所有边
                 "data_params=test_main_pipeline",  # 使用一个特定的测试参数集
                 "training.k_folds=1",  # 测试单折即可
+                "runtime.dump_physical_graph=false",
                 "runtime.verbose=1",
             ]
         )
@@ -197,11 +198,11 @@ class TestMainPipeline(unittest.TestCase):
         }
 
         def extract_features_side_effect(
-            entity_type, config, device, authoritative_ids, **kwargs
+            node_type, config, device, authoritative_ids, **kwargs
         ):
-            if entity_type == "molecule":
+            if node_type == "molecule":
                 return {mid: torch.randn(128) for mid in authoritative_ids}
-            elif entity_type == "protein":
+            elif node_type == "protein":
                 return {pid: torch.randn(128) for pid in authoritative_ids}
             return {}
 
@@ -221,6 +222,7 @@ class TestMainPipeline(unittest.TestCase):
                 "relations=DPL_PPI_sim",  # 启用 protein_protein_association
                 "data_params=test_main_pipeline",
                 "training.k_folds=1",
+                "runtime.dump_physical_graph=false",
                 "runtime.verbose=1",
             ]
         )

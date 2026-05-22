@@ -20,7 +20,7 @@ def create_mock_config(global_mw_max=500, bindingdb_mw_max=None, brenda_enabled=
     conf_dict = {
         "runtime": {"verbose": 0, "cpus": 1},
         "knowledge_graph": {
-            "entity_types": {
+            "node_types": {
                 "drug": "drug",
                 "ligand": "ligand",
                 "protein": "protein",
@@ -197,7 +197,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
             {
                 "runtime": {"verbose": 0},
                 "knowledge_graph": {
-                    "entity_types": {
+                    "node_types": {
                         "drug": "drug",
                         "ligand": "ligand",
                         "protein": "protein",
@@ -237,7 +237,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
             {
                 "runtime": {"verbose": 0},
                 "knowledge_graph": {
-                    "entity_types": {
+                    "node_types": {
                         "drug": "drug",
                         "ligand": "ligand",
                         "protein": "protein",
@@ -275,7 +275,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
             {
                 "runtime": {"verbose": 0},
                 "knowledge_graph": {
-                    "entity_types": {
+                    "node_types": {
                         "drug": "drug",
                         "ligand": "ligand",
                         "protein": "protein",
@@ -318,7 +318,7 @@ class TestProteinLayeredValidation(unittest.TestCase):
             {
                 "runtime": {"verbose": 0},
                 "knowledge_graph": {
-                    "entity_types": {
+                    "node_types": {
                         "drug": "drug",
                         "ligand": "ligand",
                         "protein": "protein",

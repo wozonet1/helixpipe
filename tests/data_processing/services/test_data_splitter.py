@@ -46,7 +46,7 @@ class MockIDMapper:
     def get_profile_by_auth_id(self, auth_id):
         return self.meta_data.get(auth_id)
 
-    def get_all_final_ids(self):
+    def get_all_final_node_auth_ids(self):
         return list(self.meta_data.keys())
 
     def is_molecule(self, entity_type):
