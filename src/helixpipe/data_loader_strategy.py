@@ -21,6 +21,14 @@ from helixpipe.typing import AppConfig, ProcessorOutputs
 logger = logging.getLogger(__name__)
 
 
+def _format_hydra_override_value(value) -> str:
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, str):
+        return f"'{value}'"
+    return str(value)
+
+
 def _run_processor(name: str, config: AppConfig) -> pd.DataFrame:
     """
     【V3 - 类型安全版】
@@ -105,6 +113,15 @@ def _compose_aux_config(config: AppConfig, aux_dataset_name: str) -> AppConfig:
     if isinstance(global_paths_dict, dict):
         for key, value in global_paths_dict.items():
             overrides_list.append(f"global_paths.{key}={value}")
+
+    # 辅助数据集应继承主流程运行时开关。否则主数据集 force_restart=True
+    # 时会重新处理，而辅助数据集仍可能读取旧缓存。
+    runtime_dict = OmegaConf.to_container(config.runtime, resolve=True)
+    if isinstance(runtime_dict, dict):
+        for key, value in runtime_dict.items():
+            overrides_list.append(
+                f"runtime.{key}={_format_hydra_override_value(value)}"
+            )
 
     # compose 返回 DictConfig，我们需要 cast 为 AppConfig 以通过类型检查
     # (实际上它们在运行时是兼容的 OmegaConf 对象)
