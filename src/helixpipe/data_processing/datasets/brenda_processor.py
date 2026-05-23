@@ -117,6 +117,7 @@ class BrendaProcessor(BaseProcessor):
                                     {
                                         "protein_id": uniprot_id,
                                         "molecule_name": molecule_name,
+                                        "brenda_field": field_key,
                                         "relation_type": relation_type,
                                         "value": numeric_value,
                                     }
@@ -154,8 +155,9 @@ class BrendaProcessor(BaseProcessor):
         final_df[self.schema.target_id] = df["protein_id"]
         final_df[self.schema.target_type] = node_names.protein
 
-        # BRENDA的 relation_type 来自其字段名，更加精细
+        # BRENDA 的原始字段名保留在 brenda_field；relation_type 使用框架 base relation。
         final_df[self.schema.relation_type] = df["relation_type"]
+        final_df["brenda_field"] = df["brenda_field"]
 
         # 附带下游需要的"原材料" (BRENDA不提供分子或蛋白质结构)
         final_df[self.schema.raw_score] = df["value"]  # 用于下一步过滤
@@ -182,25 +184,25 @@ class BrendaProcessor(BaseProcessor):
             BrendaParams, self.config.data_params.brenda
         ).km_threshold_nM
 
-        # 从配置获取关系类型名称
-        rel_types = self.config.knowledge_graph.base_relations
-
         # 创建一个默认通过的掩码
-        pass_mask = pd.Series(True, index=df.index)
+        pass_mask = pd.Series(True, index=df.index, dtype=bool)
+        brenda_field = df.get("brenda_field", df[self.schema.relation_type])
 
         # 对 inhibitor/ki/ic50 类型的交互应用亲和力阈值
-        inhibitor_mask = df[self.schema.relation_type].isin([rel_types.inhibits])
+        inhibitor_mask = brenda_field.isin(["inhibitor", "ki_value", "ic50_value"])
         if inhibitor_mask.any():
-            pass_mask[inhibitor_mask] = (
+            pass_mask.loc[inhibitor_mask] = (
                 df.loc[inhibitor_mask, self.schema.raw_score] <= inhibitor_threshold
-            )
+            ).astype(bool)
 
         # 对 km_value 类型的交互应用Km值阈值
-        km_mask = df[self.schema.relation_type] == "km_value"  # 假设配置中定义了
+        km_mask = brenda_field == "km_value"
         if km_mask.any():
-            pass_mask[km_mask] = df.loc[km_mask, self.schema.raw_score] <= km_threshold
+            pass_mask.loc[km_mask] = (
+                df.loc[km_mask, self.schema.raw_score] <= km_threshold
+            ).astype(bool)
 
-        df_filtered = df[pass_mask]
+        df_filtered = df[pass_mask].drop(columns=["brenda_field"])
 
         if self.verbose > 0:
             logger.info(

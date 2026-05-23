@@ -158,10 +158,10 @@ class TestMainPipeline(unittest.TestCase):
 
         nodes_df = pd.read_csv(nodes_path)
         features_np = np.load(features_path)
-        self.assertEqual(len(nodes_df), 6, "Incorrect number of nodes in nodes.csv.")
+        self.assertEqual(len(nodes_df), 5, "Incorrect number of nodes in nodes.csv.")
         self.assertEqual(
             features_np.shape[0],
-            6,
+            5,
             "Incorrect number of embeddings in node_features.npy.",
         )
 
