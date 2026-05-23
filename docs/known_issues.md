@@ -71,6 +71,18 @@
 - 后续 `ResolvedEdge`、TaskEdge、label、exported edge 保留 `record_id` 或可追溯映射。
 - diagnostics 能按 `record_id` 汇总 relation record 的状态，例如 resolved、dropped_by_invalid_node、dropped_by_edge_ontology、disabled_by_relation_flag。
 
+### 缺少统一的 `DiagnosticAudit` / `DropEvent` 机制
+
+当前风险：processor、validator、selector/filter、edge routing 等阶段会丢弃或过滤数据，但这些损耗目前还没有统一的审计 sidecar。短期内用户只能从最终图规模倒推问题，难以解释“数据是在哪一步、由哪个规则、因为什么原因消失的”。
+
+期望方向：
+
+- 每个 pipeline 小阶段至少产出 basic audit summary，包括 input_count、kept_count、dropped_count、drop_reason_counts。
+- 主数据流只传递 kept data；失败数据不长期混入主 `InteractionStore` / graph builder 路径。
+- 可选保留少量 sample records；只有在 debug/full audit 模式下才 dump 全量 rejected records。
+- `drop_reason` 应逐步从纯字符串升级为结构化 `DropEvent`，包含 stage、component、reason_code、message 和 metadata。
+- 用户注册的 processor、validator、filter、normalizer 和 diagnostic pack 应能提供自己的 reason_code / 模板，避免改核心代码才能获得可解释诊断。
+
 ### `InteractionStore._from_dataframe()` 与 `concat()` 的规范化契约需要明确
 
 当前风险：历史审计中提到过 `_from_dataframe()` 可能跳过 canonicalize，`concat()` 合并多个 store 后也可能引入重复行或方向不一致的边。当前主流程大多在已规范化子集上操作，因此短期不一定触发；但随着 relation 类型增多、processor 增多，这会变成更难定位的数据质量问题。

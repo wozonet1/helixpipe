@@ -223,6 +223,69 @@ normalization_params
 
 Processor 应尽量只处理数据源特定逻辑，不应侵入 IDMapper、InteractionStore、split 或 diagnostics 的核心职责。
 
+## Diagnostics
+
+`diagnostics` 是 HelixPipe 对数据编译过程和图结构质量的总称。它不只表示“发现错误”，而是覆盖三个层级：
+
+- `audit`：记录每个 pipeline 阶段输入多少、保留多少、丢弃多少、由哪个组件和规则导致。
+- `profiling / metrics`：对当前数据或图做统计画像，例如节点类型分布、边类型分布、degree、score 分布和连通性。
+- `checks`：基于 audit 和 metrics 给出潜在问题提示，例如某个数据源贡献异常低、过滤后图过稀、split 泄漏风险。
+
+当前 MVP 主要先实现 audit/profiling；完整 checks 可以在后续逐步补充。
+
+## DiagnosticAudit
+
+`DiagnosticAudit` 指一个 pipeline 阶段的审计记录。它回答的是：“这一阶段对数据做了什么？”
+
+典型内容包括：
+
+```text
+stage,
+component,
+input_count,
+kept_count,
+dropped_count,
+drop_reason_counts,
+sample_records,
+optional rejected_dump_path
+```
+
+主数据流和审计流应该分离：主流程只把 kept data 传给下一阶段；被丢弃的数据进入 audit summary、可选 samples 或可选 full dump，不应长期污染主图对象。
+
+## DropEvent
+
+`DropEvent` 指一次结构化的丢弃/过滤事件。它比纯字符串 `drop_reason` 更适合长期扩展。
+
+推荐字段包括：
+
+```text
+stage,
+component,
+reason_code,
+message,
+count,
+metadata
+```
+
+例如：
+
+```text
+stage = validation
+component = bindingdb_affinity_filter
+reason_code = affinity_out_of_range
+metadata = {threshold: 0.8}
+```
+
+对用户展示时，`DropEvent` 可以渲染成自然语言、Markdown 表格或 JSON；内部统计时应优先使用稳定的 `reason_code` 和 `component`。
+
+## DiagnosticPack
+
+`DiagnosticPack` 指一组可复用的 diagnostics 指标或检查集合。
+
+每个阶段都可以至少运行一个 basic pack，例如输入/输出数量、kept/dropped 数量、drop reason 分布；也可以根据领域或数据源注册更具体的 pack，例如 BRENDA 解析质量、BindingDB affinity 分布、STRING score 分布。
+
+长期目标是让用户能在外部注册自己的 processor、validator、filter、normalizer 和 diagnostic pack，并让这些组件提供结构化的 `drop_reason` / `DropEvent` 模板。这样用户可以不改核心代码，也能掌控自己的数据清洗逻辑和诊断解释。
+
 ## Diagnostic Metric
 
 `Diagnostic Metric` 指可复用的图结构或数据质量指标函数，例如节点/边规模、类型分布、关系分布、连通性、度分布、泄漏检查。

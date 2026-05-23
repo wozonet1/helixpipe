@@ -11,7 +11,7 @@
 重点任务：
 
 - 跑通 `tests/fixtures/mini_dti/` 对应的 pipeline smoke test。
-- 完成 diagnostics MVP，至少能产出节点/边规模、类型分布、关系分布、连通性、度分布、split 后泄漏风险等基础 insight。
+- 完成 diagnostics MVP，至少能产出节点/边规模、类型分布、关系分布、连通性、度分布、source contribution 等基础 insight，并为后续 kept/dropped audit 留好接口。
 - 建立 `glossary.md`，固定 `entity`、`node`、`RelationRecord`、`BaseRelation`、`EdgeType`、`physical graph`、`task graph` 等术语。
 - 把核心已知问题收敛到 `known_issues.md`，不再依赖旧的 `archive/bug_audit.md` 作为当前任务入口。
 - 更新 README 或最小用户指南，说明如何从配置运行一次 DTI pipeline。
@@ -64,7 +64,9 @@
 
 - Processor 接入面稳定化：提供模板、最小接口说明、示例数据集。
 - Validator 插件化：把 DTI/source-specific 规则从核心 validator 中分离出来。
-- Diagnostics 核心化：形成 `DiagnosticContext`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
+- Diagnostics 核心化：形成 `DiagnosticContext`、`DiagnosticAudit`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
+- DiagnosticPack 分层：按 stage 和 detail level 组合 audit、profiling 和 checks，避免把诊断逻辑写成一次性分析脚本。
+- Filter rule / Normalizer 插件化：让用户可以注册自己的清洗、过滤和分数变换逻辑，并提供结构化 `drop_reason` / `DropEvent` 元信息。
 - Exporter 明确化：至少支持面向 PyG/张量训练的稳定导出契约。
 - Task Spec 初步明确：把 link prediction、cold-start split、evaluation scope 等任务语义从散落配置中整理出来。
 - Provenance 契约稳定化：明确哪些输出必须保留 `source_dataset`、哪些派生关系用 `computed_from_{function_name}` 这类可追踪来源标记。
@@ -72,6 +74,7 @@
 - EdgeResolver 抽象：把 `RelationRecord -> ResolvedEdge` 的路由、合法性、方向和归一化策略选择从 GraphBuilder 中抽出，供 diagnostics、GraphBuilder、exporter 共享。
 - `record_id` 追踪：为 relation record 增加稳定身份，让 drop reason、resolved edge、task edge 和 exported edge 能追溯到同一条原始/规范化关系记录。
 - Diagnostics 分层：RelationRecord 层做轻量输入质量统计，ResolvedEdge 层做主要 physical graph 统计，TaskEdge 层做 split/leakage 统计。
+- 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution、task split 等阶段都能至少产出 basic audit summary；主数据流只传递 kept data，失败数据进入 summary/sample/full dump sidecar。
 
 阶段产物：
 
@@ -89,7 +92,7 @@
 任意科研异构数据
   -> 声明式接入与清洗
   -> 强可控的节点/边选择
-  -> 可检查的图结构诊断
+  -> 可检查的数据编译过程与图结构诊断
   -> split-aware 的 ML-ready 图产物
 ```
 
@@ -97,7 +100,7 @@
 
 1. 数据契约清楚。
 2. 扩展点清楚。
-3. 诊断结果可信。
+3. 诊断结果可信，且能解释数据是怎样被保留、过滤、路由和切分的。
 4. DTI reference workflow 稳定。
 5. 性能优化在正确性和接口稳定之后再做。
 

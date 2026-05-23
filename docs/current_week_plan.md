@@ -11,7 +11,7 @@
 核心产物：
 
 - `tests/fixtures/mini_dti/` 对应的 pipeline smoke test 稳定。
-- diagnostics MVP 有清楚的输入、输出和指标边界。
+- diagnostics MVP 有清楚的输入、输出和指标边界，并为后续 audit/pack/check 分层留好接口。
 - 当前文档体系可作为后续 agent 的可靠上下文。
 - 若时间允许，修掉 1-2 个低风险但会阻塞稳定运行的问题。
 
@@ -55,16 +55,20 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 
 内容：
 
-- 明确 diagnostics 当前先面向 `ResolvedEdge` 视图；在现有实现中可先用 graph CSV / current graph output 近似。
+- 明确 diagnostics 当前优先使用 pipeline-native 输入：`IDMapper` + 当前 filtered relation store；在完整 `EdgeResolver` 出现前，不假装已经拥有完整 `ResolvedEdge` 视图。
 - 定义最小结构：
   - `DiagnosticContext`
   - `MetricResult`
   - `DiagnosticReport`
+- 保留后续扩展点：
+  - `DiagnosticAudit`
+  - `DiagnosticPack`
+  - `DiagnosticCheck`
 - 先实现最基础的 metrics：
   - node count
-  - edge count
+  - relation record count
   - node type distribution
-  - edge type distribution
+  - BaseRelation distribution
   - source_dataset distribution
   - degree summary
   - connected components / LCC summary
@@ -85,7 +89,7 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
   - RelationRecord 层只做轻量输入质量统计。
   - ResolvedEdge 层做主要 physical graph 统计。
   - TaskEdge 层未来做 split/leakage 统计。
-- 当前 MVP 先从 graph output 读取 ResolvedEdge-like 数据。
+- 当前 MVP 先做 finalized nodes + filtered relation records 的 native diagnostics；等 `EdgeResolver` 抽出后，再补完整 ResolvedEdge diagnostics。
 
 验收：
 
@@ -172,7 +176,22 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 - 报告中能看到“输入 relation records 编译前质量”小节。
 - 不阻塞 ResolvedEdge 主报告。
 
-### 8. `known_issues.md` 增加任务量标记
+### 8. validate/filter 阶段 kept/dropped summary 设计
+
+任务量：S-M
+
+内容：
+
+- 不实现完整审计系统，但先设计最小 `DiagnosticAudit` / `DropEvent` 字段。
+- 明确主数据流只保留 kept data；被 processor、validator、filter 或 routing 丢弃的数据进入 summary/sample/full dump sidecar。
+- 记录 basic pack 的默认职责：input_count、kept_count、dropped_count、drop_reason_counts。
+
+验收：
+
+- 文档或接口草案能说明后续如何把 processor、validator、filter 接入 audit。
+- 不把失败 record 长期混入主 `InteractionStore` / graph builder 路径。
+
+### 9. `known_issues.md` 增加任务量标记
 
 任务量：S
 
@@ -195,6 +214,7 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 - 不做 pandas -> Polars/Arrow 底层替换。
 - 不做独立模型训练包。
 - 不做大规模插件系统。
+- 不做完整 audit sidecar / full rejected dump 实现。
 
 这些都重要，但本周如果展开，会冲掉 diagnostics MVP 和 DTI reference workflow 的稳定性。
 
@@ -207,7 +227,8 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 3. 修 `prepare_physical_graph()` 返回契约。
 4. 修 Parquet checkpoint 混合 ID。
 5. 补 RelationRecord 轻量统计。
-6. 最后更新 `known_issues.md` 的任务量标记。
+6. 草拟 validate/filter kept/dropped summary 接口。
+7. 最后更新 `known_issues.md` 的任务量标记。
 
 ---
 

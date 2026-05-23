@@ -83,6 +83,8 @@ resolution_status = dropped
 drop_reason = invalid_target_node
 ```
 
+这里的“保留”主要指进入 diagnostics / audit sidecar，而不是让失败数据继续污染主数据流。主流程只把仍可继续构图的数据传入下一阶段；每个小阶段应把被过滤或丢弃的数据汇总成 audit summary、可选 samples 或可选 full dump，然后从主路径移除。
+
 长期建议为 `RelationRecord` 增加稳定的 `record_id`，让一条关系记录能跨阶段追踪：
 
 ```text
@@ -114,18 +116,31 @@ score provenance 与 source provenance 是两件事。`source_dataset` 应描述
 ```text
 helixpipe/diagnostics/
 ├── context.py                # DiagnosticContext：统一持有图、配置、IDMapper 等上下文
+├── audit.py                  # DiagnosticAudit / DropEvent：阶段审计和丢弃原因汇总
 ├── metrics.py                # 可组合的图指标函数
+├── packs.py                  # DiagnosticPack：按阶段/详细度组合指标与检查
+├── checks.py                 # 诊断规则：基于 audit/metrics 给出 warning/error
 ├── report.py                 # MetricResult / DiagnosticReport 等结构化结果
 └── renderers.py              # Markdown / JSON / HTML 等输出渲染
 ```
 
 脚本层应该逐渐变薄，只负责加载配置、调用 diagnostics API、写出报告；真正的数学定义和数据访问逻辑应该进入可测试的核心函数。
 
+diagnostics 的内部语义应分为三层：
+
+- audit：记录数据编译过程中的 kept/dropped/change summary。
+- profiling / metrics：计算当前 record、edge 或 graph 的统计画像。
+- checks：基于 audit 和 metrics 给出潜在问题提示。
+
+当前 MVP 不需要一次性实现完整 checks；先把 audit/profiling 的接口和报告结构做稳。
+
 diagnostics 应按边数据阶段分层：
 
 - RelationRecord 层：做轻量输入质量和编译损耗统计，例如 source_dataset 分布、BaseRelation 分布、raw_score 缺失率、无法进入 ResolvedEdge 的数量与原因。
 - ResolvedEdge 层：做主要 physical graph 统计，例如 edge_type 分布、节点/边规模、连通性、度分布、score 分布、数据源到 edge_type 的贡献。
 - TaskEdge 层：做 split 和任务正确性检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性。
+
+每个 pipeline 小阶段都可以至少产出 basic audit pack，例如 processor、validation、normalization、relation filter、edge resolution、task split。更重的领域特定 pack 应按配置启用，避免 diagnostics 变成另一个不可控主流程。
 
 ---
 
@@ -164,6 +179,7 @@ conf/
 
 - DTI 应作为一个 reference recipe，而不是写死在框架核心里。
 - Processor、Validator、Diagnostic Metric、Exporter、Task Spec 都应该逐渐成为清晰的扩展点。
+- Filter rule、Normalizer、EdgeResolver 和 DiagnosticPack 也应该逐渐成为清晰的扩展点，并能注册结构化 `drop_reason` / `DropEvent` 元信息。
 - 配置应该表达“用户想要什么图”，核心代码负责稳定地把它编译出来。
 
 ---
