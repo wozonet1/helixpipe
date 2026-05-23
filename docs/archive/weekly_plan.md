@@ -1,5 +1,7 @@
 # HelixPipe 数据引擎一周工作计划
 
+> 状态说明：本文是 2026-05-11 到 2026-05-12 的历史周计划，反映的是当时“短期科研工具、先跑通管线”的目标。当前项目目标已经调整为更长期的 data-centric 异构图框架，因此本文不再作为当前计划入口。仍然有价值的内容已经合并到 `../roadmap.md`、`../known_issues.md` 和 `../project_structure.md`。
+
 制定日期: 2026-05-11
 修订日期: 2026-05-12
 目标: 最小化修复阻塞性 bug + 接入 PPI 数据 + 输出可解释性模型所需数据
@@ -17,7 +19,7 @@
 
 ## 背景与约束
 
-- 引用 `docs/bug_audit.md` 中的审计结论作为 bug 修复依据
+- 引用 `bug_audit.md` 中的审计结论作为 bug 修复依据
 - PPI 数据源为 STRING 数据库，`StringProcessor` 已编写完成但被注释
 - 下游模型为可解释性模型，需根据知识图谱中的边与通路解释链接预测结果
 - 当前图输出缺少边级 provenance（`source_dataset`）和置信度分数
@@ -51,7 +53,7 @@
 
 ### 管线冒烟测试
 
-- 用 `tests/fake_data_v3/` 中的假数据跑一次完整管线
+- 用 `tests/fixtures/mini_dti/` 中的假数据跑一次完整管线
 - 确认不崩溃、输出文件存在、行数 > 0
 - 如果崩了，当场修；如果不崩，Day 2 直接开始 PPI
 
@@ -118,7 +120,7 @@
 
 ### 假数据验证（先跑）
 
-- 用 `tests/fake_data_v3/` 跑一次包含 PPI 的完整管线
+- 用 `tests/fixtures/mini_dti/` 跑一次包含 PPI 的完整管线
 - 检查点:
   - [ ] PPI 边在图输出中正确出现
   - [ ] `source_dataset` 列值正确（`bindingdb`, `gtopdb`, `stringdb`, `computed`）

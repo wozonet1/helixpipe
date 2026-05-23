@@ -1,5 +1,7 @@
 # HelixPipe 数据引擎正确性审计
 
+> 状态说明：本文是 2026-05-11 的历史审计归档，保留具体问题的原始分析和修复记录。当前仍需处理的问题请以 `../known_issues.md` 为准；阶段计划请看 `../roadmap.md`。
+
 审计日期: 2026-05-11
 审计范围: `src/helixpipe/data_processing/services/` 全部核心服务模块
 审计目标: 检查数据引擎部分的正确性与准确性（不含训练模块）
@@ -44,7 +46,7 @@ def _from_dataframe(cls, df, config):
     return store
 ```
 
-**问题**: 构造函数执行了 `_canonicalize_interactions()`，但工厂方法 `_from_dataframe` 跳过了这个步骤。经过 `filter_by_entities()`、`query()`、`sample()` 返回的新 store 中，source/target 的排序可能已被用户数据打乱（非规范化），但没有重新 canonicalize。
+**问题**: 构造函数执行了 `_canonicalize_interactions()`，但工厂方法 `_from_dataframe` 跳过了这个步骤。经过 `filter_by_valid_entities()`、`query()`、`sample()` 返回的新 store 中，source/target 的排序可能已被用户数据打乱（非规范化），但没有重新 canonicalize。
 
 **影响**: 虽然 `_from_dataframe` 主要用于已规范化的子集，但如果上游数据有方向不一致的交互进入，后续依赖 canonicalize 顺序的逻辑（如 `global_positive_set` 的构建）可能出错。
 
