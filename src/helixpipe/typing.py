@@ -133,6 +133,7 @@ StaticPathKey = Literal[
     # Processed common files
     "processed.common.nodes_metadata",
     "processed.common.node_features",
+    "processed.common.pure_physical_edges",
     "processed.common.uniprot_whitelist",
     "processed.common.cid_whitelist",
     # Processed common directory paths (for similarity matrices)

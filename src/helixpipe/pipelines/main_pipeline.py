@@ -58,13 +58,13 @@ def prepare_physical_graph(
         processor_outputs=processor_outputs, config=config
     )
 
-    # === STAGE 2: 节点清单构建 (Node Manifest Construction) ===
-    raw_entities_df = id_mapper.build_node_manifest()
+    # === STAGE 2: 实体清单构建 (Entity Manifest Construction) ===
+    raw_entities_df = id_mapper.build_entity_manifest()
     if raw_entities_df.empty:
         logger.warning("\n⚠️  No entities found after aggregation. Halting pipeline.")
         return
 
-    # === STAGE 3: 节点丰富化 ===
+    # === STAGE 3: 实体丰富化 ===
     enriched_entities_df = _stage3_enrich_entities(raw_entities_df, config, provider)
 
     # === STAGE 4: 中心化校验 ===
@@ -76,11 +76,13 @@ def prepare_physical_graph(
     valid_entity_ids = set(valid_entities_df["entity_id"])
 
     # a. IDMapper 最终化
-    id_mapper.finalize_with_valid_nodes(valid_entity_ids)
+    id_mapper.finalize_with_valid_entities(valid_entity_ids)
     id_mapper.save_maps_to_csv(valid_entities_df)
 
     # b. InteractionStore 最终化 (过滤)
-    pure_interaction_store = interaction_store.filter_by_entities(valid_entity_ids)
+    pure_interaction_store = interaction_store.filter_by_valid_entities(
+        valid_entity_ids
+    )
 
     if len(pure_interaction_store) == 0:
         logger.warning("No interactions remained after filtering. Halting pipeline.")

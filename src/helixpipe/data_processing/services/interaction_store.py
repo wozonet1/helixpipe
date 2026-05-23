@@ -31,8 +31,9 @@ class InteractionStore:
     """
     一个管理所有交互（边）关系的服务。
 
-    它作为交互数据的中央仓库和查询引擎，与IDMapper（实体管理器）协同工作。
-    它的核心数据是使用【权威ID】的DataFrame。
+    它作为交互数据的中央仓库和查询引擎，与 IDMapper 协同工作。
+    它的核心数据是使用【权威实体 ID】的 DataFrame；这些 ID 在 IDMapper
+    finalize 之后会被映射为图节点 LogicID。
     查询方法遵循不可变模式，返回新的InteractionStore实例。
     """
 
@@ -80,7 +81,7 @@ class InteractionStore:
 
     def _canonicalize_interactions(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        (私有) 根据配置的实体优先级，对交互对进行规范化排序。
+        (私有) 根据图节点本体优先级，对交互对进行规范化排序。
         规则:
         1. 异质交互：priority 低的在 source, priority 高的在 target。
         2. 同质交互：ID 字典序小的在 source, 字典序大的在 target。
@@ -101,7 +102,7 @@ class InteractionStore:
         }
         unknown_priority = 999
 
-        # 2. 将优先级应用到DataFrame的每一行
+        # 2. 将节点类型优先级应用到DataFrame的每一行
         source_priorities = df[s_type_col].map(priority_map).fillna(unknown_priority)
         target_priorities = df[t_type_col].map(priority_map).fillna(unknown_priority)
 
@@ -345,20 +346,25 @@ class InteractionStore:
 
     def get_all_entity_auth_ids(self) -> set[AuthID]:
         """
-        【提供给IDMapper】
-        从所有交互中，提取出一个包含所有唯一实体权威ID的集合。
+        从所有交互中提取所有唯一的权威实体 ID。
+
+        这些 ID 仍处于权威实体 ID 空间；调用方可通过 IDMapper 将其映射为
+        graph-node LogicID。
         """
         if self._df.empty:
             return set()
 
-        source_ids = set(self._df[self._schema.source_id].dropna().unique())
-        target_ids = set(self._df[self._schema.target_id].dropna().unique())
-        return source_ids.union(target_ids)
+        source_entity_ids = set(self._df[self._schema.source_id].dropna().unique())
+        target_entity_ids = set(self._df[self._schema.target_id].dropna().unique())
+        return source_entity_ids.union(target_entity_ids)
 
-    def filter_by_entities(self, valid_entity_ids: set[AuthID]) -> InteractionStore:
+    def filter_by_valid_entities(
+        self, valid_entity_ids: set[AuthID]
+    ) -> InteractionStore:
         """
         【不可变操作】
-        接收一个纯净的实体ID集合，返回一个只包含"纯净"交互的新InteractionStore实例。
+        接收一个已通过校验的权威实体 ID 集合，返回只包含这些实体间交互的新
+        InteractionStore 实例。
         """
         if self._df.empty:
             return self

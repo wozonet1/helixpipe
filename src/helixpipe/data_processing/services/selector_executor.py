@@ -160,8 +160,8 @@ class SelectorExecutor:
                 f"--- [Executor] Starting select_entities with selector: {selector}"
             )
 
-        # 1. 获取所有最终化的实体ID作为全集
-        all_final_auth_ids = self.id_mapper.get_all_final_ids()
+        # 1. 获取所有已编译为图节点的权威实体 ID 作为全集
+        all_final_auth_ids = self.id_mapper.get_all_final_node_auth_ids()
         if not all_final_auth_ids:
             return set()
 

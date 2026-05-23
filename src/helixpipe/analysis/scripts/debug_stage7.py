@@ -102,8 +102,8 @@ def fast_debug_stage7(cfg: AppConfig) -> None:
     store = InteractionStore._from_dataframe(raw_dti_df, cfg)
 
     # 关键：必须执行和 Main Pipeline 一样的过滤步骤
-    valid_ids = set(id_mapper.get_all_final_ids())
-    pure_store = store.filter_by_entities(valid_ids)
+    valid_ids = set(id_mapper.get_all_final_node_auth_ids())
+    pure_store = store.filter_by_valid_entities(valid_ids)
 
     # 5. 复活特征 (Tensor 切片)
     logger.info("--> Loading Embeddings...")

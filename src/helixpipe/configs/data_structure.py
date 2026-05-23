@@ -144,6 +144,7 @@ class CommonProcessedPaths:
 
     nodes_metadata: str = "${path:processed.common.nodes_metadata}"
     node_features: str = "${path:processed.common.node_features}"
+    pure_physical_edges: str = "${path:processed.common.pure_physical_edges}"
     similarity_matrices: SimilarityMatrixPaths = field(
         default_factory=SimilarityMatrixPaths
     )
