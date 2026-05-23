@@ -13,23 +13,26 @@ from helixpipe.diagnostics import (
     render_report_markdown,
     run_diagnostics,
 )
-from helixpipe.typing import AppConfig
+from helixpipe.typing import AppConfig, DiagnosticStage
 
 logger = logging.getLogger(__name__)
 
 
-def maybe_run_physical_graph_diagnostics(
+def should_run_diagnostics(config: AppConfig, stage: DiagnosticStage) -> bool:
+    diagnostics_config = config.diagnostics
+    if not diagnostics_config.enabled:
+        return False
+
+    return bool(getattr(diagnostics_config.stages, stage, False))
+
+
+def run_physical_graph_diagnostics(
     config: AppConfig,
     id_mapper: IDMapper,
     pure_interaction_store: InteractionStore,
     valid_entities_df: pd.DataFrame,
 ) -> list[Path]:
     diagnostics_config = config.diagnostics
-    if not diagnostics_config.enabled:
-        return []
-    if not diagnostics_config.stages.physical_graph:
-        return []
-
     logger.info("\n--- [Diagnostics] Running physical graph diagnostics... ---")
     metric_names = (
         list(diagnostics_config.metrics)

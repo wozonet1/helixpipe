@@ -2,6 +2,10 @@ import logging
 
 from helixpipe.typing import AppConfig, ProcessorOutputs
 
+from .diagnostics_pipeline import (
+    run_physical_graph_diagnostics,
+    should_run_diagnostics,
+)
 from .feature_pipeline import _stage6_generate_features
 from .physical_graph_pipeline import (
     PhysicalGraphPrepareResult,
@@ -34,6 +38,17 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     if id_mapper is None or pure_interaction_store is None or valid_entities_df is None:
         raise RuntimeError(
             "Physical graph preparation succeeded without required result fields."
+        )
+
+    # === DIAGNOSTICS: 物理底图诊断 ===
+    # Diagnostics 是用户可选的研究洞察层，由 main pipeline 显式调度。
+    # 具体 stage 内部只负责主业务和必要 audit，避免隐藏可选副作用。
+    if should_run_diagnostics(config, "physical_graph"):
+        run_physical_graph_diagnostics(
+            config=config,
+            id_mapper=id_mapper,
+            pure_interaction_store=pure_interaction_store,
+            valid_entities_df=valid_entities_df,
         )
 
     molecule_embeddings, protein_embeddings = _stage6_generate_features(

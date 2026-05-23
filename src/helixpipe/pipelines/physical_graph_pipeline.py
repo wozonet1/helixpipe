@@ -1,6 +1,5 @@
 import logging
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Optional
 
 import pandas as pd
@@ -14,8 +13,6 @@ from helixpipe.data_processing import (
 from helixpipe.typing import AppConfig, ProcessorOutputs
 from helixpipe.utils import get_path
 
-from .diagnostics_pipeline import maybe_run_physical_graph_diagnostics
-
 logger = logging.getLogger(__name__)
 
 
@@ -26,7 +23,6 @@ class PhysicalGraphPrepareResult:
     relation_store: Optional[InteractionStore] = None
     valid_entities_df: Optional[pd.DataFrame] = None
     message: Optional[str] = None
-    diagnostics_report_paths: list[Path] = field(default_factory=list)
 
 
 def prepare_physical_graph(
@@ -86,19 +82,11 @@ def prepare_physical_graph(
         edges_dump_path = get_path(config, "processed.common.pure_physical_edges")
         pure_interaction_store.dump_to_parquet(edges_dump_path)
 
-    diagnostics_report_paths = maybe_run_physical_graph_diagnostics(
-        config=config,
-        id_mapper=id_mapper,
-        pure_interaction_store=pure_interaction_store,
-        valid_entities_df=valid_entities_df,
-    )
-
     return PhysicalGraphPrepareResult(
         success=True,
         id_mapper=id_mapper,
         relation_store=pure_interaction_store,
         valid_entities_df=valid_entities_df,
-        diagnostics_report_paths=diagnostics_report_paths,
     )
 
 
