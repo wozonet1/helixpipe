@@ -180,6 +180,7 @@ conf/
 - DTI 应作为一个 reference recipe，而不是写死在框架核心里。
 - Processor、Validator、Diagnostic Metric、Exporter、Task Spec 都应该逐渐成为清晰的扩展点。
 - Filter rule、Normalizer、EdgeResolver 和 DiagnosticPack 也应该逐渐成为清晰的扩展点，并能注册结构化 `drop_reason` / `DropEvent` 元信息。
+- 当前 `StructureProvider` 应理解为 DTI-specific enrichment provider。长期应抽象为可注册的 Entity Enrichment Provider，让用户能接入自己的外部 API、本地数据库或属性补全脚本。
 - 配置应该表达“用户想要什么图”，核心代码负责稳定地把它编译出来。
 
 ---

@@ -63,6 +63,7 @@
 重点任务：
 
 - Processor 接入面稳定化：提供模板、最小接口说明、示例数据集。
+- Entity enrichment provider 抽象：把当前 DTI-specific `StructureProvider` 逐步转为可注册属性补全机制，支持用户接入自己的 API、本地库或外部脚本。
 - Validator 插件化：把 DTI/source-specific 规则从核心 validator 中分离出来。
 - Diagnostics 核心化：形成 `DiagnosticContext`、`DiagnosticAudit`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
 - DiagnosticPack 分层：按 stage 和 detail level 组合 audit、profiling 和 checks，避免把诊断逻辑写成一次性分析脚本。

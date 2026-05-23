@@ -103,6 +103,17 @@
 - 保留通用 validator 核心，只依赖 canonical schema 和节点/关系 ontology。
 - DTI 规则作为 reference recipe，而不是框架默认假设。
 
+### `StructureProvider` 仍是 DTI-specific enrichment 组件
+
+当前风险：`StructureProvider` 目前主要服务 DTI 场景，负责给 molecule 补 SMILES、给 protein 补 sequence。这个命名和职责对于 disease、pathway、gene、cell line 等更一般的异构图节点不够泛化，也不利于用户接入自己的外部 API 或本地属性库。
+
+期望方向：
+
+- 保留当前 `StructureProvider` 作为 DTI reference workflow 的兼容实现。
+- 抽象出 Entity Enrichment Provider / Attribute Provider 协议，声明支持的 node type、输入字段、输出字段、cache 策略和失败原因。
+- 允许用户通过配置注册自己的 enrichment provider。
+- enrichment 阶段产出 diagnostics audit summary，例如 input_count、cache_hit、fetched_count、failed_count 和 failure reason。
+
 ### ID 类型规范化还没有完全中心化
 
 当前风险：`BaseProcessor`、`IDMapper`、`InteractionStore`、validator 都可能接触外部 ID。虽然当前已经有若干清洗逻辑，但“外部 ID 何时变成 canonical string”这个边界还需要更明确。

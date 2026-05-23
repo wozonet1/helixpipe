@@ -223,6 +223,27 @@ normalization_params
 
 Processor 应尽量只处理数据源特定逻辑，不应侵入 IDMapper、InteractionStore、split 或 diagnostics 的核心职责。
 
+## Entity Enrichment Provider
+
+`Entity Enrichment Provider` 指为 entity/node 补充外部属性的组件。当前代码中的 `StructureProvider` 是 DTI reference workflow 的早期实现，主要负责：
+
+- molecule / drug / ligand -> SMILES
+- protein -> sequence
+
+从泛化框架视角看，`structure` 这个词偏 DTI，不适合覆盖所有科研异构图。未来更合理的抽象是可注册的 enrichment provider / attribute provider，由用户声明它负责哪些 node type、查询哪个外部 API 或本地库、产出哪些字段。
+
+例如：
+
+```text
+drug -> smiles, inchikey
+protein -> sequence
+disease -> ontology_id, definition
+pathway -> member_genes
+cell_line -> tissue, mutation_profile
+```
+
+enrichment provider 应与 cache、offline mode、provenance 和 diagnostics audit 打通。它至少应能报告 input count、cache hit、fetched count、failed count 和 failure reason。
+
 ## Diagnostics
 
 `diagnostics` 是 HelixPipe 对数据编译过程和图结构质量的总称。它不只表示“发现错误”，而是覆盖三个层级：
