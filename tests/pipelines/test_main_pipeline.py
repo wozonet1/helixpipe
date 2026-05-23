@@ -1,5 +1,6 @@
 # 文件: tests/pipelines/test_main_pipeline.py (全新集成测试版)
 
+import json
 import shutil
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ import torch
 
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
-from helixpipe.pipelines.main_pipeline import process_data
+from helixpipe.pipelines.main_pipeline import prepare_physical_graph, process_data
 
 # 导入所有需要的真实模块
 from helixpipe.typing import AppConfig
@@ -47,10 +48,28 @@ class TestMainPipeline(unittest.TestCase):
         cfg.global_paths.cache_root = str(self.test_dir / "data" / "cache")
         return cast(AppConfig, cfg)
 
+    def test_prepare_physical_graph_returns_failure_result_for_empty_entities(self):
+        cfg = self._get_test_config(
+            overrides=[
+                "data_structure=bindingdb",
+                "dataset_collection=baseline",
+                "data_params=test_main_pipeline",
+                "runtime.dump_physical_graph=false",
+            ]
+        )
+
+        result = prepare_physical_graph(cfg, {})
+
+        self.assertFalse(result.success)
+        self.assertIn("No entities found", result.message or "")
+        self.assertIsNone(result.id_mapper)
+        self.assertIsNone(result.relation_store)
+        self.assertIsNone(result.valid_entities_df)
+
     # 使用 @patch 装饰器来模拟所有外部和耗时的调用
-    @patch("helixpipe.pipelines.main_pipeline.StructureProvider")
-    @patch("helixpipe.pipelines.main_pipeline.extract_features")
-    @patch("helixpipe.pipelines.main_pipeline.validate_and_filter_entities")
+    @patch("helixpipe.pipelines.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.feature_pipeline.extract_features")
+    @patch("helixpipe.pipelines.physical_graph_pipeline.validate_and_filter_entities")
     def test_end_to_end_pipeline_with_brenda(
         self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
     ):
@@ -102,6 +121,10 @@ class TestMainPipeline(unittest.TestCase):
                 "runtime.verbose=1",
             ]
         )
+
+        diagnostics_dir = self.test_dir / "diagnostics"
+        cfg.diagnostics.enabled = True
+        cfg.diagnostics.output.output_dir = str(diagnostics_dir)
 
         def smart_validation_mock(enriched_entities_df, config):
             print(
@@ -173,11 +196,34 @@ class TestMainPipeline(unittest.TestCase):
             "Total positive samples in train/test labels is incorrect.",
         )
 
+        diagnostics_json_path = (
+            diagnostics_dir / "helixpipe_diagnostics_physical_graph.json"
+        )
+        diagnostics_md_path = (
+            diagnostics_dir / "helixpipe_diagnostics_physical_graph.md"
+        )
+        self.assertTrue(
+            diagnostics_json_path.exists(), "Diagnostics JSON report was not created."
+        )
+        self.assertTrue(
+            diagnostics_md_path.exists(),
+            "Diagnostics Markdown report was not created.",
+        )
+
+        diagnostics_payload = json.loads(diagnostics_json_path.read_text())
+        self.assertEqual(diagnostics_payload["stage"], "physical_graph")
+        self.assertTrue(
+            any(
+                result["name"] == "basic_counts"
+                for result in diagnostics_payload["results"]
+            )
+        )
+
         print("\n✅ End-to-End Main Pipeline test passed successfully!")
 
-    @patch("helixpipe.pipelines.main_pipeline.StructureProvider")
-    @patch("helixpipe.pipelines.main_pipeline.extract_features")
-    @patch("helixpipe.pipelines.main_pipeline.validate_and_filter_entities")
+    @patch("helixpipe.pipelines.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.feature_pipeline.extract_features")
+    @patch("helixpipe.pipelines.physical_graph_pipeline.validate_and_filter_entities")
     def test_ppi_pipeline_smoke(
         self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
     ):
@@ -226,6 +272,7 @@ class TestMainPipeline(unittest.TestCase):
                 "runtime.verbose=1",
             ]
         )
+        cfg.diagnostics.enabled = False
 
         processor_outputs = load_datasets(cfg)
         process_data(cfg, processor_outputs)
