@@ -6,6 +6,11 @@ from .data_params import (
     GtopdbParams,
     StringParams,
 )
+from .diagnostics import (
+    DiagnosticsConfig,
+    DiagnosticsOutputConfig,
+    DiagnosticsStagesConfig,
+)
 from .register_schemas import AppConfig, register_all_schemas
 from .selectors import EntitySelectorConfig, InteractionSelectorConfig
 
@@ -20,4 +25,7 @@ __all__ = [
     "StringParams",
     "FilteringConfig",
     "DataParamsConfig",
+    "DiagnosticsConfig",
+    "DiagnosticsOutputConfig",
+    "DiagnosticsStagesConfig",
 ]

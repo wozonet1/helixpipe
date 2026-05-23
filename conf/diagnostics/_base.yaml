@@ -1,0 +1,17 @@
+enabled: true
+level: basic
+audit_level: summary
+
+stages:
+  relation_record: false
+  physical_graph: true
+  task_graph: false
+
+metrics: null
+
+output:
+  formats:
+    - markdown
+    - json
+  output_dir: null
+  filename_prefix: helixpipe_diagnostics

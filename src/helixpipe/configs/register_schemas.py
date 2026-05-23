@@ -17,6 +17,7 @@ from .data_params import DataParamsConfig
 # 这使得AppConfig可以被静态分析，并被外部导入
 from .data_structure import DataStructureConfig
 from .dataset_collection import DatasetCollectionConfig
+from .diagnostics import DiagnosticsConfig
 from .global_paths import GlobalPathsConfig
 from .knowledge_graph import KnowledgeGraphConfig
 from .relations import RelationsConfig
@@ -51,6 +52,7 @@ class AppConfig(DictConfig):
     # --- 明确列出所有顶层字段 ---
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
     analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
+    diagnostics: DiagnosticsConfig = field(default_factory=DiagnosticsConfig)
     global_paths: GlobalPathsConfig = field(default_factory=GlobalPathsConfig)
 
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
@@ -77,6 +79,7 @@ def register_all_schemas() -> None:
             "data_params": DataParamsConfig,
             "relations": RelationsConfig,
             "analysis": AnalysisConfig,
+            "diagnostics": DiagnosticsConfig,
             "validators": ValidatorsConfig,
             "dataset_collection": DatasetCollectionConfig,
             "training": TrainingConfig,

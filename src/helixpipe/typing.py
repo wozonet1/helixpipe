@@ -43,6 +43,8 @@ NodeType = str  # 节点细类，例如: "drug", "ligand", "enzyme"
 BaseRelation = str  # 基础关系，例如: "interacts_with", "similar_to"
 EdgeTypeName = str  # 终极图边名称，例如: "drug_protein_interaction"
 
+DiagnosticStage = Literal["relation_record", "physical_graph", "task_graph"]
+
 
 # --- 新增运行时实体档案 ---
 @dataclass
@@ -168,6 +170,7 @@ __all__ = [
     "NodeType",
     "BaseRelation",
     "EdgeTypeName",
+    "DiagnosticStage",
     "NodeProfile",
     "AuthInteractionTuple",
     "LogicInteractionQuintuple",

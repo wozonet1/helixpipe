@@ -1,0 +1,38 @@
+from dataclasses import dataclass, field
+from typing import Optional
+
+
+@dataclass
+class DiagnosticsStagesConfig:
+    """Stage switches for diagnostics execution."""
+
+    relation_record: bool = False
+    physical_graph: bool = True
+    task_graph: bool = False
+
+
+@dataclass
+class DiagnosticsOutputConfig:
+    """Output settings for rendered diagnostic reports."""
+
+    formats: list[str] = field(default_factory=lambda: ["markdown", "json"])
+    output_dir: Optional[str] = None
+    filename_prefix: str = "helixpipe_diagnostics"
+
+
+@dataclass
+class DiagnosticsConfig:
+    """
+    Structured config for diagnostics.
+
+    The initial scope only controls built-in diagnostics. External metric or
+    pack registration should be added after the core pipeline integration is
+    stable.
+    """
+
+    enabled: bool = False
+    level: str = "basic"
+    audit_level: str = "summary"
+    stages: DiagnosticsStagesConfig = field(default_factory=DiagnosticsStagesConfig)
+    metrics: Optional[list[str]] = None
+    output: DiagnosticsOutputConfig = field(default_factory=DiagnosticsOutputConfig)
