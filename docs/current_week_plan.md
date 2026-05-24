@@ -6,14 +6,15 @@
 
 ## 本周目标
 
-本周目标不是继续扩大架构范围，而是把当前 DTI reference workflow 和 diagnostics alpha 向“可信可运行”推进一步。
+本周目标上调为：把 DTI reference workflow 的 physical graph 编译与 diagnostics alpha 做成一个可信闭环。
 
 核心产物：
 
-- `tests/fixtures/mini_dti/` 对应的 pipeline smoke test 稳定。
-- diagnostics MVP 有清楚的输入、输出和指标边界，并为后续 audit/pack/check 分层留好接口。
-- 当前文档体系可作为后续 agent 的可靠上下文。
-- 若时间允许，修掉 1-2 个低风险但会阻塞稳定运行的问题。
+- 当前 diagnostics / performance / docs 改动被清晰拆分提交，便于审核和回滚。
+- physical graph diagnostics 形成稳定的 Markdown + JSON + plots 输出。
+- 真实数据 cache-hit 后的 physical diagnostics 路径明显提速。
+- 至少迁移或准备迁移 1-2 个高价值 physical graph diagnostics 指标。
+- audit / pack / checks 的方向有清楚草案，但不在本周强行实现完整系统。
 
 ---
 
@@ -29,169 +30,246 @@ XL  2 天以上，本周尽量不做
 
 ---
 
-## P0：必须完成
+## 明日优先计划
 
-### 1. 跑通并固定 mini_dti pipeline smoke test
+### 1. 审核并拆分当前改动
 
 任务量：S-M
 
 内容：
 
-- 确认 `tests/fixtures/mini_dti/` 已经只保留测试输入，不包含 generated processed outputs。
-- 跑通 `tests/pipelines/test_main_pipeline.py`。
-- 如果失败，只修和 fixture、路径、配置契约直接相关的问题。
+- 审核当前 `git diff`。
+- 将当前改动拆成 2-3 个清晰 commit：
+  - diagnostics 展示层：plot artifact、renderer、plot_utils、配置。
+  - docs：metrics backlog、report summary 暂缓、文档入口更新。
+  - performance fixes：StringDB lazy ID map、disabled filtering 跳过 RDKit properties。
+- 每个 commit 尽量只包含一类意图。
 
 验收：
+
+- `git status` 中没有混杂的未提交核心改动。
+- 相关测试通过。
+
+### 2. diagnostics 输出目录层级化
+
+任务量：S-M
+
+目标结构：
 
 ```text
-conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
+analysis_outputs/diagnostics/
+  <data_structure>/
+    <data_params>/
+      <relations>/
+        <stage>/
+          report.md
+          report.json
+          assets/
+          tables/
 ```
-
-通过。
-
-### 2. diagnostics MVP 的最小设计落地
-
-任务量：L
 
 内容：
 
-- 明确 diagnostics 当前优先使用 pipeline-native 输入：`IDMapper` + 当前 filtered relation store；在完整 `EdgeResolver` 出现前，不假装已经拥有完整 `ResolvedEdge` 视图。
-- 定义最小结构：
-  - `DiagnosticContext`
-  - `MetricResult`
-  - `DiagnosticReport`
-- 保留后续扩展点：
-  - `DiagnosticAudit`
-  - `DiagnosticPack`
-  - `DiagnosticCheck`
-- 先实现最基础的 metrics：
-  - node count
-  - relation record count
-  - node type distribution
-  - BaseRelation distribution
-  - source_dataset distribution
-  - degree summary
-  - connected components / LCC summary
+- 将当前 `<dataset>-<params>` 的扁平目录改成层级目录。
+- 短期至少支持 `assets/`。
+- `tables/` 可以先作为后续 full table sidecar 的预留位置。
 
 验收：
 
-- 能对 mini_dti pipeline 输出生成一份 Markdown 或 JSON 报告。
-- metrics 函数能被单元测试直接调用，不依赖手动脚本状态。
+- 真实 diagnostics 报告写入层级目录。
+- Markdown 中图片相对路径仍然正确。
 
-### 3. diagnostics 与当前三阶段边模型对齐
+### 3. JSON table preview 控制
 
 任务量：S-M
 
 内容：
 
-- 当前不实现完整 `EdgeResolver`。
-- diagnostics 文档和代码注释明确：
-  - RelationRecord 层只做轻量输入质量统计。
-  - ResolvedEdge 层做主要 physical graph 统计。
-  - TaskEdge 层未来做 split/leakage 统计。
-- 当前 MVP 先做 finalized nodes + filtered relation records 的 native diagnostics；等 `EdgeResolver` 抽出后，再补完整 ResolvedEdge diagnostics。
+- 默认 JSON 不再写完整大表，只写 preview。
+- 增加配置，例如：
+
+```yaml
+diagnostics:
+  output:
+    table_preview_rows: 20
+    json_include_full_tables: false
+```
+
+- Markdown 和 JSON 默认都只展示 preview。
+- full table sidecar 本周可以先不实现。
 
 验收：
 
-- 不在 diagnostics 里重复实现一套复杂 GraphBuilder。
-- 文档、函数名和报告标题不再混用 interaction / edge / relation record。
+- 真实数据 diagnostics JSON 不再膨胀到几十 MB。
+- 单元测试覆盖 preview 行数。
 
----
-
-## P1：应该完成
-
-### 4. 修复 `prepare_physical_graph()` 返回契约
-
-任务量：M
-
-内容：
-
-- 当前 `prepare_physical_graph()` 可能在空图/无有效 entity 时提前返回 `None`，但调用方按 tuple 解包。
-- 短期可以选择：
-  - 明确抛出异常；
-  - 或返回结构化状态对象；
-  - 或让 `process_data()` 显式处理 `None`。
-
-建议本周采用最小修复：让调用方不会在边界输入下出现不清晰的 unpack error。
-
-验收：
-
-- 增加一个空输入或无有效 entity 的小测试。
-- 错误信息能说明是无有效节点/无有效 relation record，而不是 Python 解包错误。
-
-### 5. 修复 Parquet checkpoint 的混合 ID 类型问题
-
-任务量：M
-
-内容：
-
-- `InteractionStore.dump_to_parquet()` 在 DTI + PPI 混合时可能因为 ID 列同时有 int/string 而失败。
-- 短期方案：
-  - dump 前将 source/target ID 列稳定序列化为 string；
-  - load 时暂时按 string 恢复，或明确这是 checkpoint serialization。
-
-注意：
-
-- 不要在本周顺手重构整个 ID 类型系统。
-- 如果无损恢复成本过高，先文档化 checkpoint 契约。
-
-验收：
-
-- 增加包含 int molecule ID + string protein ID 的 Parquet dump/load 测试。
-- 不破坏现有 `InteractionStore` 测试。
-
-### 6. 文档入口收尾
+### 4. 轻量 overview（可选）
 
 任务量：S
 
 内容：
 
-- 确认 `docs/README.md`、`glossary.md`、`project_structure.md`、`roadmap.md`、`known_issues.md` 之间引用一致。
-- 确认历史文件都在 `docs/archive/`。
-- 确认本文件加入 docs 入口。
+- 只在 renderer 层临时提取少量关键字段形成 overview。
+- 不新增正式 report-level summary dataclass。
+- 可以展示：
+  - nodes
+  - relation records
+  - largest component ratio
+  - warnings count
 
 验收：
 
-- 新 agent 只读 `docs/README.md` 就能知道先读哪些文档。
+- Markdown 顶部能快速看到图规模和风险概况。
+- 不阻塞未来 audit / pack / checks 的正式 summary 设计。
 
 ---
 
-## P2：有余力再做
+## P0：必须完成
 
-### 7. 轻量 RelationRecord 输入质量统计
+### 1. 固化当前成果
 
 任务量：M
 
 内容：
 
-- 在 diagnostics MVP 中增加 RelationRecord summary，但不做拓扑分析。
-- 指标包括：
-  - records by source_dataset
-  - records by BaseRelation
-  - raw_score missing rate
-  - invalid/missing source_id 或 target_id 计数
+- 当前 diagnostics、性能修复和文档改动拆 commit。
+- 跑核心测试：
+
+```text
+python -m pytest tests/diagnostics/test_diagnostics_core.py tests/configs/test_diagnostics_config.py tests/pipelines/test_main_pipeline.py
+python -m pytest tests/data_processing/services/test_entity_validator.py
+```
 
 验收：
 
-- 报告中能看到“输入 relation records 编译前质量”小节。
-- 不阻塞 ResolvedEdge 主报告。
+- 测试通过。
+- commit 边界清楚。
 
-### 8. validate/filter 阶段 kept/dropped summary 设计
+### 2. diagnostics 展示层收尾
+
+任务量：M-L
+
+内容：
+
+- 输出目录层级化。
+- Markdown + JSON + assets 路径稳定。
+- JSON 默认 table preview。
+- Markdown 中 plots 可读、路径可移植。
+- 记录 reference artifacts，例如 `nodes.csv`、`pure_physical_edges.parquet` 的路径；短期只引用，不复制。
+
+验收：
+
+- 对真实 physical graph 生成一份可读报告。
+- JSON 体积可控。
+- 报告路径和图片路径符合预期。
+
+### 3. cache-hit physical diagnostics 性能验证
 
 任务量：S-M
 
 内容：
 
-- 不实现完整审计系统，但先设计最小 `DiagnosticAudit` / `DropEvent` 字段。
-- 明确主数据流只保留 kept data；被 processor、validator、filter 或 routing 丢弃的数据进入 summary/sample/full dump sidecar。
-- 记录 basic pack 的默认职责：input_count、kept_count、dropped_count、drop_reason_counts。
+- 用真实数据 cache-hit 路径跑到 physical diagnostics。
+- 验证性能修复效果：
+  - StringDB cache hit 不再加载 aliases ID map。
+  - 禁用 molecule filtering 时不再跑 RDKit property calculation。
+- 记录剩余主要耗时点。
+
+目标：
+
+- cache-hit 后 physical diagnostics 路径尽量从约 5 分钟降到 1-2 分钟级别。
 
 验收：
 
-- 文档或接口草案能说明后续如何把 processor、validator、filter 接入 audit。
-- 不把失败 record 长期混入主 `InteractionStore` / graph builder 路径。
+- 有一份真实日志或时间记录。
+- 如果仍然很慢，明确下一个瓶颈。
 
-### 9. `known_issues.md` 增加任务量标记
+---
+
+## P1：应该完成
+
+### 4. 迁移 1-2 个高价值 diagnostics 指标
+
+任务量：M-L
+
+优先从 `docs/diagnostics_metrics_backlog.md` 中选择：
+
+- `Source Entropy Bias`
+- `Multiplex Redundancy`
+
+暂不优先：
+
+- `Relation Degree Health`：很有价值，但比前两个稍复杂。
+- `Forman-Ricci Bottleneck`：保留 experimental，不进默认 pack。
+- `CTDR`：等 task graph diagnostics。
+
+验收：
+
+- 至少一个新 metric 有单元测试。
+- Markdown/JSON/plot 输出符合现有 `MetricResult` 结构。
+
+### 5. audit 草案
+
+任务量：S-M
+
+内容：
+
+- 不实现完整 audit sidecar。
+- 设计最小接口草案：
+  - `DiagnosticAudit`
+  - `DropEvent`
+  - `AuditSummary`
+- 明确每个 pipeline stage 怎么返回 audit。
+- 明确 audit、metrics、checks、packs 如何在 report 中合流。
+
+验收：
+
+- 文档或接口草案能说明后续如何把 processor、validator、filter、edge routing、task split 接入 audit。
+- 不把当前 renderer-level overview 误认为正式 summary 抽象。
+
+### 6. README / 最小运行说明
+
+任务量：S-M
+
+内容：
+
+- 给 DTI reference workflow 增加最小运行说明。
+- 标明如何开启 diagnostics。
+- 标明输出目录在哪里。
+- 标明当前 alpha 限制。
+
+验收：
+
+- 新 agent 或新用户读 README 后能跑一次小型 pipeline。
+
+---
+
+## P2：有余力再做
+
+### 7. reference artifacts 与 table sidecar 设计
+
+任务量：S-M
+
+内容：
+
+- 设计 diagnostics report 如何引用：
+  - `nodes.csv`
+  - `pure_physical_edges.parquet`
+  - 未来 `valid_entities.parquet`
+- 设计 full tables sidecar：
+
+```text
+tables/
+  relation_record_degree_summary_degree_by_node.parquet
+  source_dataset_distribution_source_dataset_counts.parquet
+```
+
+验收：
+
+- 默认不复制正式 pipeline artifacts，只记录引用路径。
+- full table sidecar 是否实现可以推迟。
+
+### 8. `known_issues.md` 增加任务量标记
 
 任务量：S
 
@@ -211,24 +289,29 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 - 不做完整 `EdgeResolver` 实现。
 - 不做 `InteractionStore -> RelationRecordStore` 大重命名。
 - 不做完整 `record_id` 生命周期实现。
+- 不做完整 audit sidecar / full rejected dump 实现。
+- 不做完整 task graph diagnostics。
+- 不做完整插件系统。
 - 不做 pandas -> Polars/Arrow 底层替换。
 - 不做独立模型训练包。
-- 不做大规模插件系统。
-- 不做完整 audit sidecar / full rejected dump 实现。
+- 不做大规模 tests 目录重排。
+- 不过度美化报告或引入 dashboard。
 
-这些都重要，但本周如果展开，会冲掉 diagnostics MVP 和 DTI reference workflow 的稳定性。
+这些都重要，但本周如果展开，会冲掉 physical graph diagnostics alpha 的稳定性。
 
 ---
 
 ## 推荐顺序
 
-1. 先跑 `tests/pipelines/test_main_pipeline.py`，确认当前状态。
-2. 做 diagnostics MVP 骨架和最小报告。
-3. 修 `prepare_physical_graph()` 返回契约。
-4. 修 Parquet checkpoint 混合 ID。
-5. 补 RelationRecord 轻量统计。
-6. 草拟 validate/filter kept/dropped summary 接口。
-7. 最后更新 `known_issues.md` 的任务量标记。
+1. 审核当前 diff，拆分 commit。
+2. 跑核心测试，确认当前成果可恢复。
+3. 改 diagnostics 输出目录为层级结构。
+4. 控制 JSON table preview。
+5. 真实跑一次 cache-hit physical diagnostics，记录性能。
+6. 根据真实报告体验修展示细节。
+7. 迁移 `Source Entropy Bias` 或 `Multiplex Redundancy`。
+8. 草拟 audit / pack / checks 的接口和数据流。
+9. 补最小运行说明。
 
 ---
 
@@ -236,9 +319,12 @@ conda run -n nasnet-gnn python -m pytest tests/pipelines/test_main_pipeline.py
 
 如果一周结束时满足下面条件，就算本周成功：
 
+- 当前改动被清晰拆分提交。
 - mini_dti pipeline smoke test 通过。
-- diagnostics 可以生成一份可读报告。
-- 至少一个 P1 稳定性问题被修复并有测试。
-- docs 入口和术语体系保持一致。
+- 真实 DTI physical graph 能生成 Markdown + JSON + plots 报告。
+- JSON 体积可控，不默认塞完整大表。
+- cache-hit physical diagnostics 路径明显快于当前约 5 分钟状态，或至少明确剩余瓶颈。
+- 至少一个高价值 diagnostics 指标进入 backlog 实现或测试。
+- audit / pack / checks 的下一步设计不再模糊。
 
-如果 diagnostics MVP 完成，即使 `record_id` 和 `EdgeResolver` 没有实现，也不算失败。它们是 Alpha 阶段的结构性任务，不是本周必须完成的内容。
+如果 `record_id`、`EdgeResolver` 和完整 audit 没有实现，也不算失败。它们是 Alpha 阶段结构性任务，不是本周必须完成的内容。

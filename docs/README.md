@@ -11,6 +11,7 @@
 - `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
+- `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。
 
 ## 架构决策
 

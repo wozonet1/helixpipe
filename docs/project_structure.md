@@ -43,10 +43,10 @@ helixpipe/
 ├── data_processing/
 │   ├── datasets/             # Processor：把外部数据接入 canonical schema
 │   └── services/             # IDMapper、InteractionStore、Splitter 等核心服务
-├── diagnostics/              # 计划中的一等诊断模块
+├── diagnostics/              # 一等诊断模块：metrics、reports、renderers、plotting
 ├── features/                 # 节点特征抽取与特征产物管理
 ├── pipelines/                # 主流程编排
-├── analysis/                 # 当前分析脚本，后续逐步沉淀为 diagnostics
+├── analysis/                 # 一次性分析入口；可复用逻辑应沉淀到 diagnostics
 ├── utils/
 ├── data_loader_strategy.py
 ├── run.py
@@ -109,9 +109,9 @@ record_id -> resolved edge -> task edge / label / exported edge
 
 score provenance 与 source provenance 是两件事。`source_dataset` 应描述数据或派生边的来源；归一化来源应由 `normalization_strategy` / `normalization_params` 等字段描述，不应合并进 `score` 列名或 `source_dataset`。
 
-### 计划中的 `diagnostics`
+### `diagnostics`
 
-现在一些图诊断逻辑还在 `src/helixpipe/analysis/scripts/` 里。长期目标是把它们沉淀为可复用的 diagnostics 核心模块：
+图诊断逻辑应该沉淀为可复用的 diagnostics 核心模块，而不是长期停留在一次性分析脚本里。旧探索脚本中的有价值指标已整理到 `docs/diagnostics_metrics_backlog.md`，后续按优先级迁移为可测试 metric。
 
 ```text
 helixpipe/diagnostics/
@@ -121,7 +121,8 @@ helixpipe/diagnostics/
 ├── packs.py                  # DiagnosticPack：按阶段/详细度组合指标与检查
 ├── checks.py                 # 诊断规则：基于 audit/metrics 给出 warning/error
 ├── report.py                 # MetricResult / DiagnosticReport 等结构化结果
-└── renderers.py              # Markdown / JSON / HTML 等输出渲染
+├── renderers.py              # Markdown / JSON / HTML 等输出渲染
+└── plot_utils.py             # 通用静态图片生成工具
 ```
 
 脚本层应该逐渐变薄，只负责加载配置、调用 diagnostics API、写出报告；真正的数学定义和数据访问逻辑应该进入可测试的核心函数。
@@ -133,6 +134,8 @@ diagnostics 的内部语义应分为三层：
 - checks：基于 audit 和 metrics 给出潜在问题提示。
 
 当前 MVP 不需要一次性实现完整 checks；先把 audit/profiling 的接口和报告结构做稳。
+
+报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 audit、packs 和 checks 的信息来源稳定后再设计。
 
 diagnostics 应按边数据阶段分层：
 

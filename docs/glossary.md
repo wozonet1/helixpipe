@@ -307,6 +307,18 @@ metadata = {threshold: 0.8}
 
 长期目标是让用户能在外部注册自己的 processor、validator、filter、normalizer 和 diagnostic pack，并让这些组件提供结构化的 `drop_reason` / `DropEvent` 模板。这样用户可以不改核心代码，也能掌控自己的数据清洗逻辑和诊断解释。
 
+## DiagnosticReport
+
+`DiagnosticReport` 指一个 diagnostics stage 的结构化报告对象。它负责汇总 metadata、metric results、warnings、plots 和输出引用。
+
+当前不急于引入正式的 report-level executive summary 抽象。原因是最终摘要很可能同时来自：
+
+- metrics：图结构和数据分布画像。
+- audit：数据编译过程中的 kept/dropped/change summary。
+- checks：基于 metrics 和 audit 得出的 warning / error / recommendation。
+
+因此，当前阶段可以在 renderer 中提供轻量 overview，例如节点数、关系记录数、最大连通分量比例和 warning 数量；但不要把它设计成稳定核心模型。等 `DiagnosticAudit`、`DiagnosticPack` 和 `checks` 的职责更清楚后，再统一设计正式的 report summary / finding 结构。
+
 ## Diagnostic Metric
 
 `Diagnostic Metric` 指可复用的图结构或数据质量指标函数，例如节点/边规模、类型分布、关系分布、连通性、度分布、泄漏检查。

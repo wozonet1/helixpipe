@@ -75,6 +75,7 @@
 - EdgeResolver 抽象：把 `RelationRecord -> ResolvedEdge` 的路由、合法性、方向和归一化策略选择从 GraphBuilder 中抽出，供 diagnostics、GraphBuilder、exporter 共享。
 - `record_id` 追踪：为 relation record 增加稳定身份，让 drop reason、resolved edge、task edge 和 exported edge 能追溯到同一条原始/规范化关系记录。
 - Diagnostics 分层：RelationRecord 层做轻量输入质量统计，ResolvedEdge 层做主要 physical graph 统计，TaskEdge 层做 split/leakage 统计。
+- Diagnostics 报告展示：短期先做好 Markdown/JSON、plots、table preview、reference artifacts 和轻量 overview；正式 executive summary / finding 抽象等 audit、packs 和 checks 稳定后再定型。
 - 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution、task split 等阶段都能至少产出 basic audit summary；主数据流只传递 kept data，失败数据进入 summary/sample/full dump sidecar。
 
 阶段产物：
@@ -82,6 +83,7 @@
 - DTI 作为官方 reference recipe。
 - 至少一个非 DTI 或弱 DTI 的小型示例，证明框架不是完全写死的。
 - 用户能通过“写 Processor + 写配置 + 选 diagnostics/exporter”的方式完成一个新图数据接入。
+- 从旧探索脚本整理出的 diagnostics 指标按 `diagnostics_metrics_backlog.md` 逐步迁移，优先补 relation-level degree health、multiplex redundancy 和 source entropy bias。
 
 ---
 
