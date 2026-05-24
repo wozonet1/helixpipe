@@ -14,7 +14,7 @@
 - physical graph diagnostics 形成稳定的 Markdown + JSON + plots 输出。
 - 真实数据 cache-hit 后的 physical diagnostics 路径明显提速。
 - 至少迁移或准备迁移 1-2 个高价值 physical graph diagnostics 指标。
-- audit / pack / checks 的方向有清楚草案，但不在本周强行实现完整系统。
+- audit / pack / warning metric 的方向有清楚草案，但不在本周强行实现完整系统。
 
 ---
 
@@ -120,7 +120,7 @@ diagnostics:
 验收：
 
 - Markdown 顶部能快速看到图规模和风险概况。
-- 不阻塞未来 audit / pack / checks 的正式 summary 设计。
+- 不阻塞未来 audit / pack / warning metric 的正式 summary 设计。
 
 ---
 
@@ -216,11 +216,21 @@ python -m pytest tests/data_processing/services/test_entity_validator.py
 
 - 不实现完整 audit sidecar。
 - 设计最小接口草案：
-  - `DiagnosticAudit`
-  - `DropEvent`
-  - `AuditSummary`
-- 明确每个 pipeline stage 怎么返回 audit。
-- 明确 audit、metrics、checks、packs 如何在 report 中合流。
+  - `AuditStepSummary`
+  - `AuditComponentSummary`
+  - `AuditTrail`
+  - `DropReasonSpec` / `DropEvent`
+- 明确 `data_stage / pipeline_step / component` 的命名边界。
+- 明确每个 pipeline step 怎么返回 audit。
+- 明确 audit、metrics、warning metrics、packs 如何在 report 中合流。
+- 明确 RR 不默认作为独立 diagnostics target：
+  - `RelationRecord / Entity` 是输入事实层，主要由 audit 解释编译过程。
+  - `PhysicalGraph` 是 finalized 图资产，是核心 diagnostics target。
+  - `AugmentedGraph` 是加入派生/辅助边后的建模图资产，可选 diagnostics。
+  - `TaskGraph` 是任务视图，主要诊断 split、fold、label 和 leakage。
+- 明确 physical graph 不变量：进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop。
+- 明确主流程临时表不强制携带全局 `status` 字段；`drop_reason` 主要存在于 rejected side table，由 audit collector 聚合为 summary。
+- 明确 `drop_reason` 使用稳定机器码，并预留核心/用户注册机制。
 
 验收：
 
@@ -290,7 +300,7 @@ tables/
 - 不做 `InteractionStore -> RelationRecordStore` 大重命名。
 - 不做完整 `record_id` 生命周期实现。
 - 不做完整 audit sidecar / full rejected dump 实现。
-- 不做完整 task graph diagnostics。
+- 不做完整 augmented graph / task graph diagnostics。
 - 不做完整插件系统。
 - 不做 pandas -> Polars/Arrow 底层替换。
 - 不做独立模型训练包。
@@ -310,7 +320,7 @@ tables/
 5. 真实跑一次 cache-hit physical diagnostics，记录性能。
 6. 根据真实报告体验修展示细节。
 7. 迁移 `Source Entropy Bias` 或 `Multiplex Redundancy`。
-8. 草拟 audit / pack / checks 的接口和数据流。
+8. 草拟 audit / pack / warning metric 的接口和数据流。
 9. 补最小运行说明。
 
 ---
@@ -325,6 +335,6 @@ tables/
 - JSON 体积可控，不默认塞完整大表。
 - cache-hit physical diagnostics 路径明显快于当前约 5 分钟状态，或至少明确剩余瓶颈。
 - 至少一个高价值 diagnostics 指标进入 backlog 实现或测试。
-- audit / pack / checks 的下一步设计不再模糊。
+- audit / pack / warning metric 的下一步设计不再模糊。
 
 如果 `record_id`、`EdgeResolver` 和完整 audit 没有实现，也不算失败。它们是 Alpha 阶段结构性任务，不是本周必须完成的内容。

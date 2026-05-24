@@ -62,38 +62,63 @@ helixpipe/
 - `HeteroGraphBuilder`：把经过验证和切分的 store/materialized data 构造成下游图产物。
 - `LabelGenerator`：生成监督学习所需的正负样本与标签产物。
 
-### 边数据流
+### 边数据流与图产物
 
-HelixPipe 的边数据流应理解为三个阶段：
+HelixPipe 的边数据流应区分“输入事实层”和“图产物层”：
 
 ```text
-RelationRecord -> ResolvedEdge -> TaskEdge
+Entity + RelationRecord
+  -> audit-heavy compilation
+  -> Node + ResolvedEdge
+  -> PhysicalGraph
+  -> optional AugmentedGraph
+  -> TaskGraph
 ```
 
-含义分别是：
+核心对象含义如下：
 
 - `RelationRecord`：数据事实层。它记录某个数据源或派生函数给出的关系事实，包含两端 ID、两端类型、`BaseRelation`、`source_dataset`、`raw_score` 等信息。
-- `ResolvedEdge`：物理图语义层。它在 relation record 基础上增加图内节点 ID、`EdgeType`、方向、归一化策略、标准化 `score`、`resolution_status` 和 `drop_reason`。
+- `ResolvedEdge`：物理图语义层。它在 relation record 基础上增加图内节点 ID、`EdgeType`、方向、归一化策略和标准化 `score`。
+- `PhysicalGraph`：finalized 物理图资产。进入该图的 node / edge 不应再被质量过滤或语义丢弃。
+- `AugmentedGraph`：在 physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
 - `TaskEdge`：任务语义层。它在 resolved edge 基础上增加 fold、split、usage role、label、negative sampling 等任务信息。
 
-原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的记录应尽量保留可追踪状态，例如：
+`Entity -> Node` 与 `RelationRecord -> ResolvedEdge` 是平行的场域转换：
 
 ```text
-resolution_status = dropped
-drop_reason = invalid_target_node
+Entity / RelationRecord: 外部数据事实场域
+Node / ResolvedEdge: 图计算场域
 ```
 
-这里的“保留”主要指进入 diagnostics / audit sidecar，而不是让失败数据继续污染主数据流。主流程只把仍可继续构图的数据传入下一阶段；每个小阶段应把被过滤或丢弃的数据汇总成 audit summary、可选 samples 或可选 full dump，然后从主路径移除。
+RelationRecord 从 processor 产出后一直是 RelationRecord；中间会经历清洗、过滤、验证、endpoint resolution 和 edge ontology routing。只有最终成功进入图场域时，才成为 ResolvedEdge。
+
+因此，edge resolution 中的丢弃仍然属于 relation record 编译 audit：
+
+```text
+data_stage = relation_record
+pipeline_step = edge_resolution
+component = EdgeResolver
+```
+
+原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的记录应进入 audit sidecar，而不是让失败数据继续污染主数据流。主流程只把仍可继续构图的数据传入下一阶段；每个会导致 drop 或改变研究对象集合的 step 应把被过滤或丢弃的数据汇总成 audit summary、可选 samples 或可选 full dump，然后从主路径移除。
 
 长期建议为 `RelationRecord` 增加稳定的 `record_id`，让一条关系记录能跨阶段追踪：
 
 ```text
-record_id -> resolved edge -> task edge / label / exported edge
+record_id -> resolved edge -> augmented edge / task edge / label / exported edge
 ```
 
 这会让关系记录和节点一样拥有独立生命周期。它不改变“先验证 entity/node，再过滤 relation record，再做 edge ontology 路由，再做 task split”的编译顺序。
 
 当前实现中，部分 edge routing 逻辑仍在 `GraphBuilder` 内。长期目标是抽出共享的 `EdgeResolver`，让 diagnostics、GraphBuilder 和 exporter 使用同一套 `RelationRecord -> ResolvedEdge` 语义。
+
+Physical graph finalization 后应保持事实集合稳定。后续步骤可以：
+
+- 添加派生/辅助边，形成 `AugmentedGraph`。
+- split、mask、sample、assign role、generate label。
+- 生成 task view 或 export view。
+
+但后续步骤不应再把 physical graph 中的事实边判定为 invalid 或从 physical graph 中删除。如果某个规则会改变 physical facts 的有效性，它应属于 physical graph finalization 之前的编译 step。
 
 ### 输出契约
 
@@ -116,10 +141,9 @@ score provenance 与 source provenance 是两件事。`source_dataset` 应描述
 ```text
 helixpipe/diagnostics/
 ├── context.py                # DiagnosticContext：统一持有图、配置、IDMapper 等上下文
-├── audit.py                  # DiagnosticAudit / DropEvent：阶段审计和丢弃原因汇总
+├── audit.py                  # AuditTrail / AuditStepSummary / DropEvent：过程审计和丢弃原因汇总
 ├── metrics.py                # 可组合的图指标函数
-├── packs.py                  # DiagnosticPack：按阶段/详细度组合指标与检查
-├── checks.py                 # 诊断规则：基于 audit/metrics 给出 warning/error
+├── packs.py                  # DiagnosticPack：按 target/level 组合 metrics
 ├── report.py                 # MetricResult / DiagnosticReport 等结构化结果
 ├── renderers.py              # Markdown / JSON / HTML 等输出渲染
 └── plot_utils.py             # 通用静态图片生成工具
@@ -127,23 +151,35 @@ helixpipe/diagnostics/
 
 脚本层应该逐渐变薄，只负责加载配置、调用 diagnostics API、写出报告；真正的数学定义和数据访问逻辑应该进入可测试的核心函数。
 
-diagnostics 的内部语义应分为三层：
+diagnostics 与 audit 的职责应分开：
 
-- audit：记录数据编译过程中的 kept/dropped/change summary。
-- profiling / metrics：计算当前 record、edge 或 graph 的统计画像。
-- checks：基于 audit 和 metrics 给出潜在问题提示。
+- audit：记录数据编译、增强和切分过程中的 kept/dropped/change summary。
+- diagnostics：对确定图产物计算 metrics，并通过 warning metric 给出潜在问题提示。
 
-当前 MVP 不需要一次性实现完整 checks；先把 audit/profiling 的接口和报告结构做稳。
+当前 MVP 不需要一次性实现独立 checks 系统；warning rule 可以先作为普通 metric 实现，并通过 `MetricResult.warnings` / `severity` 表达。
 
-报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 audit、packs 和 checks 的信息来源稳定后再设计。
+audit 的命名应避免和 diagnostics target 混淆：
 
-diagnostics 应按边数据阶段分层：
+- `data_stage`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
+- `pipeline_step`：主流水线中的审计汇总单元，例如 `processor_load`、`entity_validation`、`edge_resolution`、`task_split`。
+- `component`：具体执行者，例如某个 processor、validator、resolver 或 splitter。
 
-- RelationRecord 层：做轻量输入质量和编译损耗统计，例如 source_dataset 分布、BaseRelation 分布、raw_score 缺失率、无法进入 ResolvedEdge 的数量与原因。
-- ResolvedEdge 层：做主要 physical graph 统计，例如 edge_type 分布、节点/边规模、连通性、度分布、score 分布、数据源到 edge_type 的贡献。
-- TaskEdge 层：做 split 和任务正确性检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性。
+`AuditStepSummary` 是报告中的主要 audit 单元；它可以包含多个 `AuditComponentSummary`。`AuditComponentSummary` 也应携带 `data_stage` 和 `pipeline_step`，便于未来树状展示或扁平表导出。
 
-每个 pipeline 小阶段都可以至少产出 basic audit pack，例如 processor、validation、normalization、relation filter、edge resolution、task split。更重的领域特定 pack 应按配置启用，避免 diagnostics 变成另一个不可控主流程。
+不建议把 `operation` 做成必需字段或固定枚举。动作语义通常由 `pipeline_step + component` 表达；如果某个组件需要补充动作类型，可以放入 `metadata`。
+
+主数据流不应长期携带 dropped records。各阶段可以产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后由 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；diagnostics 消费 `AuditTrail` / summary 结构，而不是直接读取临时 DataFrame。
+
+报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 `AuditTrail`、packs 和 warning metrics 的信息来源稳定后再设计。
+
+diagnostics 应面向确定图产物，而不是强行对每个中间数据阶段做对称报告：
+
+- RelationRecord / Entity 编译过程：主要由 audit 解释，不默认作为 diagnostics target。
+- PhysicalGraph：核心 diagnostics target，负责解释 finalized 物理图是什么样，例如 edge_type 分布、节点/边规模、连通性、度分布、hub、isolated node、score 分布、数据源到 edge_type 的贡献。
+- AugmentedGraph：可选 diagnostics target。当派生边、相似性边或辅助边显著改变图结构时，检查增强边是否压倒物理事实、degree 是否爆炸、component 是否异常连通。
+- TaskGraph：任务 diagnostics target。它做 split、fold 和 label 相关检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性、辅助边是否跨 split 引入信息泄漏。
+
+不是每个 pipeline step 都必须产生重 audit。原则是：会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 step 应产生 audit summary。feature extraction 这类不改变 physical facts 的步骤可以只记录 coverage summary 或 artifact metadata。
 
 ---
 

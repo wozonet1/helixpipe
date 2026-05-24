@@ -52,14 +52,15 @@
 
 ### Edge routing 逻辑需要从 `GraphBuilder` 中抽出
 
-当前风险：`RelationRecord -> EdgeType` 的路由、合法性判断、方向处理和部分 score 处理逻辑仍然主要服务于 GraphBuilder。这样会让 diagnostics 如果想分析 physical graph，就必须重复路由逻辑，或者只能停留在 BaseRelation 层，缺少最终 `EdgeType` 视角。
+当前风险：`RelationRecord -> ResolvedEdge` 的路由、合法性判断、方向处理和部分 score 处理逻辑仍然主要服务于 GraphBuilder。这样会让 diagnostics 如果想分析 finalized physical graph，就必须重复路由逻辑，或者只能停留在 BaseRelation 层，缺少最终 `EdgeType` 视角。
 
 期望方向：
 
 - 抽出共享的 `EdgeResolver` 或 `EdgeMaterializer`。
-- 统一产出 `ResolvedEdge` 视图，包含 `edge_type`、canonical direction、`normalization_strategy`、`score`、`resolution_status`、`drop_reason`。
+- 统一产出 `ResolvedEdge` 视图，包含 `edge_type`、canonical direction、`normalization_strategy`、`score` 和 provenance。
 - diagnostics、GraphBuilder 和 exporter 都消费同一套 resolved edge 语义。
-- 无法路由或被过滤的 relation record 不应静默丢弃，而应进入 drop summary。
+- 无法路由或被过滤的 relation record 不应静默丢弃，而应进入 `data_stage = relation_record` 的 edge resolution audit summary。
+- 进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop。
 
 ### RelationRecord 缺少稳定 `record_id`
 
@@ -69,18 +70,18 @@
 
 - 为 canonical relation records 增加稳定的 `record_id`。
 - 后续 `ResolvedEdge`、TaskEdge、label、exported edge 保留 `record_id` 或可追溯映射。
-- diagnostics 能按 `record_id` 汇总 relation record 的状态，例如 resolved、dropped_by_invalid_node、dropped_by_edge_ontology、disabled_by_relation_flag。
+- audit 能按 `record_id` 汇总 relation record 的命运，例如 resolved、dropped_by_invalid_node、dropped_by_edge_ontology、disabled_by_relation_flag。
 
-### 缺少统一的 `DiagnosticAudit` / `DropEvent` 机制
+### 缺少统一的 `AuditTrail` / `DropEvent` 机制
 
 当前风险：processor、validator、selector/filter、edge routing 等阶段会丢弃或过滤数据，但这些损耗目前还没有统一的审计 sidecar。短期内用户只能从最终图规模倒推问题，难以解释“数据是在哪一步、由哪个规则、因为什么原因消失的”。
 
 期望方向：
 
-- 每个 pipeline 小阶段至少产出 basic audit summary，包括 input_count、kept_count、dropped_count、drop_reason_counts。
-- 主数据流只传递 kept data；失败数据不长期混入主 `InteractionStore` / graph builder 路径。
+- 会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 pipeline step 应产出 basic audit summary，包括 input_count、output_count、dropped_count、drop_reason_counts。
+- 主数据流只传递 kept/output data；失败数据不长期混入主 `InteractionStore` / graph builder 路径。
 - 可选保留少量 sample records；只有在 debug/full audit 模式下才 dump 全量 rejected records。
-- `drop_reason` 应逐步从纯字符串升级为结构化 `DropEvent`，包含 stage、component、reason_code、message 和 metadata。
+- `drop_reason` 应使用稳定机器码，并逐步注册为 `DropReasonSpec` / 聚合为结构化 `DropEvent`，包含 data_stage、pipeline_step、component、reason_code、message 和 metadata。
 - 用户注册的 processor、validator、filter、normalizer 和 diagnostic pack 应能提供自己的 reason_code / 模板，避免改核心代码才能获得可解释诊断。
 
 ### `InteractionStore._from_dataframe()` 与 `concat()` 的规范化契约需要明确
