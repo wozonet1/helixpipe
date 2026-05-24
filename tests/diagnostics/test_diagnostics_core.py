@@ -8,6 +8,7 @@ from omegaconf import OmegaConf
 from helixpipe.data_processing.services import IDMapper, InteractionStore
 from helixpipe.diagnostics import (
     DiagnosticContext,
+    DiagnosticPlot,
     render_report_json,
     render_report_markdown,
     run_diagnostics,
@@ -158,17 +159,57 @@ def test_source_score_degree_and_connectivity_metrics():
 
 def test_renderers_emit_markdown_and_json():
     report = run_diagnostics(_context(), title="Unit Diagnostic Report")
+    basic_result = _result_by_name(report, "basic_counts")
+    basic_result.plots.append(
+        DiagnosticPlot(
+            name="node_type_bar",
+            title="Node Type Distribution",
+            path="assets/node_type_distribution.png",
+            alt_text="Bar chart of node type counts",
+            kind="bar",
+        )
+    )
 
     markdown = render_report_markdown(report)
     assert "# Unit Diagnostic Report" in markdown
     assert "## basic_counts" in markdown
     assert "## relation_record_score_summary" in markdown
+    assert (
+        "![Bar chart of node type counts](assets/node_type_distribution.png)"
+        in markdown
+    )
 
     payload = render_report_json(report)
     assert payload["title"] == "Unit Diagnostic Report"
     assert payload["stage"] == "physical_graph"
     assert payload["metadata"]["fixture"] == "diagnostics_unit"
     assert any(result["name"] == "basic_counts" for result in payload["results"])
+    basic_payload = next(
+        result for result in payload["results"] if result["name"] == "basic_counts"
+    )
+    assert basic_payload["plots"][0]["kind"] == "bar"
+
+
+def test_metrics_generate_plot_artifacts_when_artifact_dir_is_available(tmp_path):
+    ctx = _context()
+    ctx.artifact_dir = tmp_path / "assets"
+    ctx.artifact_relative_dir = "assets"
+    ctx.artifact_format = "png"
+
+    report = run_diagnostics(
+        ctx,
+        metric_names=[
+            "node_type_distribution",
+            "base_relation_distribution",
+            "source_dataset_distribution",
+        ],
+    )
+
+    for result in report.results:
+        assert result.plots
+        plot = result.plots[0]
+        assert plot.path.startswith("assets/")
+        assert (tmp_path / plot.path).exists()
 
 
 def test_missing_relation_store_returns_warning_not_exception():

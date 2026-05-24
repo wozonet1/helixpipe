@@ -8,6 +8,7 @@ import pandas as pd
 from helixpipe.typing import DiagnosticStage
 
 from .context import DiagnosticContext
+from .plot_utils import render_bar_plot, render_histogram
 from .report import MetricResult
 
 
@@ -97,6 +98,17 @@ def node_type_distribution(ctx: DiagnosticContext) -> MetricResult:
         .reset_index(name="count")
     )
     counts["ratio"] = counts["count"] / counts["count"].sum()
+    plots, plot_warnings = render_bar_plot(
+        ctx,
+        counts,
+        name="node_type_distribution",
+        x="count",
+        y="node_type",
+        title="Node Type Distribution",
+        xlabel="Count",
+        ylabel="Node type",
+        sort_by="count",
+    )
 
     return MetricResult(
         name="node_type_distribution",
@@ -106,6 +118,9 @@ def node_type_distribution(ctx: DiagnosticContext) -> MetricResult:
             "total_nodes": int(counts["count"].sum()),
         },
         tables={"node_type_counts": counts},
+        plots=plots,
+        warnings=plot_warnings,
+        severity="warning" if plot_warnings else "info",
     )
 
 
@@ -131,6 +146,17 @@ def base_relation_distribution(ctx: DiagnosticContext) -> MetricResult:
         .reset_index(name="count")
     )
     counts["ratio"] = counts["count"] / counts["count"].sum()
+    plots, plot_warnings = render_bar_plot(
+        ctx,
+        counts,
+        name="base_relation_distribution",
+        x="count",
+        y="base_relation",
+        title="Base Relation Distribution",
+        xlabel="Count",
+        ylabel="Base relation",
+        sort_by="count",
+    )
 
     return MetricResult(
         name="base_relation_distribution",
@@ -140,6 +166,9 @@ def base_relation_distribution(ctx: DiagnosticContext) -> MetricResult:
             "total_relation_records": int(counts["count"].sum()),
         },
         tables={"base_relation_counts": counts},
+        plots=plots,
+        warnings=plot_warnings,
+        severity="warning" if plot_warnings else "info",
     )
 
 
@@ -167,6 +196,17 @@ def source_dataset_distribution(ctx: DiagnosticContext) -> MetricResult:
         .reset_index(name="count")
     )
     counts["ratio"] = counts["count"] / counts["count"].sum()
+    plots, plot_warnings = render_bar_plot(
+        ctx,
+        counts,
+        name="source_dataset_distribution",
+        x="count",
+        y="source_dataset",
+        title="Source Dataset Distribution",
+        xlabel="Count",
+        ylabel="Source dataset",
+        sort_by="count",
+    )
 
     return MetricResult(
         name="source_dataset_distribution",
@@ -176,6 +216,9 @@ def source_dataset_distribution(ctx: DiagnosticContext) -> MetricResult:
             "total_source_assignments": int(counts["count"].sum()),
         },
         tables={"source_dataset_counts": counts},
+        plots=plots,
+        warnings=plot_warnings,
+        severity="warning" if plot_warnings else "info",
     )
 
 
@@ -222,6 +265,15 @@ def relation_record_degree_summary(ctx: DiagnosticContext) -> MetricResult:
         all_nodes = set(ctx.id_mapper.get_all_final_node_auth_ids())
         observed_nodes = set(degree_counts.index.tolist())
         isolated_nodes = len(all_nodes - observed_nodes)
+    plots, plot_warnings = render_histogram(
+        ctx,
+        degree_counts.rename("degree"),
+        name="degree_distribution",
+        title="Relation Record Degree Distribution",
+        xlabel="Degree",
+        bins=50,
+        log_y=True,
+    )
 
     return MetricResult(
         name="relation_record_degree_summary",
@@ -237,6 +289,9 @@ def relation_record_degree_summary(ctx: DiagnosticContext) -> MetricResult:
             "degree_by_node": degree_df.sort_values("degree", ascending=False),
             "degree_by_node_type": by_type,
         },
+        plots=plots,
+        warnings=plot_warnings,
+        severity="warning" if plot_warnings else "info",
     )
 
 
@@ -281,11 +336,22 @@ def relation_record_score_summary(ctx: DiagnosticContext) -> MetricResult:
         warnings.append(f"{missing_count} relation records have missing raw_score.")
     if non_numeric_count:
         warnings.append(f"{non_numeric_count} raw_score values are non-numeric.")
+    plots, plot_warnings = render_histogram(
+        ctx,
+        valid.rename("raw_score"),
+        name="raw_score_distribution",
+        title="Raw Score Distribution",
+        xlabel="Raw score",
+        bins=60,
+        log_y=True,
+    )
+    warnings.extend(plot_warnings)
 
     return MetricResult(
         name="relation_record_score_summary",
         stage=ctx.stage,
         summary=summary,
+        plots=plots,
         warnings=warnings,
         severity="warning" if warnings else "info",
     )
@@ -334,6 +400,18 @@ def relation_record_connectivity(ctx: DiagnosticContext) -> MetricResult:
         }
     )
     largest = component_sizes[0]
+    plots, plot_warnings = render_bar_plot(
+        ctx,
+        component_df.head(20),
+        name="component_sizes",
+        x="num_nodes",
+        y="component_rank",
+        title="Connected Component Sizes",
+        xlabel="Number of nodes",
+        ylabel="Component rank",
+        horizontal=True,
+        log_x=True,
+    )
 
     return MetricResult(
         name="relation_record_connectivity",
@@ -345,4 +423,7 @@ def relation_record_connectivity(ctx: DiagnosticContext) -> MetricResult:
             "isolated_nodes": nx.number_of_isolates(graph),
         },
         tables={"component_sizes": component_df.head(20)},
+        plots=plots,
+        warnings=plot_warnings,
+        severity="warning" if plot_warnings else "info",
     )

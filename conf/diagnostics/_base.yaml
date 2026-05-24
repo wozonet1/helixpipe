@@ -15,3 +15,7 @@ output:
     - json
   output_dir: null
   filename_prefix: helixpipe_diagnostics
+  include_plots: true
+  plots_dir: assets
+  plot_format: png
+  plot_dpi: 160

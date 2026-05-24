@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 import pandas as pd
@@ -29,6 +30,9 @@ class DiagnosticContext:
     nodes_df: Optional[pd.DataFrame] = None
     edges_df: Optional[pd.DataFrame] = None
     labels_df: Optional[pd.DataFrame] = None
+    artifact_dir: Optional[Path] = None
+    artifact_relative_dir: str = "assets"
+    artifact_format: str = "png"
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @property

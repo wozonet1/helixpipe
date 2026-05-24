@@ -18,6 +18,10 @@ class DiagnosticsOutputConfig:
     formats: list[str] = field(default_factory=lambda: ["markdown", "json"])
     output_dir: Optional[str] = None
     filename_prefix: str = "helixpipe_diagnostics"
+    include_plots: bool = True
+    plots_dir: str = "assets"
+    plot_format: str = "png"
+    plot_dpi: int = 160
 
 
 @dataclass
