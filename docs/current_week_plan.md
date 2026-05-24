@@ -62,8 +62,8 @@ analysis_outputs/diagnostics/
     <data_params>/
       <relations>/
         <stage>/
-          report.md
-          report.json
+          <filename_prefix>_<stage>.md
+          <filename_prefix>_<stage>.json
           assets/
           tables/
 ```
@@ -81,12 +81,12 @@ analysis_outputs/diagnostics/
 
 ### 3. JSON table preview 控制
 
-任务量：S-M
+状态：已完成基础实现
 
 内容：
 
 - 默认 JSON 不再写完整大表，只写 preview。
-- 增加配置，例如：
+- 已增加配置：
 
 ```yaml
 diagnostics:
@@ -100,8 +100,8 @@ diagnostics:
 
 验收：
 
-- 真实数据 diagnostics JSON 不再膨胀到几十 MB。
-- 单元测试覆盖 preview 行数。
+- 测试已覆盖 preview 行数。
+- 真实数据 diagnostics JSON 不再膨胀到几十 MB，这一点后续真实跑时再复核。
 
 ### 4. 轻量 overview（可选）
 

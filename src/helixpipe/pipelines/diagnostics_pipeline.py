@@ -35,7 +35,7 @@ def run_physical_graph_diagnostics(
 ) -> list[Path]:
     diagnostics_config = config.diagnostics
     logger.debug("Running physical graph diagnostics.")
-    output_dir = diagnostics_output_dir(config)
+    output_dir = diagnostics_output_dir(config, stage="physical_graph")
     artifact_dir = None
     if diagnostics_config.output.include_plots:
         artifact_dir = output_dir / diagnostics_config.output.plots_dir
@@ -70,7 +70,14 @@ def run_physical_graph_diagnostics(
     return write_diagnostic_report(config, report)
 
 
-def diagnostics_output_dir(config: AppConfig) -> Path:
+def _path_part(value: object) -> str:
+    text = str(value).strip()
+    if not text:
+        return "unknown"
+    return text.replace("/", "_").replace("\\", "_")
+
+
+def diagnostics_root_dir(config: AppConfig) -> Path:
     configured_output_dir = config.diagnostics.output.output_dir
     if configured_output_dir:
         output_dir = Path(configured_output_dir)
@@ -78,16 +85,21 @@ def diagnostics_output_dir(config: AppConfig) -> Path:
             output_dir = hx.get_project_root() / output_dir
         return output_dir
 
+    return hx.get_project_root() / "analysis_outputs" / "diagnostics"
+
+
+def diagnostics_output_dir(config: AppConfig, stage: DiagnosticStage) -> Path:
     return (
-        hx.get_project_root()
-        / "analysis_outputs"
-        / "diagnostics"
-        / f"{config.data_structure.name}-{config.data_params.name}"
+        diagnostics_root_dir(config)
+        / _path_part(config.data_structure.name)
+        / _path_part(config.data_params.name)
+        / _path_part(config.relations.name)
+        / _path_part(stage)
     )
 
 
 def write_diagnostic_report(config: AppConfig, report: DiagnosticReport) -> list[Path]:
-    output_dir = diagnostics_output_dir(config)
+    output_dir = diagnostics_output_dir(config, stage=report.stage)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     prefix = config.diagnostics.output.filename_prefix
@@ -96,7 +108,11 @@ def write_diagnostic_report(config: AppConfig, report: DiagnosticReport) -> list
     written_paths: list[Path] = []
     if "json" in formats:
         json_path = output_dir / f"{prefix}_{report.stage}.json"
-        json_payload = render_report_json(report)
+        json_payload = render_report_json(
+            report,
+            table_preview_rows=config.diagnostics.output.table_preview_rows,
+            include_full_tables=config.diagnostics.output.json_include_full_tables,
+        )
         json_path.write_text(
             json.dumps(json_payload, indent=2, ensure_ascii=False),
             encoding="utf-8",
@@ -105,7 +121,13 @@ def write_diagnostic_report(config: AppConfig, report: DiagnosticReport) -> list
 
     if "markdown" in formats or "md" in formats:
         markdown_path = output_dir / f"{prefix}_{report.stage}.md"
-        markdown_path.write_text(render_report_markdown(report), encoding="utf-8")
+        markdown_path.write_text(
+            render_report_markdown(
+                report,
+                table_preview_rows=config.diagnostics.output.table_preview_rows,
+            ),
+            encoding="utf-8",
+        )
         written_paths.append(markdown_path)
 
     supported_formats = {"json", "markdown", "md"}

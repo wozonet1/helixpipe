@@ -16,12 +16,42 @@ def _json_value(value: Any) -> Any:
     return value
 
 
-def render_report_json(report: DiagnosticReport) -> dict[str, Any]:
+def _render_table_json(
+    table: pd.DataFrame,
+    *,
+    preview_rows: int,
+    include_full_table: bool,
+) -> dict[str, Any]:
+    row_count, column_count = table.shape
+    safe_preview_rows = max(preview_rows, 0)
+    payload: dict[str, Any] = {
+        "row_count": row_count,
+        "column_count": column_count,
+        "columns": [str(column) for column in table.columns],
+        "preview": table.head(safe_preview_rows).to_dict(orient="records"),
+        "preview_rows": safe_preview_rows,
+        "truncated": row_count > safe_preview_rows,
+    }
+    if include_full_table:
+        payload["records"] = table.to_dict(orient="records")
+    return payload
+
+
+def render_report_json(
+    report: DiagnosticReport,
+    *,
+    table_preview_rows: int = 20,
+    include_full_tables: bool = False,
+) -> dict[str, Any]:
     return {
         "title": report.title,
         "stage": report.stage,
         "metadata": report.metadata,
         "warnings": report.warnings,
+        "table_rendering": {
+            "preview_rows": max(table_preview_rows, 0),
+            "include_full_tables": include_full_tables,
+        },
         "results": [
             {
                 "name": result.name,
@@ -33,7 +63,11 @@ def render_report_json(report: DiagnosticReport) -> dict[str, Any]:
                 "warnings": result.warnings,
                 "plots": [asdict(plot) for plot in result.plots],
                 "tables": {
-                    name: table.to_dict(orient="records")
+                    name: _render_table_json(
+                        table,
+                        preview_rows=table_preview_rows,
+                        include_full_table=include_full_tables,
+                    )
                     for name, table in result.tables.items()
                 },
             }
@@ -71,7 +105,7 @@ def _render_plot(plot: DiagnosticPlot) -> list[str]:
     return [f"#### {title}", "", f"![{alt_text}]({plot.path})"]
 
 
-def _render_metric(result: MetricResult) -> list[str]:
+def _render_metric(result: MetricResult, *, table_preview_rows: int) -> list[str]:
     lines = [f"## {result.name}", "", f"Severity: `{result.severity}`", ""]
     summary_lines = _render_summary(result.summary)
     if summary_lines:
@@ -85,11 +119,22 @@ def _render_metric(result: MetricResult) -> list[str]:
         for plot in result.plots:
             lines.extend([*_render_plot(plot), ""])
     for table_name, table in result.tables.items():
-        lines.extend([f"### {table_name}", "", _render_table_preview(table), ""])
+        lines.extend(
+            [
+                f"### {table_name}",
+                "",
+                _render_table_preview(table, max_rows=table_preview_rows),
+                "",
+            ]
+        )
     return lines
 
 
-def render_report_markdown(report: DiagnosticReport) -> str:
+def render_report_markdown(
+    report: DiagnosticReport,
+    *,
+    table_preview_rows: int = 20,
+) -> str:
     lines = [
         f"# {report.title}",
         "",
@@ -107,5 +152,5 @@ def render_report_markdown(report: DiagnosticReport) -> str:
         lines.extend(f"- {warning}" for warning in report.warnings)
         lines.append("")
     for result in report.results:
-        lines.extend(_render_metric(result))
+        lines.extend(_render_metric(result, table_preview_rows=table_preview_rows))
     return "\n".join(lines).rstrip() + "\n"

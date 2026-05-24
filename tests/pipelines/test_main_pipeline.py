@@ -125,6 +125,7 @@ class TestMainPipeline(unittest.TestCase):
         diagnostics_dir = self.test_dir / "diagnostics"
         cfg.diagnostics.enabled = True
         cfg.diagnostics.output.output_dir = str(diagnostics_dir)
+        cfg.diagnostics.output.table_preview_rows = 1
 
         def smart_validation_mock(enriched_entities_df, config):
             print(
@@ -197,10 +198,20 @@ class TestMainPipeline(unittest.TestCase):
         )
 
         diagnostics_json_path = (
-            diagnostics_dir / "helixpipe_diagnostics_physical_graph.json"
+            diagnostics_dir
+            / cfg.data_structure.name
+            / cfg.data_params.name
+            / cfg.relations.name
+            / "physical_graph"
+            / "helixpipe_diagnostics_physical_graph.json"
         )
         diagnostics_md_path = (
-            diagnostics_dir / "helixpipe_diagnostics_physical_graph.md"
+            diagnostics_dir
+            / cfg.data_structure.name
+            / cfg.data_params.name
+            / cfg.relations.name
+            / "physical_graph"
+            / "helixpipe_diagnostics_physical_graph.md"
         )
         self.assertTrue(
             diagnostics_json_path.exists(), "Diagnostics JSON report was not created."
@@ -212,12 +223,23 @@ class TestMainPipeline(unittest.TestCase):
 
         diagnostics_payload = json.loads(diagnostics_json_path.read_text())
         self.assertEqual(diagnostics_payload["stage"], "physical_graph")
+        self.assertEqual(diagnostics_payload["table_rendering"]["preview_rows"], 1)
+        self.assertFalse(diagnostics_payload["table_rendering"]["include_full_tables"])
         self.assertTrue(
             any(
                 result["name"] == "basic_counts"
                 for result in diagnostics_payload["results"]
             )
         )
+        node_type_result = next(
+            result
+            for result in diagnostics_payload["results"]
+            if result["name"] == "node_type_distribution"
+        )
+        node_type_table = node_type_result["tables"]["node_type_counts"]
+        self.assertEqual(len(node_type_table["preview"]), 1)
+        self.assertTrue(node_type_table["truncated"])
+        self.assertNotIn("records", node_type_table)
 
         print("\n✅ End-to-End Main Pipeline test passed successfully!")
 

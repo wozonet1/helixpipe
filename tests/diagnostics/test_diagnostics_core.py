@@ -183,11 +183,41 @@ def test_renderers_emit_markdown_and_json():
     assert payload["title"] == "Unit Diagnostic Report"
     assert payload["stage"] == "physical_graph"
     assert payload["metadata"]["fixture"] == "diagnostics_unit"
+    assert payload["table_rendering"] == {
+        "preview_rows": 20,
+        "include_full_tables": False,
+    }
     assert any(result["name"] == "basic_counts" for result in payload["results"])
     basic_payload = next(
         result for result in payload["results"] if result["name"] == "basic_counts"
     )
     assert basic_payload["plots"][0]["kind"] == "bar"
+
+    node_dist_payload = next(
+        result
+        for result in payload["results"]
+        if result["name"] == "node_type_distribution"
+    )
+    node_type_table = node_dist_payload["tables"]["node_type_counts"]
+    assert node_type_table["row_count"] == 2
+    assert node_type_table["column_count"] == len(node_type_table["columns"])
+    assert {"node_type", "count"}.issubset(set(node_type_table["columns"]))
+    assert "records" not in node_type_table
+
+    preview_payload = render_report_json(
+        report,
+        table_preview_rows=1,
+        include_full_tables=True,
+    )
+    preview_node_dist = next(
+        result
+        for result in preview_payload["results"]
+        if result["name"] == "node_type_distribution"
+    )
+    preview_table = preview_node_dist["tables"]["node_type_counts"]
+    assert len(preview_table["preview"]) == 1
+    assert preview_table["truncated"] is True
+    assert len(preview_table["records"]) == 2
 
 
 def test_metrics_generate_plot_artifacts_when_artifact_dir_is_available(tmp_path):
