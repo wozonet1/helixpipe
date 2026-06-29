@@ -69,6 +69,7 @@
 - DiagnosticPack 分层：按 diagnostics target 和 detail level 组合 metrics；warning rule 先作为带 `warnings` / `severity` 的 metric 实现，避免过早引入独立 checks 系统。
 - Filter rule / Normalizer 插件化：让用户可以注册自己的清洗、过滤和分数变换逻辑，并提供结构化 `drop_reason` / `DropEvent` 元信息。
 - Exporter 明确化：至少支持面向 PyG/张量训练的稳定导出契约。
+- Baseline exporter 原则稳定化：HelixPipe 负责研究对象与评估协议，baseline adapter 只做格式翻译；CV1/CV2/CV3、负采样、train/val/test fold、泄漏控制和 node ID 映射应由 HelixPipe 统一产出，详见 `baseline_export_principles.md`。
 - Task Spec 初步明确：把 link prediction、cold-start split、evaluation scope 等任务语义从散落配置中整理出来。
 - Provenance 契约稳定化：明确哪些输出必须保留 `source_dataset`、哪些派生关系用 `computed_from_{function_name}` 这类可追踪来源标记。
 - Score 契约稳定化：明确每类 `EdgeType` / `BaseRelation` 的 `score` 含义、范围、是否归一化、缺失值策略。

@@ -12,6 +12,7 @@
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
 - `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。
+- `baseline_export_principles.md`：外部 baseline 适配原则，固定 HelixPipe 与 NASNet-DTI、DrugBAN 等模型仓库之间的职责边界。
 
 ## 架构决策
 

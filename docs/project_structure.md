@@ -62,6 +62,32 @@ helixpipe/
 - `HeteroGraphBuilder`：把经过验证和切分的 store/materialized data 构造成下游图产物。
 - `LabelGenerator`：生成监督学习所需的正负样本与标签产物。
 
+### Baseline exporter 边界
+
+外部 baseline 适配应遵循 `docs/baseline_export_principles.md` 中的职责划分：
+
+```text
+HelixPipe 负责研究对象与评估协议。
+Baseline 负责模型训练和预测。
+Baseline adapter 只做格式翻译。
+```
+
+因此，CV1 / CV2 / CV3、负采样、train / val / test fold、cold-start 泄漏控制、node ID 映射、train graph 与 label edge 分离，都应由 HelixPipe 统一决定和导出。NASNet-DTI、DrugBAN、MolTrans、DeepDTA、iGRLDTI 等 baseline 可以拥有各自的文件布局，但它们应消费同一套 split manifest、fold identity、negative pool 和 node mapping。
+
+长期目录可以演进为：
+
+```text
+helixpipe/
+├── exporters/
+│   ├── base.py
+│   ├── nasnet_dti.py
+│   ├── drugban.py
+│   ├── moltrans.py
+│   └── pyg_hetero.py
+```
+
+baseline 仓库侧只应增加很薄的输入读取接口，例如 `--dataset-dir`、`--fold-dir`、`--output-dir`、`--run-name`、`--seed` 和 `--device`。如果 baseline 原始代码仍保留内部 split，它只能用于复现对照或调试；主实验应读取 HelixPipe 导出的 fold。
+
 ### 边数据流与图产物
 
 HelixPipe 的边数据流应区分“输入事实层”和“图产物层”：
