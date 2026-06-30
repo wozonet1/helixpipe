@@ -66,10 +66,11 @@ def setup_dataset_directories(config: AppConfig) -> None:
 
             # 使用get_path来定位要清理的目录
             # 我们通过一个 specific 模板键来获取其父目录
-            dummy_specific_key = "processed.specific.graph_template"
-            dir_to_clean = get_path(
+            dummy_specific_key: TemplatePathKey = "processed.specific.graph_template"
+            specific_path_factory = get_path(
                 config, dummy_specific_key, prefix="dummy", suffix="dummy"
-            )().parent
+            )
+            dir_to_clean = specific_path_factory().parent
 
             if dir_to_clean.exists():
                 variant_name = config.data_params.name
@@ -94,9 +95,13 @@ def setup_dataset_directories(config: AppConfig) -> None:
                 # b. 调用 get_path 来解析每个路径模板
                 #    对于需要格式化的模板，我们传入dummy值以获取其父目录
                 if "{" in str(value_template):
-                    path = get_path(config, full_key, prefix="dummy", suffix="dummy")
+                    resolved_path = get_path(
+                        config, full_key, prefix="dummy", suffix="dummy"
+                    )
+                    path = resolved_path() if callable(resolved_path) else resolved_path
                 else:
-                    path = get_path(config, full_key)
+                    resolved_path = get_path(config, full_key)
+                    path = resolved_path() if callable(resolved_path) else resolved_path
                 paths_to_ensure.append(path)
             except (KeyError, ValueError):
                 # 忽略那些无法在当前上下文中解析的路径 (例如，gtopdb的专属路径在bindingdb运行时)
@@ -137,21 +142,21 @@ def setup_dataset_directories(config: AppConfig) -> None:
 
 @overload
 def get_path(
-    cfg: DictConfig, short_key: TemplatePathKey, **kwargs
+    cfg: DictConfig, short_key: TemplatePathKey, **kwargs: Any
 ) -> PathFactory: ...  # 注意：这里是三个点，表示这是一个纯签名的声明，没有实现
 
 
 @overload
 def get_path(
-    cfg: DictConfig, short_key: StaticPathKey, **kwargs
+    cfg: DictConfig, short_key: StaticPathKey, **kwargs: Any
 ) -> Path: ...  # 这是针对所有其他 str 类型 key 的签名
 @overload
 def get_path(
-    cfg: "DictConfig", short_key: str, **kwargs
+    cfg: "DictConfig", short_key: str, **kwargs: Any
 ) -> Union[Path, Callable[..., Path]]: ...
 
 
-def get_path(cfg: DictConfig, short_key: str, **kwargs) -> PathLike:
+def get_path(cfg: DictConfig, short_key: str, **kwargs: Any) -> PathLike:
     """
     【V11 路径工厂最终版】一个智能的、双模式的路径获取函数。
 
@@ -201,7 +206,7 @@ def get_path(cfg: DictConfig, short_key: str, **kwargs) -> PathLike:
     # 1. 检查解析出的字符串是否是一个需要后续格式化的模板
     if "{" in resolved_path_str:
         # 定义一个闭包函数作为我们的“路径工厂”
-        def path_factory(**factory_kwargs) -> Path:
+        def path_factory(**factory_kwargs: Any) -> Path:
             # 使用 format_map 和 defaultdict，可以安全地处理不完整的参数
             final_str = str(
                 resolved_path_str.format_map(defaultdict(str, factory_kwargs))
@@ -211,7 +216,7 @@ def get_path(cfg: DictConfig, short_key: str, **kwargs) -> PathLike:
                 logger.warning(
                     f"Warning: Path template for key '{short_key}' may be incompletely formatted: {final_str}"
                 )
-            return cast(Path, project_root / final_str)
+            return project_root / final_str
 
         # 2. 如果在调用 get_path 时已经提供了 kwargs，则使用 functools.partial
         #    来“预填充”这些参数，返回一个新的、参数更少的函数。
@@ -228,7 +233,7 @@ def get_path(cfg: DictConfig, short_key: str, **kwargs) -> PathLike:
             logger.warning(
                 f"Warning: kwargs {kwargs} were provided for a static path key '{short_key}' and will be ignored."
             )
-        return cast(Path, project_root / resolved_path_str)
+        return project_root / resolved_path_str
 
 
 def check_project_files_exist(config: "DictConfig", *file_keys: str) -> bool:

@@ -4,7 +4,7 @@ import logging
 import os
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 import torch
 from tqdm import tqdm
@@ -21,7 +21,9 @@ class BaseFeatureExtractor(ABC):
     一个通用的、基于“每个实体一个缓存文件”策略的特征提取器框架 (模板方法模式)。
     """
 
-    def __init__(self, node_type: NodeType, config: AppConfig, device: str) -> None:
+    def __init__(
+        self, node_type: NodeType, config: AppConfig, device: Union[str, torch.device]
+    ) -> None:
         self.node_type = node_type
         self.config = config
         self.device = device

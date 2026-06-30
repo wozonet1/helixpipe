@@ -373,7 +373,7 @@ def relation_record_connectivity(ctx: DiagnosticContext) -> MetricResult:
             severity="warning",
         )
 
-    graph = nx.Graph()
+    graph: nx.Graph = nx.Graph()
     if ctx.id_mapper is not None:
         graph.add_nodes_from(ctx.id_mapper.get_all_final_node_auth_ids())
     graph.add_edges_from(df[[s_col, t_col]].dropna().itertuples(index=False, name=None))

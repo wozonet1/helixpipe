@@ -214,7 +214,11 @@ class BrendaProcessor(BaseProcessor):
     # --- 私有辅助方法 ---
 
     def _build_protein_map_for_ec(
-        self, entry, org_key, target_org, acc_key
+        self,
+        entry: dict[str, Any],
+        org_key: str,
+        target_org: str,
+        acc_key: str,
     ) -> dict[str, list[str]]:
         """为单个EC条目构建 内部ID -> [UniProt IDs] 的映射。"""
         protein_map = {}

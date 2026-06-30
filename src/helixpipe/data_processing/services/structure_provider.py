@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import time
-from typing import Optional
+from typing import Optional, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -207,7 +207,11 @@ class StructureProvider:
 
         requested_ids = set(missing_ids)
         query = " OR ".join(f"(sec_acc:{acc})" for acc in missing_ids)
-        params = {"query": query, "format": "json", "size": len(missing_ids)}
+        params: dict[str, Union[str, int]] = {
+            "query": query,
+            "format": "json",
+            "size": len(missing_ids),
+        }
 
         try:
             url = self._session.prepare_request(

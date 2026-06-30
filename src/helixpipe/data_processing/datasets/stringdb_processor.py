@@ -5,7 +5,7 @@ from typing import Optional, cast
 import pandas as pd
 
 import helixlib as hx
-from helixpipe.configs import StringParams, register_all_schemas
+from helixpipe.configs import register_all_schemas
 from helixpipe.typing import AppConfig
 from helixpipe.utils import SchemaAccessor, get_path, register_hydra_resolvers
 
@@ -68,7 +68,7 @@ class StringdbProcessor(BaseProcessor):
         id_map_df = uniprot_aliases.drop_duplicates(
             subset=[clean_string_id_col], keep="first"
         )
-        id_map = pd.Series(
+        id_map: dict[str, str] = pd.Series(
             id_map_df[alias_col].values, index=id_map_df[clean_string_id_col]
         ).to_dict()
 
@@ -157,7 +157,7 @@ class StringdbProcessor(BaseProcessor):
                     "  - No stringdb params configured, skipping threshold filter."
                 )
             return df
-        threshold = cast(StringParams, params).combined_score_threshold
+        threshold = params.combined_score_threshold
         score_col = self.schema.raw_score
 
         if score_col not in df.columns or df.empty:

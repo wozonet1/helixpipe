@@ -1,6 +1,6 @@
 # 文件: src/helixpipe/features/feature_extractors.py (重构后)
 
-from typing import Any
+from typing import Any, Union
 
 import torch
 from transformers import AutoModel, AutoTokenizer, EsmModel
@@ -73,7 +73,10 @@ class ChembertaFeatureExtractor(BaseFeatureExtractor):
 
 # --- 高阶分派函数 ---
 def extract_features(
-    node_type: NodeType, config: AppConfig, device, **kwargs
+    node_type: NodeType,
+    config: AppConfig,
+    device: Union[str, torch.device],
+    **kwargs: Any,
 ) -> FeatureDict:
     """一个高阶函数，根据 node_type 动态选择并运行正确的提取器。"""
     extractor: BaseFeatureExtractor

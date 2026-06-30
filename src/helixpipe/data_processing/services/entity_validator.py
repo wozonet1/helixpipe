@@ -200,7 +200,7 @@ def _compute_filtering_criteria(
     return criteria
 
 
-def _source_mentions(sources, source_name: str) -> bool:
+def _source_mentions(sources: object, source_name: str) -> bool:
     if isinstance(sources, (list, set, tuple, frozenset)):
         return source_name in sources
     if isinstance(sources, str):
@@ -324,7 +324,7 @@ def _validate_molecules(
 # ==============================================================================
 
 
-def _is_purely_string_source(sources) -> bool:
+def _is_purely_string_source(sources: object) -> bool:
     """判断实体是否仅来自 STRING 数据源。"""
     if isinstance(sources, (list, set, frozenset)):
         return all(s == "stringdb" for s in sources)

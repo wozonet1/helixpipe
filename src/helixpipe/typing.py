@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Literal, Union
+from typing import TYPE_CHECKING, Any, Callable, Literal, Union
 
 import pandas as pd
 import torch
@@ -152,6 +152,7 @@ StaticPathKey = Literal[
 ]
 if TYPE_CHECKING:
     from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
+    from .data_processing.services.interaction_store import InteractionStore
 
 __all__ = [
     "AppConfig",
@@ -185,7 +186,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy re-export to break circular import: typing → configs → selectors → typing."""
     if name in ("AppConfig", "EntitySelectorConfig", "InteractionSelectorConfig"):
         from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig

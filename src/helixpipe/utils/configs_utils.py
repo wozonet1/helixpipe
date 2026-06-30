@@ -1,6 +1,6 @@
 # src/helixpipe/utils/config_utils.py (新文件或现有文件)
 
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 from omegaconf import DictConfig, OmegaConf
 
@@ -35,7 +35,7 @@ class SchemaAccessor:
                 raise TypeError(
                     f"Expected a dict for schema key '{key_path}', but got {type(value).__name__}."
                 )
-            return value
+            return cast(dict[str, Any], OmegaConf.to_container(value, resolve=True))
         except Exception as e:
             # 可以在这里抛出一个更具体的自定义异常
             raise KeyError(f"Failed to resolve schema key '{key_path}': {e}") from e

@@ -14,7 +14,7 @@ from helixpipe.typing import SMILES
 logger = logging.getLogger(__name__)
 
 
-def calculate_drug_fingerprint_similarity(drug_list: list[SMILES]) -> None:
+def calculate_drug_fingerprint_similarity(drug_list: list[SMILES]) -> np.ndarray:
     # 将SMILES转换为RDKit分子对象
     molecules = [Chem.MolFromSmiles(smiles) for smiles in drug_list]
     fpgen = GetMorganGenerator(radius=2, fpSize=2048)
@@ -47,7 +47,7 @@ def calculate_drug_fingerprint_similarity(drug_list: list[SMILES]) -> None:
 # (新增一个函数)
 def calculate_and_save_similarity_chunks(
     embeddings: torch.Tensor, output_path_template: Path, batch_size: int = 1024
-):
+) -> None:
     """
     分块计算相似度矩阵，并将每个块直接保存到磁盘上的独立.npy文件。
     """

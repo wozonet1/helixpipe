@@ -13,6 +13,7 @@ from .selector_executor import SelectorExecutor
 
 if TYPE_CHECKING:
     from helixpipe.configs import InteractionSelectorConfig
+    from helixpipe.configs.data_params import StratifiedSamplingConfig
     from helixpipe.configs.data_structure import CanonicalInteractionSchema
     from helixpipe.typing import (
         AppConfig,
@@ -576,7 +577,7 @@ class InteractionStore:
     def _apply_stratified_sampling(
         self,
         store: InteractionStore,
-        stratified_cfg,
+        stratified_cfg: StratifiedSamplingConfig,
         executor: SelectorExecutor,
         rng: np.random.Generator,
     ) -> InteractionStore:
