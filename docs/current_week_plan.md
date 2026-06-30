@@ -220,7 +220,7 @@ python -m pytest tests/data_processing/services/test_entity_validator.py
   - `AuditComponentSummary`
   - `AuditTrail`
   - `DropReasonSpec` / `DropEvent`
-- 明确 `data_stage / pipeline_step / component` 的命名边界。
+- 明确 `data_layer / pipeline_step / component` 的命名边界。
 - 明确每个 pipeline step 怎么返回 audit。
 - 明确 audit、metrics、warning metrics、packs 如何在 report 中合流。
 - 明确 RR 不默认作为独立 diagnostics target：

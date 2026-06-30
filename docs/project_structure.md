@@ -121,8 +121,8 @@ RelationRecord 从 processor 产出后一直是 RelationRecord；中间会经历
 因此，edge resolution 中的丢弃仍然属于 relation record 编译 audit：
 
 ```text
-data_stage = relation_record
-pipeline_step = edge_resolution
+data_layer = relation_record
+pipeline_step = resolve_edges
 component = EdgeResolver
 ```
 
@@ -186,15 +186,26 @@ diagnostics 与 audit 的职责应分开：
 
 audit 的命名应避免和 diagnostics target 混淆：
 
-- `data_stage`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
-- `pipeline_step`：主流水线中的审计汇总单元，例如 `processor_load`、`entity_validation`、`edge_resolution`、`task_split`。
+- `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
+- `pipeline_step`：主流水线中的审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_task_graph`。
 - `component`：具体执行者，例如某个 processor、validator、resolver 或 splitter。
 
-`AuditStepSummary` 是报告中的主要 audit 单元；它可以包含多个 `AuditComponentSummary`。`AuditComponentSummary` 也应携带 `data_stage` 和 `pipeline_step`，便于未来树状展示或扁平表导出。
+`AuditStepSummary` 是报告中的主要 audit 单元；它可以包含多个 `AuditComponentSummary`。`AuditComponentSummary` 也应携带 `data_layer` 和 `pipeline_step`，便于未来树状展示或扁平表导出。
 
 不建议把 `operation` 做成必需字段或固定枚举。动作语义通常由 `pipeline_step + component` 表达；如果某个组件需要补充动作类型，可以放入 `metadata`。
 
+`pipeline_step` 的边界应由审计问题决定，而不是由代码函数或文件边界决定。多个子动作如果只是顺序上相邻，但回答不同审计问题，应拆成不同 step；如果它们共同回答同一个审计问题，则可以留在同一个 step。
+
+`component` 用于表达某个 step 内的责任来源。它适合两类情况：
+
+- 平行同构组件，例如 `load_records` step 下的 `BindingDBProcessor`、`BRENDAProcessor`、`STRINGDBProcessor`。
+- 性质不同但紧密互补、共同完成同一审计问题的组件，例如 `validate_entities` step 下的 ID validator 和属性 filter。
+
+如果某个 step 内没有多个独立责任来源，就保留一个 component 即可。不要把连续的子流程强行塞进 `component_summaries`；例如 task graph 阶段中的 split、negative sampling、train graph build 和 export 通常应是不同 `pipeline_step`，而不是一个 `build_task_graph` step 下的多个 component。
+
 主数据流不应长期携带 dropped records。各阶段可以产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后由 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；diagnostics 消费 `AuditTrail` / summary 结构，而不是直接读取临时 DataFrame。
+
+长期来看，audit 内部也应遵循 SSOT 与分层原则。`AuditEvent` / `DropEvent` / `ChangeEvent` 是事实层；`drop_reason_counts`、`output_group_counts`、`dropped_group_counts` 等是常用 materialized views；Markdown/JSON/report 是展示层。当前第一版先保留预聚合字段以降低接入成本，暂不引入独立 `AuditView` 或声明式 audit query。
 
 报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 `AuditTrail`、packs 和 warning metrics 的信息来源稳定后再设计。
 

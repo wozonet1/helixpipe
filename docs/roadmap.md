@@ -79,7 +79,7 @@
 - PhysicalGraph 不变量：进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop；后续只能产生 augmented view、task view、mask、split、label 或 export view。
 - Diagnostics 报告展示：短期先做好 Markdown/JSON、plots、table preview、reference artifacts 和轻量 overview；正式 executive summary / finding 抽象等 audit、packs 和 warning metrics 稳定后再定型。
 - 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution、task split 等 pipeline step 都能至少产出 basic audit summary；主数据流只传递 kept/output data，失败数据进入 summary/sample/full dump sidecar。
-- Audit 契约稳定化：使用 `data_stage -> pipeline_step -> component` 的层级组织 audit；`AuditStepSummary` 作为主要汇总单元，`AuditComponentSummary` 作为可展开细节，`AuditTrail` 作为一次 pipeline run 的审计容器。
+- Audit 契约稳定化：使用 `data_layer -> pipeline_step -> component` 的层级组织 audit；`AuditStepSummary` 作为主要汇总单元，`AuditComponentSummary` 作为可展开细节，`AuditTrail` 作为一次 pipeline run 的审计容器。
 - Drop reason 注册：`drop_reason` 使用稳定机器码，核心组件和用户注册组件都应能声明自己可能产生的 `DropReasonSpec`，便于 diagnostics 聚合、解释和检查。
 
 阶段产物：

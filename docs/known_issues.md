@@ -59,7 +59,7 @@
 - 抽出共享的 `EdgeResolver` 或 `EdgeMaterializer`。
 - 统一产出 `ResolvedEdge` 视图，包含 `edge_type`、canonical direction、`normalization_strategy`、`score` 和 provenance。
 - diagnostics、GraphBuilder 和 exporter 都消费同一套 resolved edge 语义。
-- 无法路由或被过滤的 relation record 不应静默丢弃，而应进入 `data_stage = relation_record` 的 edge resolution audit summary。
+- 无法路由或被过滤的 relation record 不应静默丢弃，而应进入 `data_layer = relation_record` 的 resolve edges audit summary。
 - 进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop。
 
 ### RelationRecord 缺少稳定 `record_id`
@@ -81,7 +81,7 @@
 - 会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 pipeline step 应产出 basic audit summary，包括 input_count、output_count、dropped_count、drop_reason_counts。
 - 主数据流只传递 kept/output data；失败数据不长期混入主 `InteractionStore` / graph builder 路径。
 - 可选保留少量 sample records；只有在 debug/full audit 模式下才 dump 全量 rejected records。
-- `drop_reason` 应使用稳定机器码，并逐步注册为 `DropReasonSpec` / 聚合为结构化 `DropEvent`，包含 data_stage、pipeline_step、component、reason_code、message 和 metadata。
+- `drop_reason` 应使用稳定机器码，并逐步注册为 `DropReasonSpec` / 聚合为结构化 `DropEvent`，包含 data_layer、pipeline_step、component、reason_code、message 和 metadata。
 - 用户注册的 processor、validator、filter、normalizer 和 diagnostic pack 应能提供自己的 reason_code / 模板，避免改核心代码才能获得可解释诊断。
 
 ### `InteractionStore._from_dataframe()` 与 `concat()` 的规范化契约需要明确

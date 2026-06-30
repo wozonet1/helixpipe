@@ -118,7 +118,7 @@ normalization_strategy
 - score 使用了什么归一化策略？
 - 如果不能进入图，原因是什么？
 
-`ResolvedEdge` 本身只表示已经成功进入图场域的 valid edge。无法路由或被过滤的 relation record 不应静默消失，但它们不应混入 valid ResolvedEdge 主表；它们应进入 `data_stage = relation_record` 的 edge resolution audit summary、samples 或 optional rejected dump。
+`ResolvedEdge` 本身只表示已经成功进入图场域的 valid edge。无法路由或被过滤的 relation record 不应静默消失，但它们不应混入 valid ResolvedEdge 主表；它们应进入 `data_layer = relation_record` 的 resolve edges audit summary、samples 或 optional rejected dump。
 
 ## TaskEdge
 
@@ -218,7 +218,7 @@ Physical graph 应满足一个重要不变量：
 
 换句话说，会让 relation record、entity 或 resolved edge 被判定为无效的规则，都应发生在 physical graph finalization 之前。后续阶段可以 split、mask、sample、assign role、generate label 或 export view，但不应再把 physical graph 中的事实边解释为 invalid。
 
-如果某条 `RelationRecord` 在 edge resolution、ontology routing、valid node filtering 或 score requirement 中失败，它从未成为 finalized physical graph 的一部分；对应 drop audit 应归入 `data_stage = relation_record` 的编译过程。
+如果某条 `RelationRecord` 在 edge resolution、ontology routing、valid node filtering 或 score requirement 中失败，它从未成为 finalized physical graph 的一部分；对应 drop audit 应归入 `data_layer = relation_record` 的编译过程。
 
 ## Augmented Graph
 
@@ -302,13 +302,13 @@ quality rule / check 不需要单独形成一套平行注册系统。它可以�
 
 这里需要区分两个层级：
 
-- `data_stage`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
-- `pipeline_step`：主流水线中的具体审计汇总单元，例如 `processor_load`、`entity_validation`、`edge_resolution`、`task_split`。
+- `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
+- `pipeline_step`：主流水线中的具体审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_task_graph`。
 
 典型内容包括：
 
 ```text
-data_stage,
+data_layer,
 pipeline_step,
 input_count,
 output_count,
@@ -333,7 +333,7 @@ optional rejected_dump_path
 它也应携带上级上下文，便于树状展示或扁平化成表：
 
 ```text
-data_stage,
+data_layer,
 pipeline_step,
 component,
 input_count,
@@ -349,6 +349,30 @@ metadata
 
 不建议把 `operation` 作为必需字段。组件的动作语义通常可以从 `pipeline_step` 和 `component` 中获得；若某个组件确实需要额外描述动作类型，可放入 `metadata`。
 
+`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。若多个动作存在先后依赖，并且分别回答不同审计问题，应拆成多个 step。
+
+例如：
+
+```text
+load_records
+  -> BindingDBProcessor
+  -> BRENDAProcessor
+  -> STRINGDBProcessor
+```
+
+这里多个 processor 是平行同构组件。
+
+而 task graph 构建中：
+
+```text
+split_records
+sample_label_pairs
+build_train_graph
+export_task_artifacts
+```
+
+通常应是多个 step；它们不应只是因为在同一个函数中顺序执行，就被压进同一个 `build_task_graph` step 的 component 列表。
+
 ## AuditTrail
 
 `AuditTrail` 指一次 pipeline run 的审计容器。
@@ -357,11 +381,11 @@ metadata
 
 ```text
 AuditTrail
-  -> AuditStepSummary(data_stage=relation_record, pipeline_step=processor_load)
-  -> AuditStepSummary(data_stage=relation_record, pipeline_step=entity_validation)
-  -> AuditStepSummary(data_stage=relation_record, pipeline_step=edge_resolution)
-  -> AuditStepSummary(data_stage=graph_augmentation, pipeline_step=derived_edge_build)
-  -> AuditStepSummary(data_stage=task_graph, pipeline_step=task_split)
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=load_records)
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=validate_entities)
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=resolve_edges)
+  -> AuditStepSummary(data_layer=graph_augmentation, pipeline_step=build_derived_edges)
+  -> AuditStepSummary(data_layer=task_graph, pipeline_step=split_task_graph)
 ```
 
 Diagnostics 应消费 `AuditTrail` 或其中的 summary 结构，而不是直接依赖各阶段临时 DataFrame 中的 `drop_reason` 列。
@@ -395,7 +419,7 @@ owner
 推荐字段包括：
 
 ```text
-data_stage,
+data_layer,
 pipeline_step,
 component,
 reason_code,
@@ -407,14 +431,26 @@ metadata
 例如：
 
 ```text
-data_stage = relation_record
-pipeline_step = entity_validation
+data_layer = relation_record
+pipeline_step = validate_entities
 component = bindingdb_affinity_filter
 reason_code = affinity_out_of_range
 metadata = {threshold: 0.8}
 ```
 
 对用户展示时，`DropEvent` 可以渲染成自然语言、Markdown 表格或 JSON；内部统计时应优先使用稳定的 `reason_code` 和 `component`。
+
+长期来看，audit 也应遵循 HelixPipe 一贯的 SSOT 与分层原则：event 是事实层，counts / tables 是 materialized views，report 是展示层。
+
+当前第一版中的 `drop_reason_counts`、`output_group_counts` 和 `dropped_group_counts` 可以理解为常用 audit views 的预计算结果，而不是最终的唯一事实来源。未来当 audit 明细足够丰富时，可以逐步演化为：
+
+```text
+AuditEvent / DropEvent / ChangeEvent
+  -> AuditView / query API
+  -> counts, tables, renderer, exporter
+```
+
+短期不引入独立 `AuditView` 或声明式 query 系统，避免在真实 audit 数据不足时过早抽象。等 processor、validator、edge resolver、task split 和 baseline export 都能稳定产生 audit summary 后，再考虑把部分预聚合字段统一为 event-derived views。
 
 ## DiagnosticPack
 
