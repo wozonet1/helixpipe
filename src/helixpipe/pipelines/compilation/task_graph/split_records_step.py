@@ -170,6 +170,13 @@ def build_split_records_step_result(
             ],
             fold_context=fold_context,
             audit_context=audit_context,
+            input_count=partition_result.component_summary.input_count,
+            output_count=(
+                len(evaluable_result.train_labels_store)
+                + len(evaluable_result.test_store)
+                + len(background_result.train_graph_background_store)
+            ),
+            dropped_count=background_result.component_summary.dropped_count,
             split_protocol=split_protocol,
             random_seed=random_seed,
         ),
@@ -182,10 +189,17 @@ def build_split_records_audit_summary(
     fold_context: FoldContext,
     split_protocol: str,
     audit_context: Optional[AuditStepContext] = None,
+    input_count: Optional[int] = None,
+    output_count: Optional[int] = None,
+    dropped_count: Optional[int] = None,
     random_seed: Optional[int] = None,
     metadata: Optional[dict[str, Any]] = None,
 ) -> AuditStepSummary:
-    """Build the fold-scoped audit summary for task graph splitting."""
+    """Build the fold-scoped audit summary for task graph splitting.
+
+    Top-level counts are a step overview projection. Component summaries keep
+    the internal flow counts, which may include sequential intermediate views.
+    """
 
     summary_metadata = {
         "view_kind": "fold",
@@ -199,12 +213,13 @@ def build_split_records_audit_summary(
     if metadata:
         summary_metadata.update(metadata)
 
-    # TODO: Revisit step-level count aggregation when audit view APIs can expose
-    # differentiated count structures beyond simple summed materialized views.
     context = audit_context or AuditPipelineContext(data_layer="task_graph").for_step(
         "split_records"
     )
     return context.from_components(
         component_summaries=component_summaries,
+        input_count=input_count,
+        output_count=output_count,
+        dropped_count=dropped_count,
         metadata=summary_metadata,
     )

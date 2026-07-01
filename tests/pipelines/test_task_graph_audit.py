@@ -105,7 +105,7 @@ def _evaluable_result() -> EvaluableLabelSplitResult:
 
 def _background_result() -> BackgroundLeakageFilterResult:
     return BackgroundLeakageFilterResult(
-        train_graph_background_store=_FakeStore(),
+        train_graph_background_store=_FakeStore(size=2),
         component_summary=_background_component_summary(),
     )
 
@@ -131,13 +131,16 @@ def test_build_split_records_audit_summary_records_fold_view_metadata():
     summary = build_split_records_audit_summary(
         component_summaries=_component_summaries(),
         fold_context=FoldContext(fold_idx=1, fold_count=5),
+        input_count=5,
+        output_count=4,
+        dropped_count=1,
         split_protocol="cold",
     )
 
     assert summary.data_layer == "task_graph"
     assert summary.pipeline_step == "split_records"
-    assert summary.input_count == 10
-    assert summary.output_count == 9
+    assert summary.input_count == 5
+    assert summary.output_count == 4
     assert summary.dropped_count == 1
     assert summary.drop_reason_counts == {"leaky_background_edge": 1}
     assert summary.metadata == {
@@ -194,7 +197,9 @@ def test_build_split_records_step_result_uses_component_results(monkeypatch):
     assert result.data.cold_start_entity_ids_logic == {7}
     assert result.audit_summary.metadata["view_id"] == "fold_1"
     assert result.audit_summary.metadata["fold_count"] == 5
-    assert result.audit_summary.input_count == 10
+    assert result.audit_summary.input_count == 5
+    assert result.audit_summary.output_count == 4
+    assert result.audit_summary.dropped_count == 1
     assert result.audit_summary.component_summaries == _component_summaries()
 
 
@@ -283,7 +288,8 @@ def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatc
     assert FakeBackgroundLeakageFilter.init_count == 1
     assert result.data.train_graph_store is train_graph_store
     assert result.audit_summary.metadata["view_id"] == "fold_1"
-    assert result.audit_summary.input_count == 10
+    assert result.audit_summary.input_count == 5
+    assert result.audit_summary.output_count == 4
 
     with pytest.raises(RuntimeError, match="out of order"):
         step.run(FoldContext(fold_idx=1, fold_count=1))

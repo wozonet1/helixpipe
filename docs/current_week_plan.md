@@ -119,7 +119,7 @@
 
 ## 当前优先级
 
-### P0. 修正 `split_records` step-level count 语义
+### 已完成. 修正 `split_records` step-level count 语义
 
 任务量：S-M
 
