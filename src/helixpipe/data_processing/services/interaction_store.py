@@ -13,6 +13,7 @@ from .selector_executor import SelectorExecutor
 
 if TYPE_CHECKING:
     from helixpipe.configs import InteractionSelectorConfig
+    from helixpipe.configs.data_params import StratifiedSamplingConfig
     from helixpipe.configs.data_structure import CanonicalInteractionSchema
     from helixpipe.typing import (
         AppConfig,
@@ -471,9 +472,18 @@ class InteractionStore:
         return self._from_dataframe(filtered_df, self._config, skip_canonicalize=True)
 
     def dump_to_parquet(self, output_path: Path) -> None:
-        """【持久化】将当前干净的物理关系数据无损落盘为 Parquet 格式。"""
+        """
+        【持久化】将当前干净的物理关系数据落盘为 Parquet 格式。
+
+        Checkpoint serialization uses string endpoint IDs to avoid mixed
+        int/string Arrow schema failures in heterogeneous graphs.
+        """
         hx.ensure_path_exists(output_path)
-        self._df.to_parquet(output_path, engine="pyarrow", index=False)
+        dump_df = self._df.copy()
+        for id_col in [self._schema.source_id, self._schema.target_id]:
+            if id_col in dump_df.columns:
+                dump_df[id_col] = dump_df[id_col].astype(str)
+        dump_df.to_parquet(output_path, engine="pyarrow", index=False)
         logger.info(
             f"    - [InteractionStore] Dumped {len(self._df)} edges to '{output_path.name}'."
         )
@@ -567,7 +577,7 @@ class InteractionStore:
     def _apply_stratified_sampling(
         self,
         store: InteractionStore,
-        stratified_cfg,
+        stratified_cfg: StratifiedSamplingConfig,
         executor: SelectorExecutor,
         rng: np.random.Generator,
     ) -> InteractionStore:

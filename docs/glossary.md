@@ -21,6 +21,10 @@
 - 对外部原始身份、同义名、来源记录，可以使用 `entity`。
 - 对图内产物、LogicID、node type、node feature，应使用 `node`。
 
+`LogicID` 更准确地说是 HelixPipe 编译层的 canonical entity identity。它服务图构建和 tensor local mapping，但也服务 selector、task split、label、diagnostics 和 exporter。`IDMapper` 因此应理解为 canonical entity identity SSOT，而不是单纯的 graph node converter。
+
+TODO: 当前代码中的 `NodeProfile`、`node_type`、`nodes_by_type` 等命名保留自 graph-facing 视角。未来可在独立命名清理中引入 `EntityProfile` / `canonical_type` 等别名或兼容迁移，避免在当前 audit / task graph 重构中扩大改动面。
+
 ## RelationRecord
 
 `RelationRecord` 指 pipeline 数据层中的规范化关系记录，也就是尚未路由成最终 graph edge 的关系事实或候选边记录。
@@ -96,7 +100,7 @@ source_node_type + target_node_type + BaseRelation -> EdgeType
 它处于 `RelationRecord` 和最终 task/export graph 之间：
 
 ```text
-RelationRecord -> ResolvedEdge -> TaskEdge
+RelationRecord -> ResolvedEdge -> PhysicalGraph -> AugmentedGraph / TaskGraph
 ```
 
 典型字段包括：
@@ -107,11 +111,10 @@ source_node_id, target_node_id,
 edge_type,
 source_dataset,
 raw_score, score,
-normalization_strategy,
-resolution_status, drop_reason
+normalization_strategy
 ```
 
-`ResolvedEdge` 的职责是回答：
+`EdgeResolver` 的职责是回答：
 
 - 这条 relation record 能否成为合法 graph edge？
 - 如果可以，它的 `EdgeType` 是什么？
@@ -119,7 +122,7 @@ resolution_status, drop_reason
 - score 使用了什么归一化策略？
 - 如果不能进入图，原因是什么？
 
-无法路由或被过滤的记录不应静默消失。它们应先进入 drop summary / diagnostics sidecar，随后从主图构建数据流中移除；只有 valid ResolvedEdges 继续进入 physical graph、split 和 export。
+`ResolvedEdge` 本身只表示已经成功进入图场域的 valid edge。无法路由或被过滤的 relation record 不应静默消失，但它们不应混入 valid ResolvedEdge 主表；它们应进入 `data_layer = relation_record` 的 resolve edges audit summary、samples 或 optional rejected dump。
 
 ## TaskEdge
 
@@ -211,11 +214,51 @@ normalization_params
 
 它是任务切分之前的可信图资产，用于后续 split、label generation、diagnostics 和 export。概念上，physical graph 最适合由 `ResolvedEdge` 视图表达，而不是直接由尚未路由的 `RelationRecord` 表达。
 
+Physical graph 应满足一个重要不变量：
+
+```text
+进入 finalized physical graph 的 node / edge 不应再被质量过滤或语义丢弃。
+```
+
+换句话说，会让 relation record、entity 或 resolved edge 被判定为无效的规则，都应发生在 physical graph finalization 之前。后续阶段可以 split、mask、sample、assign role、generate label 或 export view，但不应再把 physical graph 中的事实边解释为 invalid。
+
+如果某条 `RelationRecord` 在 edge resolution、ontology routing、valid node filtering 或 score requirement 中失败，它从未成为 finalized physical graph 的一部分；对应 drop audit 应归入 `data_layer = relation_record` 的编译过程。
+
+## Augmented Graph
+
+`Augmented Graph` 指在 finalized physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
+
+它用于表达这类场景：
+
+```text
+PhysicalGraph
+  + computed_from_tanimoto_similarity
+  + computed_from_sequence_similarity
+  + computed_from_coexpression
+  -> AugmentedGraph
+```
+
+Augmented graph 不是“不真实的图”，而是“在物理事实图基础上为建模增强后的图”。它应明确保留 provenance，例如：
+
+```text
+source_dataset = computed_from_tanimoto_similarity
+normalization_strategy = tanimoto_v1
+derived_by = drug_similarity_builder
+```
+
+从 physical graph 到 augmented graph 的过程可能新增大量边，也可能过滤派生候选边，因此通常需要 audit。是否需要单独 diagnostics 取决于增强规模和用途：如果增强边显著改变图结构，应运行 augmented graph diagnostics；如果只是轻量补充，可以只保留 audit summary。
+
+相似性边、共表达边等增强边应理解为 entity-semantic derived edges。它们不是原始 relation record，也不应伪装成实验事实；但它们仍然来自实体属性、生物学语义或化学语义，而不是单纯为了图论拓扑而生成的边。
+
 ## Task Graph
 
 `Task Graph` 指面向某个具体实验任务或 split 产出的图，例如 fold 内训练图、cold-start 训练图、evaluation scope 对应的图。
 
-它强调任务语义和泄漏控制，不应与 physical graph 混同。
+它强调任务语义和泄漏控制，不应与 physical graph 或 augmented graph 混同。
+
+Task graph 不应改变 physical facts 的有效性。它应通过 split、mask、fold、usage role、label、negative sampling 等字段表达“某条边在当前任务中如何被使用”，而不是从 physical graph 中删除事实。
+
+Task graph 也不应被理解为只在纯图论节点/边上操作。任务切分可以继续依赖 relation record、entity ontology 和 provenance，例如 `evaluation_scope`、`pool_scope`、`source_dataset`、node category、relation type 和 cold-start entity set。换句话说，task graph 是从 record/entity 事实主轴派生出的实验视图，而不是把前面的生物学语义压扁成拓扑后再操作。
 
 ## Processor
 
@@ -223,16 +266,284 @@ normalization_params
 
 Processor 应尽量只处理数据源特定逻辑，不应侵入 IDMapper、InteractionStore、split 或 diagnostics 的核心职责。
 
+## Entity Enrichment Provider
+
+`Entity Enrichment Provider` 指为 entity/node 补充外部属性的组件。当前代码中的 `StructureProvider` 是 DTI reference workflow 的早期实现，主要负责：
+
+- molecule / drug / ligand -> SMILES
+- protein -> sequence
+
+从泛化框架视角看，`structure` 这个词偏 DTI，不适合覆盖所有科研异构图。未来更合理的抽象是可注册的 enrichment provider / attribute provider，由用户声明它负责哪些 node type、查询哪个外部 API 或本地库、产出哪些字段。
+
+例如：
+
+```text
+drug -> smiles, inchikey
+protein -> sequence
+disease -> ontology_id, definition
+pathway -> member_genes
+cell_line -> tissue, mutation_profile
+```
+
+enrichment provider 应与 cache、offline mode、provenance 和 diagnostics audit 打通。它至少应能报告 input count、cache hit、fetched count、failed count 和 failure reason。
+
+## Diagnostics
+
+`diagnostics` 指对一个已经形成明确预期的图产物进行质量诊断。
+
+它和 `audit` 的边界是：
+
+- `audit`：审计执行过程是否按配置正确发生，例如读入多少、过滤多少、为什么丢弃、由哪个 component 导致。
+- `diagnostics`：诊断一个确定产物是否符合预期，例如 finalized physical graph 是否过稀、hub 是否异常、score 是否可疑、task split 是否泄漏。
+
+因此，`RelationRecord` 层通常不作为独立 diagnostics target。它是输入事实层和编译过程，应主要由 `AuditTrail` 解释。真正的 diagnostics target 主要是：
+
+- `physical_graph`：finalized physical graph，最核心的图结构诊断对象。
+- `augmented_graph`：可选诊断对象，当派生/辅助边显著改变图结构时启用。
+- `task_graph`：任务视图诊断对象，关注 split、fold、label 和 leakage。
+
+quality rule / check 不需要单独形成一套平行注册系统。它可以作为一种 diagnostic metric：同样返回 `MetricResult`，只是在 `warnings` 和 `severity` 中表达阈值判断结果。
+
+## AuditStepSummary
+
+`AuditStepSummary` 指一个 pipeline step 的审计汇总。它回答的是：“这个流程步骤整体对数据做了什么？”
+
+这里需要区分两个层级：
+
+- `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
+- `pipeline_step`：主流水线中的具体审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_records`。
+
+典型内容包括：
+
+```text
+data_layer,
+pipeline_step,
+input_count,
+output_count,
+dropped_count,
+drop_reason_counts,
+group_counts,
+sample_records,
+component_summaries,
+optional rejected_dump_path
+```
+
+`AuditStepSummary` 是 diagnostics/report 面向用户展示的主要 audit 单元。它可以包含多个 `AuditComponentSummary`，用于展开查看每个 processor、validator、resolver 或 splitter 的具体贡献。
+
+主数据流和审计流应该分离：主流程只把 kept/output data 传给下一阶段；被丢弃的数据进入 audit summary、可选 samples 或可选 full dump，不应长期污染主图对象。
+
+`AuditStepSummary` 不应在业务代码中裸构造。step 可以使用通用 step 模板，也可以使用靠近业务语义的薄 builder，但最终应通过统一模板 / 工厂函数生成 summary。调用方可以决定传入哪些 `metadata`、component summaries 或 event payload，但不应自由改变顶层字段的含义。
+
+pipeline step 应被视为一个微型编排器。它对应一个独立动作，负责实例化或调用 component/service、编排执行、接收业务输出和 component summary / component result，并生成自己的 `AuditStepSummary`。顶层 pipeline 应主要串联这些 step，而不是长期承载每个 step 的内部执行细节。
+
+对于表格形态清晰的步骤，阶段逻辑负责产生输入表、输出表和可选 rejected side table；统计由统一 collector 完成。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
+
+对于同一 step 产生的平行产物，例如 task graph 的多个 fold，不应把 fold 建模为 `component`。fold 是 step 产物的 view dimension，应放入 step metadata：
+
+```text
+metadata.view_kind = fold
+metadata.view_id = fold_1
+metadata.fold_idx = 1
+metadata.fold_count = 5
+```
+
+这让 `component` 继续表示责任来源，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 或 `NegativeSampler`，而 `AuditTrail` 未来可以基于 view metadata 做 per-fold 和 cross-fold 查询。
+
+## AuditComponentSummary
+
+`AuditComponentSummary` 指 `AuditStepSummary` 下的组件级审计记录。
+
+它也应携带上级上下文，便于树状展示或扁平化成表：
+
+```text
+data_layer,
+pipeline_step,
+component,
+input_count,
+output_count,
+dropped_count,
+drop_reason_counts,
+group_counts,
+sample_records,
+metadata
+```
+
+`component` 表示具体执行者，例如 `BindingDBProcessor`、`EntityValidator`、`EdgeResolver` 或用户注册的自定义组件。它不等同于 `pipeline_step`：一个 step 可以包含多个 component。
+
+`AuditComponentSummary` 是组件级审计事实的标准接口，但它不要求所有组件用同一种方式生成。它可以有两种来源：
+
+- collector-derived：简单组件暴露 input/output/rejected side table，由 `AuditCollector` 根据 `drop_reason`、`group_by` 等统一计算 counts、samples 和 group summary。
+- component-authored：复杂组件通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留只有组件自身才理解的业务 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。
+
+无论哪种来源，组件级 summary 都必须遵守统一顶层字段；业务专属信息应放入 `metadata`，而不是新增不稳定顶层字段。
+
+因此，audit 的扩展性不应来自“谁都能扩展 summary 顶层 schema”，而应来自受控的 `metadata` 与结构化事件语义。模板函数负责保护公共契约；component/step 负责决定哪些业务事实需要进入 metadata、`DropEvent` 或未来的 audit event。
+
+不建议把 `operation` 作为必需字段。组件的动作语义通常可以从 `pipeline_step` 和 `component` 中获得；若某个组件确实需要额外描述动作类型，可放入 `metadata`。
+
+`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。它们可以存在先后依赖；例如 task graph 的 `TaskRecordPartitioner` 先把 sampled records 分成 evaluable/background，`EvaluableLabelSplitter` 再产生 cold-start context，`BackgroundLeakageFilter` 再基于该 context 过滤背景边，但三者仍共同回答 `split_records` 这个 step 如何形成 fold 视图。与 component 消费语义绑定的默认配置应靠近对应 component，例如 `evaluation_scope` 由 `TaskRecordPartitioner` 兜底，`pool_scope` 由 `EvaluableLabelSplitter` 兜底。若多个动作分别回答不同审计问题，应拆成多个 step。
+
+`data_processing/services/` 是 component/service 的主要落点，但不是所有 service 都是 audit component。基础结构如 `InteractionStore`、`IDMapper`、`SelectorExecutor` 是 component dependency；直接执行 pipeline 语义动作并生成或参与 `AuditComponentSummary` 的 service 才是 audit component。step 可以依赖并理解自己编排的 component result，但这种依赖应局部停留在 step 内，不向更上层 pipeline 扩散。
+
+例如：
+
+```text
+load_records
+  -> BindingDBProcessor
+  -> BRENDAProcessor
+  -> STRINGDBProcessor
+```
+
+这里多个 processor 是平行同构组件。
+
+而 task graph 构建中：
+
+```text
+split_records
+sample_label_pairs
+build_train_graph
+export_task_artifacts
+```
+
+通常应是多个 step；它们不应只是因为在同一个函数中顺序执行，就被压进同一个 `build_task_graph` step 的 component 列表。
+
+## AuditTrail
+
+`AuditTrail` 指一次 pipeline run 的审计容器。
+
+它不是新的 pipeline 阶段，而是多个 `AuditStepSummary` 的集合，用于统一传递和查询 audit 结果：
+
+```text
+AuditTrail
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=load_records)
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=validate_entities)
+  -> AuditStepSummary(data_layer=relation_record, pipeline_step=resolve_edges)
+  -> AuditStepSummary(data_layer=graph_augmentation, pipeline_step=build_derived_edges)
+  -> AuditStepSummary(data_layer=task_graph, pipeline_step=split_records)
+```
+
+Diagnostics 应消费 `AuditTrail` 或其中的 summary 结构，而不是直接依赖各阶段临时 DataFrame 中的 `drop_reason` 列。
+
+`AuditTrail` 的所有权属于 run orchestrator，例如 `main_pipeline`。会追加 audit step 的 compilation pipeline 应接收外部传入的 `AuditTrail` 并返回它；如果 pipeline 被单独调用且没有传入 trail，可以创建一个 local trail。component/service 不应持有 `AuditTrail`。
+
+`AuditPipelineContext`、`AuditStepContext` 和 `AuditComponentContext` 是不可变的 audit 坐标模板，用于减少重复手写 `data_layer`、`pipeline_step` 和 `component`。它们只表达观测坐标，不持有 `AuditTrail`，不负责生命周期，也不应变成可变全局 context。
+
+诊断流程通常消费 `AuditTrail`，不向其中追加 data-change audit step。diagnostics 自身的运行信息属于 diagnostics report metadata，而不是数据编译 audit。
+
+## DropReasonSpec / DropEvent
+
+`drop_reason` 应使用稳定机器码，而不是自然语言，例如：
+
+```text
+invalid_uniprot_id
+missing_required_field
+disabled_by_relation_flag
+unresolved_node
+invalid_edge_ontology
+```
+
+长期建议用 `DropReasonSpec` 注册这些机器码，核心组件和用户自定义组件都可以声明自己可能产生的 drop reasons：
+
+```text
+code,
+label,
+description,
+severity,
+owner
+```
+
+`AuditCollector` 本身不应理解某个 reason 的业务含义。它只负责聚合 `drop_reason_counts`，并可对未注册 reason 给出 warning。具体 reason 的自然语言解释、严重程度和建议可以由 registry、模板或用户插件提供。
+
+`DropEvent` 指聚合后的结构化丢弃/过滤事件，比纯字符串 `drop_reason` 更适合长期扩展。
+
+推荐字段包括：
+
+```text
+data_layer,
+pipeline_step,
+component,
+reason_code,
+message,
+count,
+metadata
+```
+
+例如：
+
+```text
+data_layer = relation_record
+pipeline_step = validate_entities
+component = bindingdb_affinity_filter
+reason_code = affinity_out_of_range
+metadata = {threshold: 0.8}
+```
+
+对用户展示时，`DropEvent` 可以渲染成自然语言、Markdown 表格或 JSON；内部统计时应优先使用稳定的 `reason_code` 和 `component`。
+
+长期来看，audit 也应遵循 HelixPipe 一贯的 SSOT 与分层原则：event 是事实层，counts / tables 是 materialized views，report 是展示层。
+
+复杂业务语义应优先沉淀到事件层，而不是让 summary 传递契约无限膨胀。`metadata` 用于记录局部上下文，例如阈值、采样策略、fold、候选池大小或 cache 状态；`DropEvent` / audit event 用于记录可聚合的事实，例如原因码、数量、责任 component 和可解释消息。
+
+当前第一版中的 `drop_reason_counts`、`output_group_counts` 和 `dropped_group_counts` 可以理解为常用 audit views 的预计算结果，而不是最终的唯一事实来源。未来当 audit 明细足够丰富时，可以逐步演化为：
+
+```text
+AuditEvent / DropEvent / ChangeEvent
+  -> AuditView / query API
+  -> counts, tables, renderer, exporter
+```
+
+短期不引入独立 `AuditView` 或声明式 query 系统，避免在真实 audit 数据不足时过早抽象。等 processor、validator、edge resolver、task split 和 baseline export 都能稳定产生 audit summary 后，再考虑把部分预聚合字段统一为 event-derived views。
+
+## DiagnosticPack
+
+`DiagnosticPack` 指面向某个 diagnostics target 的可复用 metric 集合。
+
+短期建议保持简单：
+
+```text
+DiagnosticPack
+  target: physical_graph | augmented_graph | task_graph
+  level: basic | standard | debug
+  include_audit_summary: bool
+  metrics: list[metric_name]
+```
+
+`DiagnosticPack` 不负责定义复杂的 audit query 规则。audit 展示可以先由 diagnostics pipeline 根据 target 默认引用相关 `AuditTrail` summary。未来如果确实需要更细粒度控制，再引入 audit section / audit view 配置。
+
+`RelationRecord` 不需要默认拥有独立 diagnostic pack。它的主要职责是通过 audit 解释数据编译过程；如果未来某个项目确实希望对 raw relation records 做 profiling，可以作为显式 opt-in metric，而不是框架默认对称阶段。
+
+长期目标是让用户能在外部注册自己的 processor、validator、filter、normalizer 和 diagnostic pack，并让这些组件提供结构化的 `drop_reason` / `DropEvent` 模板。这样用户可以不改核心代码，也能掌控自己的数据清洗逻辑和诊断解释。
+
+## DiagnosticReport
+
+`DiagnosticReport` 指一个 diagnostics target 的结构化报告对象。它负责汇总 metadata、metric results、warnings、plots、输出引用，以及可选的 audit summary 引用。
+
+当前不急于引入正式的 report-level executive summary 抽象。原因是最终摘要很可能同时来自：
+
+- metrics：图结构和数据分布画像。
+- audit：数据编译过程中的 kept/dropped/change summary。
+- warning metrics：带阈值判断的 metric，例如过高 drop rate、可疑 score 范围、split leakage。
+
+因此，当前阶段可以在 renderer 中提供轻量 overview，例如节点数、关系记录数、最大连通分量比例和 warning 数量；但不要把它设计成稳定核心模型。等 `AuditTrail`、`DiagnosticPack` 和 warning metric 的职责更清楚后，再统一设计正式的 report summary / finding 结构。
+
 ## Diagnostic Metric
 
-`Diagnostic Metric` 指可复用的图结构或数据质量指标函数，例如节点/边规模、类型分布、关系分布、连通性、度分布、泄漏检查。
+`Diagnostic Metric` 指可复用的图结构、任务质量或 warning rule 函数，例如节点/边规模、类型分布、关系分布、连通性、度分布、score 异常、泄漏检查。
 
 长期目标是让新 metric 能像公式一样接入 diagnostics，而不需要理解整个 pipeline 的内部细节。
 
-diagnostics 应按边数据阶段分层：
+metric 可以分为两类，但共享同一个接口：
 
-- `RelationRecord diagnostics`：轻量检查输入关系记录质量，例如 source_dataset 分布、BaseRelation 分布、ID 缺失、raw_score 缺失、drop_reason 汇总。
-- `ResolvedEdge diagnostics`：详细分析 physical graph，例如 edge_type 分布、节点/边规模、连通性、度分布、score 分布、source_dataset 到 edge_type 的贡献。
-- `TaskEdge diagnostics`：分析 split 和任务正确性，例如 train/test 泄漏、cold-start 是否成立、正负样本比例、fold 分布稳定性。
+- profiling metric：计算画像，例如 degree、component、source contribution。
+- warning metric：计算规则并设置 `warnings` / `severity`，例如 raw_score sentinel、drop rate 过高、cold-start 泄漏。
 
-通常不需要在 `RelationRecord` 层做完整拓扑分析；完整图结构分析应主要发生在 `ResolvedEdge` 层。
+不建议短期引入独立 `CheckRegistry`。如果某个 warning metric 需要阈值，应由 metric 自己从配置或 metadata 读取，并返回带 warning 的 `MetricResult`。
+
+概念上可以压缩为：
+
+```text
+RelationRecord / Entity: 输入事实如何被编译，由 audit 解释
+PhysicalGraph: finalized 物理图是什么样，由 diagnostics 诊断
+AugmentedGraph: 建模增强图是否仍合理，可选 diagnostics
+TaskGraph: 图被切成实验任务后是否可信，由 diagnostics 诊断
+```

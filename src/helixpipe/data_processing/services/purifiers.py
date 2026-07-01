@@ -2,7 +2,6 @@
 
 import logging
 import re
-from typing import cast
 
 import pandas as pd
 from rdkit import Chem, RDLogger
@@ -35,7 +34,7 @@ def validate_smiles_structure(smiles_series: pd.Series) -> pd.Series:
 
     # 2. 验证SMILES化学结构有效性
     #    使用 apply + lambda，对于无效的SMILES，MolFromSmiles返回None
-    mol_series = cast(pd.Series, cleaned_series.dropna().apply(Chem.MolFromSmiles))  # type: ignore
+    mol_series = cleaned_series.dropna().apply(Chem.MolFromSmiles)  # type: ignore
     # 3. 标准化 (Canonicalization)
     #    只对有效的分子对象进行标准化
     canonical_series = mol_series.dropna().apply(
@@ -44,7 +43,7 @@ def validate_smiles_structure(smiles_series: pd.Series) -> pd.Series:
 
     # 4. 将结果对齐回原始索引
     #    .reindex() 会自动用 NaN (我们稍后会处理) 填充那些在 canonical_series 中不存在的索引
-    return cast(pd.Series, canonical_series.reindex(smiles_series.index))
+    return canonical_series.reindex(smiles_series.index)
 
 
 def validate_protein_structure(
@@ -70,14 +69,14 @@ def validate_protein_structure(
     VALID_SEQ_CHARS = "ACDEFGHIKLMNOPQRSTUVWXYZ"
     valid_chars_set = set(VALID_SEQ_CHARS)
 
-    def is_valid_sequence(seq) -> bool:
+    def is_valid_sequence(seq: object) -> bool:
         if not isinstance(seq, str) or not seq:
             return False
         # 移除空格并转为大写，然后检查每个字符是否都在合法集合中
         return all(char in valid_chars_set for char in seq.strip().upper())
 
     # 2. 应用验证函数，直接返回布尔掩码
-    return cast(pd.Series, sequence_series.apply(is_valid_sequence))
+    return sequence_series.apply(is_valid_sequence)
 
 
 # UniProt accession 格式: 1位字母 + 1位数字 + 3位字母数字 + 0~1位数字

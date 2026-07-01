@@ -79,6 +79,7 @@ class TestStructureProviderLiveness(unittest.TestCase):
                     },
                 },
                 "runtime": {
+                    "strict_offline_mode": False,
                     "verbose": 1,
                 },
             }

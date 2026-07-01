@@ -13,7 +13,7 @@ from helixpipe.utils import get_path
 
 logger = logging.getLogger(__name__)
 
-Phase = tuple[str, Callable]
+Phase = tuple[str, Callable[..., Any]]
 
 
 class BaseProcessor(ABC):
@@ -199,7 +199,7 @@ class BaseProcessor(ABC):
         # --- 情况 B: 字符串 ID (如 UniProt) 或 混合脏数据 ---
         # 这种情况下，我们不能直接用 numeric_series，因为会丢失字符串 ID。
         # 我们使用 apply 做逐行清洗，虽然慢一点，但对于 ID 列的规模是可接受的，且最安全。
-        def clean_single_value(val):
+        def clean_single_value(val: Any) -> Any:
             if pd.isna(val):
                 return val
             # 如果是浮点数 (123.0)，且是整数值，转为 int (123)
@@ -216,7 +216,7 @@ class BaseProcessor(ABC):
                 return val.strip()
             return val
 
-        return series.apply(clean_single_value)
+        return cast(pd.Series, series.apply(clean_single_value))
 
     def _finalize_columns(self, df: pd.DataFrame) -> pd.DataFrame:
         if self.schema.label not in df.columns:

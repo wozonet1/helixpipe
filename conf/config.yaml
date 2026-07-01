@@ -6,6 +6,7 @@ defaults:
   - dataset_collection: gtopdb_brenda_stringdb_aux # 辅助数据集的集合配置
   - validators: default
   - training: cold_drug_protagonist_eval
+  - diagnostics: _base
   - analysis: split_effect # 仅仅在分析时用到
   - _self_
 

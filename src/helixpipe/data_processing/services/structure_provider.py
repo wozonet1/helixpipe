@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import time
-from typing import Optional
+from typing import Optional, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -27,6 +27,10 @@ class StructureProvider:
     # --- 使用我们通过基准测试确定的最优Batch Size作为类常量,注意,虽然uniprot测试为200最佳,但是实际上200太长,改为100 ---
     OPTIMAL_UNIPROT_BATCH_SIZE = 100
     OPTIMAL_PUBCHEM_BATCH_SIZE = 400
+    UNIPROT_ACCESSION_PATTERN = re.compile(
+        r"([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})",
+        re.IGNORECASE,
+    )
 
     def __init__(
         self, config: AppConfig, proxies: Optional[dict[str, str]] = None
@@ -142,26 +146,7 @@ class StructureProvider:
                 )
                 response.raise_for_status()  # 检查 4xx/5xx 错误
 
-                chunk_results = {}
-                for entry in response.text.strip().split(">"):
-                    if not entry.strip():
-                        continue
-                    lines = entry.strip().split("\n")
-                    header, seq = lines[0], "".join(lines[1:])
-                    try:
-                        # 使用更健壮的正则表达式解析
-                        uid_match = re.search(
-                            r"([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})",
-                            header,
-                        )
-                        if uid_match and seq:
-                            chunk_results[uid_match.group(1)] = seq
-                    except (IndexError, KeyError):
-                        if len(header) < 100:
-                            logger.warning(
-                                f"\n    - Warning: Could not parse UniProt ID from header: '{header}'"
-                            )
-                        continue
+                chunk_results = self._parse_uniprot_fasta(response.text)
                 if (
                     self.config.runtime.verbose > 0
                 ):  # 只在深度调试模式下打印详细的失败ID
@@ -171,14 +156,24 @@ class StructureProvider:
                     missing_ids = requested_ids_set - returned_ids_set
 
                     if missing_ids:
-                        logger.warning(
-                            f"\n    - DEBUG (UniProt): For a batch of {len(chunk)} IDs, "
-                            f"server did not return sequences for {len(missing_ids)} IDs."
+                        secondary_results = (
+                            self._fetch_sequences_for_secondary_accessions(
+                                sorted(missing_ids)
+                            )
                         )
-                        # 为了避免刷屏，只打印少量样本
-                        logger.warning(
-                            f"      - Sample of missing IDs: {sorted(list(missing_ids))[:10]}"
-                        )
+                        if secondary_results:
+                            chunk_results.update(secondary_results)
+                            missing_ids = missing_ids - set(secondary_results.keys())
+
+                        if missing_ids:
+                            logger.warning(
+                                f"\n    - DEBUG (UniProt): For a batch of {len(chunk)} IDs, "
+                                f"server did not return sequences for {len(missing_ids)} IDs."
+                            )
+                            # 为了避免刷屏，只打印少量样本
+                            logger.warning(
+                                f"      - Sample of missing IDs: {sorted(list(missing_ids))[:10]}"
+                            )
                 sequences_map.update(chunk_results)
 
             except (requests.exceptions.RequestException, ValueError) as e:
@@ -196,6 +191,102 @@ class StructureProvider:
             f"--> [UniProt Fetcher] Fetched {len(sequences_map)} / {len(valid_ids)} sequences."
         )
         return sequences_map
+
+    def _fetch_sequences_for_secondary_accessions(
+        self, missing_ids: list[PID]
+    ) -> dict[PID, ProteinSequence]:
+        """
+        批量补查 secondary accession。
+
+        UniProt REST API 的 accession: 只匹配 primary/canonical accession；
+        secondary accession 需要用 sec_acc: 查询。JSON 响应包含 primaryAccession、
+        secondaryAccessions 和 sequence，因此可以把请求的 secondary ID 映射回序列。
+        """
+        if not missing_ids:
+            return {}
+
+        requested_ids = set(missing_ids)
+        query = " OR ".join(f"(sec_acc:{acc})" for acc in missing_ids)
+        params: dict[str, Union[str, int]] = {
+            "query": query,
+            "format": "json",
+            "size": len(missing_ids),
+        }
+
+        try:
+            url = self._session.prepare_request(
+                requests.Request(
+                    "GET",
+                    "https://rest.uniprot.org/uniprotkb/search",
+                    params=params,
+                )
+            ).url
+            if url is None:
+                raise RuntimeError
+            if len(url) > 4000:
+                raise ValueError(
+                    "Generated secondary-accession request URL is too long."
+                )
+
+            response = self._session.get(
+                "https://rest.uniprot.org/uniprotkb/search",
+                params=params,
+                proxies=self.proxies,
+                timeout=60,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.exceptions.RequestException, ValueError, json.JSONDecodeError):
+            logger.warning(
+                "    - Secondary accession batch lookup failed; leaving these IDs unresolved."
+            )
+            return {}
+
+        results: dict[PID, ProteinSequence] = {}
+        for entry in payload.get("results", []):
+            sequence = entry.get("sequence", {}).get("value")
+            if not sequence:
+                continue
+
+            accessions = [entry.get("primaryAccession")]
+            accessions.extend(entry.get("secondaryAccessions", []))
+            for accession in accessions:
+                if accession in requested_ids:
+                    results[accession] = sequence
+
+        if results:
+            logger.info(
+                "    - Resolved %d missing UniProt sequences via secondary accession lookup.",
+                len(results),
+            )
+        return results
+
+    def _parse_uniprot_fasta(self, fasta_text: str) -> dict[PID, ProteinSequence]:
+        """
+        解析 UniProt FASTA 响应。
+
+        FASTA 记录只能按行首的 ">" 分割；描述文本中可能出现 ">"，
+        例如 "Delta 5-->4-isomerase"，不能用普通 split(">")。
+        """
+        results: dict[PID, ProteinSequence] = {}
+        for entry in re.split(r"(?m)^>", fasta_text.strip()):
+            if not entry.strip():
+                continue
+            lines = [line.strip() for line in entry.splitlines() if line.strip()]
+            if len(lines) < 2:
+                continue
+
+            header = lines[0]
+            seq = "".join(lines[1:])
+            uid_match = self.UNIPROT_ACCESSION_PATTERN.search(header)
+            if uid_match and seq:
+                results[uid_match.group(1)] = seq
+            elif len(header) < 100:
+                logger.warning(
+                    "\n    - Warning: Could not parse UniProt ID from header: '%s'",
+                    header,
+                )
+        return results
 
     # --- 辅助方法: 逐一查询 (这个函数保持不变，作为降级的实现) ---
     def _fetch_batch_one_by_one(
@@ -284,7 +375,7 @@ class StructureProvider:
             return False
         # 表达式来源: UniProt官方文档，并通过本地权威列表100%验证
         pattern = re.compile(
-            r"^[OPQ][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}$",
+            rf"^{self.UNIPROT_ACCESSION_PATTERN.pattern}$",
             re.IGNORECASE,
         )
         return bool(pattern.match(accession))

@@ -18,18 +18,20 @@ HelixPipe/
 └── analysis_outputs/         # 生成的诊断/分析输出，不进 git
 ```
 
-HelixPipe 的主流程可以理解为：
+HelixPipe 的主事实轴应理解为 record / entity / biological semantics，而不是“把所有东西尽快变成图”。Graph 是从这些事实中受控派生出的检查、建模和导出视角：
 
 ```text
 用户科研数据
   -> 标准化 entities 与 relation records
-  -> 经过验证和路由的 resolved edges / physical graph
-  -> split-aware 的 task edges 与标签产物
-  -> 图结构诊断与质量报告
-  -> 面向 ML/GNN 的导出结果
+  -> entity identity / ontology / provenance
+  -> resolved edge / physical graph 检查视角
+  -> augmented graph / task graph 派生视图
+  -> training labels 与面向 ML/GNN 的导出结果
 ```
 
 这意味着项目的核心不是“训练一个特定模型”，而是把杂乱、来源不同、语义不完全统一的科研数据，编译成可检查、可切分、可复用、可导出的异构图资产。
+
+`resolved edge` / `physical graph` 不应被理解为从此取代 relation records 的主世界；它们是把 record/entity 事实投影到图结构后的受控视角，用于诊断、构建派生边和生成下游图资产。Task graph split 可以合法依赖前面的 entity/source/relation 语义，例如 `pool_scope`、`evaluation_scope`、`source_dataset`、node category 和 leakage policy，而不只是依赖拓扑节点属性。相似性边属于 entity-semantic derived edges：它们不是原始实验事实，但仍然来自可解释的生物学或化学实体相似性，而不是纯粹为了图论结构而生成的边。
 
 ---
 
@@ -43,10 +45,10 @@ helixpipe/
 ├── data_processing/
 │   ├── datasets/             # Processor：把外部数据接入 canonical schema
 │   └── services/             # IDMapper、InteractionStore、Splitter 等核心服务
-├── diagnostics/              # 计划中的一等诊断模块
+├── diagnostics/              # 一等诊断模块：metrics、reports、renderers、plotting
 ├── features/                 # 节点特征抽取与特征产物管理
-├── pipelines/                # 主流程编排
-├── analysis/                 # 当前分析脚本，后续逐步沉淀为 diagnostics
+├── pipelines/                # 高阶流程编排：数据编译 pipeline 与 diagnostics pipeline
+├── analysis/                 # 一次性分析入口；可复用逻辑应沉淀到 diagnostics
 ├── utils/
 ├── data_loader_strategy.py
 ├── run.py
@@ -55,43 +57,98 @@ helixpipe/
 
 ### 核心服务
 
-- `IDMapper`：节点身份、同义名、类型、LogicID 的单一事实来源。它管理的是实体身份到图节点身份的编译过程。
+- `IDMapper`：canonical entity identity 的单一事实来源。它聚合权威实体身份、候选类型和来源信息，并在 finalize 后分配 `LogicID`、确定 graph ontology 类型角色、输出 nodes metadata，供 selector、diagnostics、task split、graph build、label 和 exporter 共同使用。
 - `InteractionStore`：规范化关系记录集合的仓库。它管理 relation records / edge facts，并提供过滤、采样、差集、合并等图数据变换能力。`InteractionStore` 是历史命名，概念上更接近 `RelationRecordStore`。
 - `SelectorExecutor`：执行声明式 selector，让用户不需要写很多过程式代码也能精细控制节点与边集合。
-- `DataSplitter`：负责任务切分、泄漏控制、训练图与标签图的分离。
+- `TaskRecordPartitioner` / `EvaluableLabelSplitter` / `BackgroundLeakageFilter`：负责任务记录分区、标签切分、泄漏控制、训练图背景边与标签图的分离。`TaskRecordPartitioner` 负责兜底 `evaluation_scope`，`EvaluableLabelSplitter` 负责兜底 `pool_scope`，因为这两个默认 scope 分别属于它们实际消费的语义。
 - `HeteroGraphBuilder`：把经过验证和切分的 store/materialized data 构造成下游图产物。
 - `LabelGenerator`：生成监督学习所需的正负样本与标签产物。
 
-### 边数据流
+### Baseline exporter 边界
 
-HelixPipe 的边数据流应理解为三个阶段：
+外部 baseline 适配应遵循 `docs/baseline_export_principles.md` 中的职责划分：
 
 ```text
-RelationRecord -> ResolvedEdge -> TaskEdge
+HelixPipe 负责研究对象与评估协议。
+Baseline 负责模型训练和预测。
+Baseline adapter 只做格式翻译。
 ```
 
-含义分别是：
+因此，CV1 / CV2 / CV3、负采样、train / val / test fold、cold-start 泄漏控制、node ID 映射、train graph 与 label edge 分离，都应由 HelixPipe 统一决定和导出。NASNet-DTI、DrugBAN、MolTrans、DeepDTA、iGRLDTI 等 baseline 可以拥有各自的文件布局，但它们应消费同一套 split manifest、fold identity、negative pool 和 node mapping。
+
+长期目录可以演进为：
+
+```text
+helixpipe/
+├── exporters/
+│   ├── base.py
+│   ├── nasnet_dti.py
+│   ├── drugban.py
+│   ├── moltrans.py
+│   └── pyg_hetero.py
+```
+
+baseline 仓库侧只应增加很薄的输入读取接口，例如 `--dataset-dir`、`--fold-dir`、`--output-dir`、`--run-name`、`--seed` 和 `--device`。如果 baseline 原始代码仍保留内部 split，它只能用于复现对照或调试；主实验应读取 HelixPipe 导出的 fold。
+
+### 边数据流与图产物
+
+HelixPipe 的边数据流应区分“输入事实层”和“图产物层”：
+
+```text
+Entity + RelationRecord
+  -> audit-heavy compilation
+  -> canonical entity identity + resolved edge view
+  -> PhysicalGraph
+  -> optional AugmentedGraph
+  -> TaskGraph
+```
+
+核心对象含义如下：
 
 - `RelationRecord`：数据事实层。它记录某个数据源或派生函数给出的关系事实，包含两端 ID、两端类型、`BaseRelation`、`source_dataset`、`raw_score` 等信息。
-- `ResolvedEdge`：物理图语义层。它在 relation record 基础上增加图内节点 ID、`EdgeType`、方向、归一化策略、标准化 `score`、`resolution_status` 和 `drop_reason`。
+- `ResolvedEdge`：物理图语义层。它在 relation record 基础上增加 canonical identity / graph-facing node ID、`EdgeType`、方向、归一化策略和标准化 `score`。
+- `PhysicalGraph`：finalized 物理图资产。进入该图的 node / edge 不应再被质量过滤或语义丢弃。
+- `AugmentedGraph`：在 physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
 - `TaskEdge`：任务语义层。它在 resolved edge 基础上增加 fold、split、usage role、label、negative sampling 等任务信息。
 
-原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的记录应尽量保留可追踪状态，例如：
+`Entity -> canonical identity / graph node role` 与 `RelationRecord -> ResolvedEdge` 是平行但不完全对称的场域转换：
 
 ```text
-resolution_status = dropped
-drop_reason = invalid_target_node
+Entity / RelationRecord: 外部数据事实场域
+canonical identity / ResolvedEdge: 编译后的内部身份与图视角
 ```
+
+RelationRecord 从 processor 产出后一直是 RelationRecord；中间会经历清洗、过滤、验证、endpoint resolution 和 edge ontology routing。只有最终成功进入图场域时，才成为 ResolvedEdge。
+
+`IDMapper.finalize_with_valid_entities()` 不是把 entity 语义永久移交给图论视角，而是把候选实体身份编译为 finalized canonical identity。当前代码中 `NodeProfile`、`node_type`、`nodes_by_type` 等命名保留 graph-facing 历史语义；未来若做独立命名清理，可考虑引入 `EntityProfile` / `canonical_type` 等别名或迁移路径。
+
+因此，edge resolution 中的丢弃仍然属于 relation record 编译 audit：
+
+```text
+data_layer = relation_record
+pipeline_step = resolve_edges
+component = EdgeResolver
+```
+
+原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的记录应进入 audit sidecar，而不是让失败数据继续污染主数据流。主流程只把仍可继续构图的数据传入下一阶段；每个会导致 drop 或改变研究对象集合的 step 应把被过滤或丢弃的数据汇总成 audit summary、可选 samples 或可选 full dump，然后从主路径移除。
 
 长期建议为 `RelationRecord` 增加稳定的 `record_id`，让一条关系记录能跨阶段追踪：
 
 ```text
-record_id -> resolved edge -> task edge / label / exported edge
+record_id -> resolved edge -> augmented edge / task edge / label / exported edge
 ```
 
 这会让关系记录和节点一样拥有独立生命周期。它不改变“先验证 entity/node，再过滤 relation record，再做 edge ontology 路由，再做 task split”的编译顺序。
 
 当前实现中，部分 edge routing 逻辑仍在 `GraphBuilder` 内。长期目标是抽出共享的 `EdgeResolver`，让 diagnostics、GraphBuilder 和 exporter 使用同一套 `RelationRecord -> ResolvedEdge` 语义。
+
+Physical graph finalization 后应保持事实集合稳定。后续步骤可以：
+
+- 添加派生/辅助边，形成 `AugmentedGraph`。
+- split、mask、sample、assign role、generate label。
+- 生成 task view 或 export view。
+
+但后续步骤不应再把 physical graph 中的事实边判定为 invalid 或从 physical graph 中删除。如果某个规则会改变 physical facts 的有效性，它应属于 physical graph finalization 之前的编译 step。
 
 ### 输出契约
 
@@ -107,25 +164,109 @@ record_id -> resolved edge -> task edge / label / exported edge
 
 score provenance 与 source provenance 是两件事。`source_dataset` 应描述数据或派生边的来源；归一化来源应由 `normalization_strategy` / `normalization_params` 等字段描述，不应合并进 `score` 列名或 `source_dataset`。
 
-### 计划中的 `diagnostics`
+### `pipelines`
 
-现在一些图诊断逻辑还在 `src/helixpipe/analysis/scripts/` 里。长期目标是把它们沉淀为可复用的 diagnostics 核心模块：
+`pipelines/` 表示可编排的高阶流程，不等同于所有数据处理组件。它应按流程性质分层：
+
+```text
+helixpipe/pipelines/
+├── main_pipeline.py          # 顶层数据编译 orchestrator
+├── compilation/              # 会生成或改变数据产物的编译流程
+│   ├── physical_graph_pipeline.py
+│   ├── feature_pipeline.py
+│   └── task_graph/
+│       ├── pipeline.py
+│       └── split_records_step.py
+└── diagnostics/              # 观察已有产物并生成报告的诊断流程
+    └── diagnostics_pipeline.py
+```
+
+仓库仍处于内部开发阶段，因此不保留旧顶层 pipeline re-export，也不保留旧的 `compilation/task_graph_pipeline.py` / `compilation/task_graph_audit.py` 兼容入口。新代码应直接导入当前分层路径，例如 `helixpipe.pipelines.compilation`、`helixpipe.pipelines.compilation.task_graph` 或 `helixpipe.pipelines.diagnostics`。
+
+`compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是观察流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditTrail`，通常不应追加 data-change audit step。
+
+### Audit ownership
+
+`AuditTrail` 是一次 data compilation run 的外部上下文，不应由具体 component 或单个 pipeline 私自拥有。
+
+`AuditPipelineContext` / `AuditStepContext` / `AuditComponentContext` 是不可变的 audit 坐标 helper，用来显式表达 `data_layer -> pipeline_step -> component` 三层归属。它们不是运行状态容器，不持有 `AuditTrail`，也不负责追加 summary。
+
+约定如下：
+
+- `main_pipeline` / run orchestrator 创建或接收 run-level `AuditTrail`。
+- 会追加 audit step 的 compilation pipeline 接收可选 `audit_trail` 参数；如果未传入，说明该 pipeline 被 standalone 调用，可以用 `ensure_audit_trail(...)` 创建本地 trail 并返回。
+- pipeline 可以追加 `AuditStepSummary`，但 component/service 不应持有 `AuditTrail`。
+- pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。context 只自动填充公共坐标字段，不替代 component 的业务判断。
+- `AuditComponentSummary` 是组件级审计事实的标准接口。简单组件可以通过模板 / collector 从 input、output、rejected side table 生成 summary；复杂组件也可以通过统一模板 / 工厂函数生成 component-authored summary，并把业务专属信息放入 `metadata`。
+- summary 的构造入口应逐步收敛到 audit 模板函数 / 工厂函数。component 或 step 可以决定如何调用模板、传入哪些 `metadata`、`DropEvent` 或 side table，但不应在业务代码中自由改写 summary 顶层字段语义。
+- audit 的扩展性主要来自两个地方：受控的 `metadata`，以及足够结构化的 `DropEvent` / audit event 事实层；不应通过随意扩展传递契约顶层字段来表达复杂业务语义。
+- step-level builder 负责收集、规范化和聚合 component summaries，必要时覆盖 step-level counts，并生成 `AuditStepSummary`。普通 step 可以直接使用通用 step 模板；特殊 step 再写薄的 domain-specific builder。
+- `data_processing/services/` 是可复用数据处理能力层，也是 audit component 的主要落点；但并非所有 service 都是 component。`InteractionStore`、`IDMapper`、`SelectorExecutor` 这类基础对象通常是 component dependency，不默认生成 component summary。
+- component/service 文件优先使用名词命名，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`；pipeline step 使用动词式命名，例如 `split_records`。当一个 step 需要多个语义 component 时，由 step 显式编排它们的 result 和上下文传递。
+- 具体 step builder 应靠近拥有该语义的 pipeline step，例如 `pipelines/compilation/task_graph/split_records_step.py` 可以知道 fold、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 `leaky_background_edge`。
+- pipeline step 应被视为微型编排器：它对应一个独立动作，负责调用 component/service、接收业务输出和 component summary / component result、生成自己的 `AuditStepSummary`，再把结果交回上层 pipeline。`main_pipeline` 应主要编排 step，而不是长期承载每个 step 的内部执行细节。
+- pipeline step 可以是纯函数式 helper，也可以是有状态对象。简单 step 不需要强制 class 化；需要持有 iterator、cache、component 实例或生命周期 guard 的 step 可以做成薄对象。step state 属于局部编排状态，例如 `EvaluableLabelSplitter` iterator 或下一个 fold index guard；它不应上升为全局 pipeline state。
+- step result 应优先使用一致字段表达业务产物与 audit，例如 `data` / `audit_summary`。若 step 还需要 fold、view 或 seed 等编排上下文，可以额外携带 `FoldContext` 这类 context 对象；pipeline 负责注入 context、追加 trail，但不应再修改已返回 summary 的 metadata。
+- fold 这类平行产物不是 component，而是 step 的 view metadata，例如 `view_kind = fold`、`view_id = fold_1`。
+- diagnostics pipeline 默认消费 `AuditTrail`，不生产 data-change audit；若未来需要 diagnostics 自身运行日志，应放在 report metadata 或 diagnostics run metadata，而不是 data compilation audit。
+
+### `diagnostics`
+
+图诊断逻辑应该沉淀为可复用的 diagnostics 核心模块，而不是长期停留在一次性分析脚本里。旧探索脚本中的有价值指标已整理到 `docs/diagnostics_metrics_backlog.md`，后续按优先级迁移为可测试 metric。
 
 ```text
 helixpipe/diagnostics/
 ├── context.py                # DiagnosticContext：统一持有图、配置、IDMapper 等上下文
+├── audit.py                  # AuditTrail / AuditStepSummary / DropEvent：过程审计和丢弃原因汇总
 ├── metrics.py                # 可组合的图指标函数
+├── packs.py                  # DiagnosticPack：按 target/level 组合 metrics
 ├── report.py                 # MetricResult / DiagnosticReport 等结构化结果
-└── renderers.py              # Markdown / JSON / HTML 等输出渲染
+├── renderers.py              # Markdown / JSON / HTML 等输出渲染
+└── plot_utils.py             # 通用静态图片生成工具
 ```
 
 脚本层应该逐渐变薄，只负责加载配置、调用 diagnostics API、写出报告；真正的数学定义和数据访问逻辑应该进入可测试的核心函数。
 
-diagnostics 应按边数据阶段分层：
+diagnostics 与 audit 的职责应分开：
 
-- RelationRecord 层：做轻量输入质量和编译损耗统计，例如 source_dataset 分布、BaseRelation 分布、raw_score 缺失率、无法进入 ResolvedEdge 的数量与原因。
-- ResolvedEdge 层：做主要 physical graph 统计，例如 edge_type 分布、节点/边规模、连通性、度分布、score 分布、数据源到 edge_type 的贡献。
-- TaskEdge 层：做 split 和任务正确性检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性。
+- audit：记录数据编译、增强和切分过程中的 kept/dropped/change summary。
+- diagnostics：对确定图产物计算 metrics，并通过 warning metric 给出潜在问题提示。
+
+当前 MVP 不需要一次性实现独立 checks 系统；warning rule 可以先作为普通 metric 实现，并通过 `MetricResult.warnings` / `severity` 表达。
+
+audit 的命名应避免和 diagnostics target 混淆：
+
+- `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
+- `pipeline_step`：主流水线中的审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_records`。
+- `component`：具体执行者，例如某个 processor、validator、resolver 或 splitter。
+
+`AuditStepSummary` 是报告中的主要 audit 单元；它可以包含多个 `AuditComponentSummary`。`AuditComponentSummary` 也应携带 `data_layer` 和 `pipeline_step`，便于未来树状展示或扁平表导出。
+
+不建议把 `operation` 做成必需字段或固定枚举。动作语义通常由 `pipeline_step + component` 表达；如果某个组件需要补充动作类型，可以放入 `metadata`。
+
+`pipeline_step` 的边界应由审计问题决定，而不是由代码函数或文件边界决定。多个子动作如果只是顺序上相邻，但回答不同审计问题，应拆成不同 step；如果它们共同回答同一个审计问题，则可以留在同一个 step。
+
+`component` 用于表达某个 step 内的责任来源。它适合两类情况：
+
+- 平行同构组件，例如 `load_records` step 下的 `BindingDBProcessor`、`BRENDAProcessor`、`STRINGDBProcessor`。
+- 性质不同但紧密互补、共同完成同一审计问题的组件，例如 `validate_entities` step 下的 ID validator 和属性 filter。
+
+如果某个 step 内没有多个独立责任来源，就保留一个 component 即可。不要把连续的子流程强行塞进 `component_summaries`；例如 task graph 阶段中的 split、negative sampling、train graph build 和 export 通常应是不同 `pipeline_step`，而不是一个 `build_task_graph` step 下的多个 component。
+
+主数据流不应长期携带 dropped records。各阶段可以产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后由 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；复杂组件也可以通过统一模板 / 工厂函数生成组件级 summary 来保留自身业务 metadata。diagnostics 消费 `AuditTrail` / summary 结构，而不是直接读取临时 DataFrame。
+
+长期来看，audit 内部也应遵循 SSOT 与分层原则。`AuditEvent` / `DropEvent` / `ChangeEvent` 是事实层；`drop_reason_counts`、`output_group_counts`、`dropped_group_counts` 等是常用 materialized views；Markdown/JSON/report 是展示层。当前第一版先保留预聚合字段以降低接入成本，暂不引入独立 `AuditView` 或声明式 audit query。
+
+报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 `AuditTrail`、packs 和 warning metrics 的信息来源稳定后再设计。
+
+diagnostics 应面向确定图产物，而不是强行对每个中间数据阶段做对称报告：
+
+- RelationRecord / Entity 编译过程：主要由 audit 解释，不默认作为 diagnostics target。
+- PhysicalGraph：核心 diagnostics target，负责解释 finalized 物理图是什么样，例如 edge_type 分布、节点/边规模、连通性、度分布、hub、isolated node、score 分布、数据源到 edge_type 的贡献。
+- AugmentedGraph：可选 diagnostics target。当派生边、相似性边或辅助边显著改变图结构时，检查增强边是否压倒物理事实、degree 是否爆炸、component 是否异常连通。
+- TaskGraph：任务 diagnostics target。它做 split、fold 和 label 相关检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性、辅助边是否跨 split 引入信息泄漏。
+
+不是每个 pipeline step 都必须产生重 audit。原则是：会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 step 应产生 audit summary。feature extraction 这类不改变 physical facts 的步骤可以只记录 coverage summary 或 artifact metadata。
 
 ---
 
@@ -164,6 +305,8 @@ conf/
 
 - DTI 应作为一个 reference recipe，而不是写死在框架核心里。
 - Processor、Validator、Diagnostic Metric、Exporter、Task Spec 都应该逐渐成为清晰的扩展点。
+- Filter rule、Normalizer、EdgeResolver 和 DiagnosticPack 也应该逐渐成为清晰的扩展点，并能注册结构化 `drop_reason` / `DropEvent` 元信息。
+- 当前 `StructureProvider` 应理解为 DTI-specific enrichment provider。长期应抽象为可注册的 Entity Enrichment Provider，让用户能接入自己的外部 API、本地数据库或属性补全脚本。
 - 配置应该表达“用户想要什么图”，核心代码负责稳定地把它编译出来。
 
 ---

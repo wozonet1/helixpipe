@@ -178,6 +178,47 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         )
         print("  ✅ Global fallback verified.")
 
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.calculate_molecular_properties"
+    )
+    @patch("helixpipe.data_processing.services.entity_validator.get_valid_pubchem_cids")
+    @patch(
+        "helixpipe.data_processing.services.entity_validator.validate_smiles_structure"
+    )
+    def test_disabled_filters_skip_property_calculation(
+        self, mock_validate_smiles, mock_get_cids, mock_calc_props
+    ):
+        """禁用所有分子属性过滤时，不应计算 RDKit properties。"""
+        mock_get_cids.return_value = {101, 102}
+        mock_validate_smiles.side_effect = lambda s: s
+
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0, "cpus": 1},
+                "knowledge_graph": {
+                    "node_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+                "data_params": {
+                    "filtering": {"enabled": False},
+                    "bindingdb": None,
+                    "brenda": {"filtering": {"enabled": False}},
+                    "gtopdb": None,
+                },
+            }
+        )
+        df = self.entities_df[self.entities_df["entity_id"].isin([101, 102])]
+
+        result_df = validate_and_filter_entities(df, cfg)
+
+        self.assertEqual(set(result_df["entity_id"]), {101, 102})
+        mock_calc_props.assert_not_called()
+
 
 class TestProteinLayeredValidation(unittest.TestCase):
     """测试蛋白质的来源感知分层过滤。"""

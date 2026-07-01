@@ -1,5 +1,5 @@
 import logging
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -129,7 +129,10 @@ def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.Da
     if not results:
         return pd.DataFrame()
     # 3. 合并结果
-    props_df = pd.concat([r for r in results if r is not None and not r.empty])
+    props_df = cast(
+        pd.DataFrame,
+        pd.concat([r for r in results if r is not None and not r.empty]),
+    )
 
     # 4. 清理无效计算行 (任何关键属性为 NaN 的行都视为计算失败)
     #    注意：这里我们不根据阈值过滤，只根据"是否计算成功"过滤

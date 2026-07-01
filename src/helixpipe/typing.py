@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Literal, Union
+from typing import TYPE_CHECKING, Any, Callable, Literal, Union
 
 import pandas as pd
 import torch
@@ -42,6 +42,8 @@ NodeType = str  # 节点细类，例如: "drug", "ligand", "enzyme"
 
 BaseRelation = str  # 基础关系，例如: "interacts_with", "similar_to"
 EdgeTypeName = str  # 终极图边名称，例如: "drug_protein_interaction"
+
+DiagnosticStage = Literal["relation_record", "physical_graph", "task_graph"]
 
 
 # --- 新增运行时实体档案 ---
@@ -94,16 +96,6 @@ PathFactory = Callable[..., Path]
 
 # `get_path` 函数的联合返回类型。
 PathLike = Union[Path, PathFactory]
-
-# `DataSplitter` 的 `__next__` 方法返回的复杂元组类型。
-# 注意: 使用字符串'InteractionStore'来避免循环导入问题。
-SplitResult = tuple[
-    "InteractionStore",  # noqa: F821 # type: ignore
-    "InteractionStore",  # noqa: F821 # type: ignore
-    "InteractionStore",  # noqa: F821 # type: ignore
-    set[LogicID],
-]
-
 
 # ==============================================================================
 # 5. TemplateKey (用于 `pathing.py` 的 @overload)
@@ -168,6 +160,7 @@ __all__ = [
     "NodeType",
     "BaseRelation",
     "EdgeTypeName",
+    "DiagnosticStage",
     "NodeProfile",
     "AuthInteractionTuple",
     "LogicInteractionQuintuple",
@@ -176,13 +169,12 @@ __all__ = [
     "ProcessorOutputs",
     "PathFactory",
     "PathLike",
-    "SplitResult",
     "TemplatePathKey",
     "StaticPathKey",
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy re-export to break circular import: typing → configs → selectors → typing."""
     if name in ("AppConfig", "EntitySelectorConfig", "InteractionSelectorConfig"):
         from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig

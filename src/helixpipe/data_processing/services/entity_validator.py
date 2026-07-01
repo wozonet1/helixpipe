@@ -200,6 +200,52 @@ def _compute_filtering_criteria(
     return criteria
 
 
+def _source_mentions(sources: object, source_name: str) -> bool:
+    if isinstance(sources, (list, set, tuple, frozenset)):
+        return source_name in sources
+    if isinstance(sources, str):
+        return source_name in sources.split("|")
+    return False
+
+
+def _filtering_enabled(filtering_cfg: Optional[FilteringConfig]) -> bool:
+    return bool(filtering_cfg is not None and filtering_cfg.enabled)
+
+
+def _requires_molecular_property_filtering(
+    source_series: pd.Series, config: AppConfig
+) -> bool:
+    """Return True only when at least one applicable filtering policy is active."""
+    if _filtering_enabled(config.data_params.filtering):
+        return True
+
+    source_configs: Dict[str, Optional[FilteringConfig]] = {
+        "bindingdb": (
+            getattr(config.data_params.bindingdb, "filtering", None)
+            if config.data_params.bindingdb
+            else None
+        ),
+        "brenda": (
+            getattr(config.data_params.brenda, "filtering", None)
+            if config.data_params.brenda
+            else None
+        ),
+        "gtopdb": (
+            getattr(config.data_params.gtopdb, "filtering", None)
+            if config.data_params.gtopdb
+            else None
+        ),
+    }
+    for source_name, filtering_cfg in source_configs.items():
+        if not _filtering_enabled(filtering_cfg):
+            continue
+        if source_series.apply(
+            lambda sources: _source_mentions(sources, source_name)
+        ).any():
+            return True
+    return False
+
+
 # ==============================================================================
 # 2. 分子校验逻辑 (Molecule Validation)
 # ==============================================================================
@@ -233,6 +279,14 @@ def _validate_molecules(
     # 2. 准备数据子集 (只计算基础校验通过的行)
     subset_indices = pre_validated_mask[pre_validated_mask].index
     smiles_subset = canonical_smiles[subset_indices]
+    source_subset = source_series[subset_indices]
+
+    if not _requires_molecular_property_filtering(source_subset, config):
+        if config.runtime.verbose > 0:
+            logger.info(
+                "    - No active molecule property filters. Skipping RDKit property calculation."
+            )
+        return pre_validated_mask
 
     # 3. 计算分子属性 (调用 filter.py)
     props_df = calculate_molecular_properties(smiles_subset, config.runtime.cpus)
@@ -249,7 +303,7 @@ def _validate_molecules(
     # 4. 构建动态策略 (调用本地函数)
     #    只为计算成功的行构建策略
     criteria_df = _compute_filtering_criteria(
-        pd.DataFrame({"source_dataset": source_series[valid_calc_indices]}), config
+        pd.DataFrame({"source_dataset": source_subset[valid_calc_indices]}), config
     )
 
     # 5. 执行过滤 (调用 filter.py)
@@ -270,7 +324,7 @@ def _validate_molecules(
 # ==============================================================================
 
 
-def _is_purely_string_source(sources) -> bool:
+def _is_purely_string_source(sources: object) -> bool:
     """判断实体是否仅来自 STRING 数据源。"""
     if isinstance(sources, (list, set, frozenset)):
         return all(s == "stringdb" for s in sources)

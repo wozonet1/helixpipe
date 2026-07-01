@@ -11,7 +11,7 @@
 重点任务：
 
 - 跑通 `tests/fixtures/mini_dti/` 对应的 pipeline smoke test。
-- 完成 diagnostics MVP，至少能产出节点/边规模、类型分布、关系分布、连通性、度分布、split 后泄漏风险等基础 insight。
+- 完成 diagnostics MVP，至少能产出节点/边规模、类型分布、关系分布、连通性、度分布、source contribution 等基础 insight，并为后续 kept/dropped audit 留好接口。
 - 建立 `glossary.md`，固定 `entity`、`node`、`RelationRecord`、`BaseRelation`、`EdgeType`、`physical graph`、`task graph` 等术语。
 - 把核心已知问题收敛到 `known_issues.md`，不再依赖旧的 `archive/bug_audit.md` 作为当前任务入口。
 - 更新 README 或最小用户指南，说明如何从配置运行一次 DTI pipeline。
@@ -63,21 +63,31 @@
 重点任务：
 
 - Processor 接入面稳定化：提供模板、最小接口说明、示例数据集。
+- Entity enrichment provider 抽象：把当前 DTI-specific `StructureProvider` 逐步转为可注册属性补全机制，支持用户接入自己的 API、本地库或外部脚本。
 - Validator 插件化：把 DTI/source-specific 规则从核心 validator 中分离出来。
-- Diagnostics 核心化：形成 `DiagnosticContext`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
+- Diagnostics 核心化：形成 `DiagnosticContext`、`AuditTrail`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
+- DiagnosticPack 分层：按 diagnostics target 和 detail level 组合 metrics；warning rule 先作为带 `warnings` / `severity` 的 metric 实现，避免过早引入独立 checks 系统。
+- Filter rule / Normalizer 插件化：让用户可以注册自己的清洗、过滤和分数变换逻辑，并提供结构化 `drop_reason` / `DropEvent` 元信息。
 - Exporter 明确化：至少支持面向 PyG/张量训练的稳定导出契约。
+- Baseline exporter 原则稳定化：HelixPipe 负责研究对象与评估协议，baseline adapter 只做格式翻译；CV1/CV2/CV3、负采样、train/val/test fold、泄漏控制和 node ID 映射应由 HelixPipe 统一产出，详见 `baseline_export_principles.md`。
 - Task Spec 初步明确：把 link prediction、cold-start split、evaluation scope 等任务语义从散落配置中整理出来。
 - Provenance 契约稳定化：明确哪些输出必须保留 `source_dataset`、哪些派生关系用 `computed_from_{function_name}` 这类可追踪来源标记。
 - Score 契约稳定化：明确每类 `EdgeType` / `BaseRelation` 的 `score` 含义、范围、是否归一化、缺失值策略。
 - EdgeResolver 抽象：把 `RelationRecord -> ResolvedEdge` 的路由、合法性、方向和归一化策略选择从 GraphBuilder 中抽出，供 diagnostics、GraphBuilder、exporter 共享。
 - `record_id` 追踪：为 relation record 增加稳定身份，让 drop reason、resolved edge、task edge 和 exported edge 能追溯到同一条原始/规范化关系记录。
-- Diagnostics 分层：RelationRecord 层做轻量输入质量统计，ResolvedEdge 层做主要 physical graph 统计，TaskEdge 层做 split/leakage 统计。
+- Diagnostics target 分层：RelationRecord / Entity 编译过程主要由 audit 解释，不默认作为独立 diagnostics target；PhysicalGraph 做核心图结构诊断，AugmentedGraph 做可选增强图诊断，TaskGraph 做 split/leakage 诊断。
+- PhysicalGraph 不变量：进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop；后续只能产生 augmented view、task view、mask、split、label 或 export view。
+- Diagnostics 报告展示：短期先做好 Markdown/JSON、plots、table preview、reference artifacts 和轻量 overview；正式 executive summary / finding 抽象等 audit、packs 和 warning metrics 稳定后再定型。
+- 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution、task split 等 pipeline step 都能至少产出 basic audit summary；主数据流只传递 kept/output data，失败数据进入 summary/sample/full dump sidecar。
+- Audit 契约稳定化：使用 `data_layer -> pipeline_step -> component` 的层级组织 audit；`AuditStepSummary` 作为主要汇总单元，`AuditComponentSummary` 作为可展开细节，`AuditTrail` 作为一次 pipeline run 的审计容器。
+- Drop reason 注册：`drop_reason` 使用稳定机器码，核心组件和用户注册组件都应能声明自己可能产生的 `DropReasonSpec`，便于 diagnostics 聚合、解释和检查。
 
 阶段产物：
 
 - DTI 作为官方 reference recipe。
 - 至少一个非 DTI 或弱 DTI 的小型示例，证明框架不是完全写死的。
 - 用户能通过“写 Processor + 写配置 + 选 diagnostics/exporter”的方式完成一个新图数据接入。
+- 从旧探索脚本整理出的 diagnostics 指标按 `diagnostics_metrics_backlog.md` 逐步迁移，优先补 relation-level degree health、multiplex redundancy 和 source entropy bias。
 
 ---
 
@@ -89,7 +99,7 @@
 任意科研异构数据
   -> 声明式接入与清洗
   -> 强可控的节点/边选择
-  -> 可检查的图结构诊断
+  -> 可检查的数据编译过程与图结构诊断
   -> split-aware 的 ML-ready 图产物
 ```
 
@@ -97,7 +107,7 @@
 
 1. 数据契约清楚。
 2. 扩展点清楚。
-3. 诊断结果可信。
+3. 诊断结果可信，且能解释数据是怎样被保留、过滤、路由和切分的。
 4. DTI reference workflow 稳定。
 5. 性能优化在正确性和接口稳定之后再做。
 

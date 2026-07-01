@@ -311,6 +311,7 @@ class IDMapper:
             logic_id = getattr(row, nodes_schema.global_id)
             node_type = getattr(row, nodes_schema.node_type)
             auth_id_raw = getattr(row, nodes_schema.authoritative_id)
+            auth_id: AuthID
 
             # 智能类型恢复: CSV 将 int 读为 str，需还原为 int
             if isinstance(auth_id_raw, str):

@@ -408,14 +408,15 @@ class HeteroGraphBuilder(GraphBuilder):
         )
 
         interaction_types = set(self.config.relations.interaction_edge_types)
+        cold_start_entity_ids = self._cold_start_entity_ids or set()
 
         edges_to_keep = []
         num_removed = 0
         for edge in self._edges:
             source, target, edge_type = edge[0], edge[1], edge[2]
             is_background = edge_type not in interaction_types
-            is_touching_cold = (source in self._cold_start_entity_ids) or (
-                target in self._cold_start_entity_ids
+            is_touching_cold = (source in cold_start_entity_ids) or (
+                target in cold_start_entity_ids
             )
             if not is_background or not is_touching_cold:
                 edges_to_keep.append(edge)

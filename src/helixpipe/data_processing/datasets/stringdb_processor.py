@@ -1,11 +1,11 @@
 # src/helixpipe/data_processing/datasets/stringdb_processor.py
 import logging
-from typing import cast
+from typing import Optional, cast
 
 import pandas as pd
 
 import helixlib as hx
-from helixpipe.configs import StringParams, register_all_schemas
+from helixpipe.configs import register_all_schemas
 from helixpipe.typing import AppConfig
 from helixpipe.utils import SchemaAccessor, get_path, register_hydra_resolvers
 
@@ -29,8 +29,9 @@ class StringdbProcessor(BaseProcessor):
         self.external_schema = SchemaAccessor(
             self.config.data_structure.schema.external["stringdb"]
         )
-        # 在初始化时，就加载并准备好作为内部状态的ID映射字典
-        self._id_map: dict[str, str] = self._build_id_map()
+        # Lazily built in _extract_relations so authoritative cache hits do not
+        # pay the cost of loading STRING aliases.
+        self._id_map: Optional[dict[str, str]] = None
 
     def _build_id_map(self) -> dict[str, str]:
         """一个私有辅助方法，用于构建并返回 STRING ID -> UniProt ID 的映射字典。"""
@@ -67,7 +68,7 @@ class StringdbProcessor(BaseProcessor):
         id_map_df = uniprot_aliases.drop_duplicates(
             subset=[clean_string_id_col], keep="first"
         )
-        id_map = pd.Series(
+        id_map: dict[str, str] = pd.Series(
             id_map_df[alias_col].values, index=id_map_df[clean_string_id_col]
         ).to_dict()
 
@@ -77,6 +78,11 @@ class StringdbProcessor(BaseProcessor):
             )
 
         return id_map
+
+    def _get_id_map(self) -> dict[str, str]:
+        if self._id_map is None:
+            self._id_map = self._build_id_map()
+        return self._id_map
 
     def _load_raw_data(self) -> pd.DataFrame:
         """
@@ -107,10 +113,11 @@ class StringdbProcessor(BaseProcessor):
 
         protein1_col = self.external_schema.get_col("protein1_id")
         protein2_col = self.external_schema.get_col("protein2_id")
+        id_map = self._get_id_map()
 
         # 使用 .map() 进行高效映射
-        links_df["protein1_uniprot"] = links_df[protein1_col].map(self._id_map)
-        links_df["protein2_uniprot"] = links_df[protein2_col].map(self._id_map)
+        links_df["protein1_uniprot"] = links_df[protein1_col].map(id_map)
+        links_df["protein2_uniprot"] = links_df[protein2_col].map(id_map)
 
         # 丢弃任何一个ID未能成功映射的交互
         return links_df.dropna(subset=["protein1_uniprot", "protein2_uniprot"]).copy()
@@ -150,7 +157,7 @@ class StringdbProcessor(BaseProcessor):
                     "  - No stringdb params configured, skipping threshold filter."
                 )
             return df
-        threshold = cast(StringParams, params).combined_score_threshold
+        threshold = params.combined_score_threshold
         score_col = self.schema.raw_score
 
         if score_col not in df.columns or df.empty:

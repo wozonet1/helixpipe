@@ -676,8 +676,40 @@ class TestInteractionStore(unittest.TestCase):
             loaded_df = loaded_store.dataframe.sort_values("s_id").reset_index(
                 drop=True
             )
+            for id_col in ["s_id", "t_id"]:
+                orig_df[id_col] = orig_df[id_col].astype(str)
 
             pd.testing.assert_frame_equal(orig_df, loaded_df)
+        print("  ✅ Passed.")
+
+    def test_dump_to_parquet_serializes_mixed_endpoint_ids_as_strings(self):
+        """Parquet checkpoint should tolerate int molecule IDs plus str protein IDs."""
+        print("\n--- Running Test: Parquet mixed endpoint ID serialization ---")
+
+        store = InteractionStore._from_dataframe(
+            pd.DataFrame(
+                {
+                    "s_id": [101, "P01"],
+                    "s_type": ["drug", "protein"],
+                    "t_id": ["P01", "P02"],
+                    "t_type": ["protein", "protein"],
+                    "rel_type": ["dti", "ppi"],
+                    "source_dataset": ["bindingdb", "stringdb"],
+                }
+            ),
+            MOCK_CONFIG,
+            skip_canonicalize=True,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "mixed_ids.parquet"
+            store.dump_to_parquet(output_path)
+            loaded_df = pd.read_parquet(output_path)
+
+        self.assertEqual(loaded_df["s_id"].tolist(), ["101", "P01"])
+        self.assertEqual(loaded_df["t_id"].tolist(), ["P01", "P02"])
+        self.assertTrue(all(isinstance(value, str) for value in loaded_df["s_id"]))
+        self.assertTrue(all(isinstance(value, str) for value in loaded_df["t_id"]))
         print("  ✅ Passed.")
 
     def test_dump_to_parquet_creates_file(self):
