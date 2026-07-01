@@ -216,6 +216,103 @@ class AuditTrail:
         }
 
 
+def ensure_audit_trail(
+    audit_trail: Optional[AuditTrail] = None,
+    *,
+    metadata: Optional[dict[str, Any]] = None,
+) -> AuditTrail:
+    """Return the caller-owned audit trail, or create one for standalone runs."""
+
+    if audit_trail is not None:
+        return audit_trail
+    return AuditTrail(metadata=metadata or {})
+
+
+@dataclass(frozen=True)
+class AuditPipelineContext:
+    """Typed audit coordinate for a data layer."""
+
+    data_layer: str
+
+    def for_step(self, pipeline_step: str) -> "AuditStepContext":
+        return AuditStepContext(
+            data_layer=self.data_layer,
+            pipeline_step=pipeline_step,
+        )
+
+
+@dataclass(frozen=True)
+class AuditStepContext:
+    """Typed audit coordinate for one pipeline step."""
+
+    data_layer: str
+    pipeline_step: str
+
+    def for_component(self, component: str) -> "AuditComponentContext":
+        return AuditComponentContext(
+            data_layer=self.data_layer,
+            pipeline_step=self.pipeline_step,
+            component=component,
+        )
+
+    def from_components(
+        self,
+        *,
+        component_summaries: list[AuditComponentSummary],
+        input_count: Optional[int] = None,
+        output_count: Optional[int] = None,
+        dropped_count: Optional[int] = None,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> AuditStepSummary:
+        return AuditStepSummary.from_components(
+            data_layer=self.data_layer,
+            pipeline_step=self.pipeline_step,
+            component_summaries=component_summaries,
+            input_count=input_count,
+            output_count=output_count,
+            dropped_count=dropped_count,
+            metadata=metadata,
+        )
+
+
+@dataclass(frozen=True)
+class AuditComponentContext:
+    """Typed audit coordinate for one responsibility source."""
+
+    data_layer: str
+    pipeline_step: str
+    component: str
+
+    def collect_filter_result(
+        self,
+        *,
+        input_df: Optional[pd.DataFrame] = None,
+        output_df: Optional[pd.DataFrame] = None,
+        rejected_df: Optional[pd.DataFrame] = None,
+        input_count: Optional[int] = None,
+        output_count: Optional[int] = None,
+        drop_reason_col: str = "drop_reason",
+        group_by: Optional[list[str]] = None,
+        max_samples: int = 20,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> AuditComponentSummary:
+        summary = AuditCollector.collect_filter_result(
+            data_layer=self.data_layer,
+            pipeline_step=self.pipeline_step,
+            component=self.component,
+            input_df=input_df,
+            output_df=output_df,
+            rejected_df=rejected_df,
+            input_count=input_count,
+            output_count=output_count,
+            drop_reason_col=drop_reason_col,
+            group_by=group_by,
+            max_samples=max_samples,
+            metadata=metadata,
+        )
+        return summary.component_summaries[0]
+
+
 class AuditCollector:
     """Small helpers for turning kept/rejected tables into audit summaries."""
 
@@ -311,8 +408,9 @@ class AuditCollector:
             return {}
         if drop_reason_col not in rejected_df.columns:
             return {cls.UNKNOWN_REASON: len(rejected_df)}
-        reasons = rejected_df[drop_reason_col].fillna(cls.UNKNOWN_REASON).astype(str)
-        reasons = reasons.replace("", cls.UNKNOWN_REASON)
+        reasons = cls._normalized_string_series(
+            rejected_df[drop_reason_col], unknown_value=cls.UNKNOWN_REASON
+        )
         return {
             str(reason): int(count) for reason, count in reasons.value_counts().items()
         }
@@ -347,8 +445,7 @@ class AuditCollector:
         for group_col in group_by:
             if group_col not in output_df.columns:
                 continue
-            values = output_df[group_col].fillna("unknown").astype(str)
-            values = values.replace("", "unknown")
+            values = AuditCollector._normalized_string_series(output_df[group_col])
             counts[group_col] = {
                 str(group_value): int(count)
                 for group_value, count in values.value_counts().items()
@@ -373,15 +470,15 @@ class AuditCollector:
                 [cls.UNKNOWN_REASON] * len(rejected_df), index=rejected_df.index
             )
         )
-        reason_series = reason_series.fillna(cls.UNKNOWN_REASON).astype(str)
-        reason_series = reason_series.replace("", cls.UNKNOWN_REASON)
+        reason_series = cls._normalized_string_series(
+            reason_series, unknown_value=cls.UNKNOWN_REASON
+        )
 
         result: dict[str, dict[str, dict[str, int]]] = {}
         for group_col in group_by:
             if group_col not in rejected_df.columns:
                 continue
-            group_series = rejected_df[group_col].fillna("unknown").astype(str)
-            group_series = group_series.replace("", "unknown")
+            group_series = cls._normalized_string_series(rejected_df[group_col])
 
             group_counts: dict[str, dict[str, int]] = {}
             for group_value, reason_code in zip(
@@ -391,6 +488,13 @@ class AuditCollector:
                 reason_counts[reason_code] = reason_counts.get(reason_code, 0) + 1
             result[group_col] = group_counts
         return result
+
+    @staticmethod
+    def _normalized_string_series(
+        series: pd.Series, *, unknown_value: str = "unknown"
+    ) -> pd.Series:
+        values = series.astype(object).where(series.notna(), unknown_value).astype(str)
+        return values.replace("", unknown_value)
 
     @staticmethod
     def _sample_records(

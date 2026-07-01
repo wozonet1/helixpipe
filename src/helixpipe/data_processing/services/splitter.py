@@ -1,15 +1,17 @@
 import logging
+from dataclasses import dataclass
 from typing import Iterator, Optional, Union
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 
+from helixpipe.diagnostics import AuditCollector, AuditComponentSummary
 from helixpipe.typing import (
     AppConfig,
     EntitySelectorConfig,
     InteractionSelectorConfig,
-    SplitResult,
+    LogicID,
 )
 
 from .id_mapper import IDMapper
@@ -17,6 +19,41 @@ from .interaction_store import InteractionStore
 from .selector_executor import SelectorExecutor
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class DataSplitFoldData:
+    """One fold of split data emitted by DataSplitter.
+
+    Fold identity is assigned by the pipeline step that consumes this data.
+    """
+
+    train_graph_store: "InteractionStore"
+    train_labels_store: "InteractionStore"
+    test_store: "InteractionStore"
+    cold_start_entity_ids_logic: set[LogicID]
+
+
+@dataclass(frozen=True)
+class DataSplitFoldResult:
+    """One fold result from the DataSplitter component."""
+
+    data: DataSplitFoldData
+    component_summaries: list[AuditComponentSummary]
+
+
+@dataclass(frozen=True)
+class EvaluableSplitResult:
+    train_labels_store: "InteractionStore"
+    test_store: "InteractionStore"
+    cold_start_entity_ids_auth: set[str]
+    component_summary: AuditComponentSummary
+
+
+@dataclass(frozen=True)
+class BackgroundSplitResult:
+    train_graph_background_store: "InteractionStore"
+    component_summary: AuditComponentSummary
 
 
 class DataSplitter:
@@ -182,16 +219,58 @@ class DataSplitter:
                 )
                 self._iterator = iter(skf.split(df, y_stratify))
 
-    def _split_data(self, split_result: tuple) -> SplitResult:
+    def _split_data(self, split_result: tuple) -> DataSplitFoldResult:
         """
         【V2 - 极限调试版】
         执行实际的数据切分，操作InteractionStore对象，并打印详细的日志。
         """
         logger.debug("--- [_split_data] START ---")
 
+        evaluable_result = self._split_evaluable_records(split_result)
+        background_result = self._apply_background_policy(
+            cold_start_entity_ids_auth=evaluable_result.cold_start_entity_ids_auth
+        )
+
+        final_test_store = evaluable_result.test_store
+        final_train_labels_store = evaluable_result.train_labels_store
+
+        train_graph_stores_to_concat = [final_train_labels_store]
+        if len(background_result.train_graph_background_store) > 0:
+            train_graph_stores_to_concat.append(
+                background_result.train_graph_background_store
+            )
+
+        final_train_graph_store = InteractionStore.concat(
+            train_graph_stores_to_concat, self.config
+        )
+        logger.debug(
+            f"Final train_graph_store size after concatenation: {len(final_train_graph_store)}"
+        )
+
+        cold_start_entity_ids_logic = {
+            self.id_mapper.auth_id_to_logic_id_map[auth_id]
+            for auth_id in evaluable_result.cold_start_entity_ids_auth
+            if auth_id in self.id_mapper.auth_id_to_logic_id_map
+        }
+
+        logger.debug("--- [_split_data] END ---")
+        return DataSplitFoldResult(
+            data=DataSplitFoldData(
+                train_graph_store=final_train_graph_store,
+                train_labels_store=final_train_labels_store,
+                test_store=final_test_store,
+                cold_start_entity_ids_logic=cold_start_entity_ids_logic,
+            ),
+            component_summaries=[
+                evaluable_result.component_summary,
+                background_result.component_summary,
+            ],
+        )
+
+    def _split_evaluable_records(self, split_result: tuple) -> EvaluableSplitResult:
         train_eval_store: Optional[InteractionStore] = None
         test_store: Optional[InteractionStore] = None
-        cold_start_entity_ids_auth: set = set()
+        cold_start_entity_ids_auth: set[str] = set()
 
         evaluable_df = self._evaluable_store.dataframe
         logger.debug(f"Evaluable store contains {len(evaluable_df)} interactions.")
@@ -246,11 +325,18 @@ class DataSplitter:
             logger.debug("Mode: Hot-Start")
             if self._items_to_split.empty:
                 logger.debug("Items to split is empty. Returning all empty stores.")
-                return (
-                    self._from_empty(),
-                    self._from_empty(),
-                    self._from_empty(),
-                    set(),
+                empty_df = pd.DataFrame()
+                train_eval_store = self._from_empty()
+                test_store = self._from_empty()
+                component_summary = self._build_evaluable_split_component_summary(
+                    train_label_df=empty_df,
+                    test_label_df=empty_df,
+                )
+                return EvaluableSplitResult(
+                    train_labels_store=train_eval_store,
+                    test_store=test_store,
+                    cold_start_entity_ids_auth=set(),
+                    component_summary=component_summary,
                 )
 
             if self.num_folds > 1 and split_result:
@@ -289,14 +375,23 @@ class DataSplitter:
             f"Split results: train_eval_store size={len(train_eval_store)}, test_store size={len(test_store)}"
         )
 
-        # --- 组装最终产物 ---
-        final_test_store = test_store
-        final_train_labels_store = train_eval_store
-
-        train_graph_stores_to_concat = [final_train_labels_store]
-        logger.debug(
-            f"Initially, train_graph_stores_to_concat has 1 store (the train_labels_store with {len(final_train_labels_store)} interactions)."
+        component_summary = self._build_evaluable_split_component_summary(
+            train_label_df=train_eval_store.dataframe,
+            test_label_df=test_store.dataframe,
         )
+        return EvaluableSplitResult(
+            train_labels_store=train_eval_store,
+            test_store=test_store,
+            cold_start_entity_ids_auth=cold_start_entity_ids_auth,
+            component_summary=component_summary,
+        )
+
+    def _apply_background_policy(
+        self, *, cold_start_entity_ids_auth: set[str]
+    ) -> BackgroundSplitResult:
+        background_output_df = pd.DataFrame()
+        background_rejected_df = pd.DataFrame()
+        background_store = self._from_empty()
 
         if len(self._background_store) > 0:
             logger.debug(
@@ -307,13 +402,15 @@ class DataSplitter:
                 logger.debug(
                     "Hot-start mode: Adding all background interactions to train graph."
                 )
-                train_graph_stores_to_concat.append(self._background_store)
+                background_store = self._background_store
+                background_output_df = self._background_store.dataframe
 
             elif self.coldstart_cfg.strictness == "informed":
                 logger.debug(
                     "Cold-start 'informed' mode: Adding all background interactions to train graph."
                 )
-                train_graph_stores_to_concat.append(self._background_store)
+                background_store = self._background_store
+                background_output_df = self._background_store.dataframe
 
             elif self.coldstart_cfg.strictness == "strict":
                 logger.debug(
@@ -329,50 +426,38 @@ class DataSplitter:
                     t_col
                 ].isin(cold_start_entity_ids_auth)
                 safe_bg_df = bg_df[~is_leaky]
+                background_output_df = safe_bg_df
+                background_rejected_df = bg_df[is_leaky].copy()
+                if not background_rejected_df.empty:
+                    background_rejected_df["drop_reason"] = "leaky_background_edge"
 
                 logger.debug(
                     f"Found {is_leaky.sum()} leaky interactions. Keeping {len(safe_bg_df)} safe background interactions."
                 )
 
                 if not safe_bg_df.empty:
-                    safe_bg_store = InteractionStore._from_dataframe(
+                    background_store = InteractionStore._from_dataframe(
                         safe_bg_df, self.config
                     )
-                    train_graph_stores_to_concat.append(safe_bg_store)
         else:
             logger.debug("No background interactions to process.")
 
-        final_train_graph_store = InteractionStore.concat(
-            train_graph_stores_to_concat, self.config
+        component_summary = self._build_background_policy_component_summary(
+            background_output_df=background_output_df,
+            background_rejected_df=background_rejected_df,
         )
-        logger.debug(
-            f"Final train_graph_store size after concatenation: {len(final_train_graph_store)}"
-        )
-
-        cold_start_entity_ids_logic = {
-            self.id_mapper.auth_id_to_logic_id_map[auth_id]
-            for auth_id in cold_start_entity_ids_auth
-            if auth_id in self.id_mapper.auth_id_to_logic_id_map
-        }
-
-        logger.debug("--- [_split_data] END ---")
-        return (
-            final_train_graph_store,
-            final_train_labels_store,
-            final_test_store,
-            cold_start_entity_ids_logic,
+        return BackgroundSplitResult(
+            train_graph_background_store=background_store,
+            component_summary=component_summary,
         )
 
     def __iter__(self) -> "DataSplitter":
-        self.fold_idx = 1
         self._prepare_iterator()
         return self
 
     def __next__(
         self,
-    ) -> tuple[int, SplitResult]:
-        if self.fold_idx > self.num_folds:
-            raise StopIteration
+    ) -> DataSplitFoldResult:
         if self._iterator is None:
             raise RuntimeError(
                 "Iterator has not been initialized. Did you forget to use this class in a for loop?"
@@ -382,31 +467,101 @@ class DataSplitter:
         except StopIteration:
             raise StopIteration
 
-        (
-            final_train_graph_store,
-            final_train_labels_store,
-            final_test_store,
-            cold_start_entity_ids_logic,
-        ) = self._split_data(split_result)
+        split_data = self._split_data(split_result)
 
         logger.info(
-            f"[Splitter Fold {self.fold_idx}] "
-            f"Train Graph: {len(final_train_graph_store)} edges | "
-            f"Train Labels: {len(final_train_labels_store)} | "
-            f"Test set: {len(final_test_store)}"
+            "[DataSplitter] "
+            f"Train Graph: {len(split_data.data.train_graph_store)} edges | "
+            f"Train Labels: {len(split_data.data.train_labels_store)} | "
+            f"Test set: {len(split_data.data.test_store)}"
         )
 
-        result = (
-            self.fold_idx,
-            (
-                final_train_graph_store,
-                final_train_labels_store,
-                final_test_store,
-                cold_start_entity_ids_logic,
-            ),
+        return split_data
+
+    def _build_evaluable_split_component_summary(
+        self,
+        *,
+        train_label_df: pd.DataFrame,
+        test_label_df: pd.DataFrame,
+    ) -> AuditComponentSummary:
+        input_df = self._with_audit_split(self._evaluable_store.dataframe, "evaluable")
+        output_df = self._concat_audit_frames(
+            self._with_audit_split(train_label_df, "train_label"),
+            self._with_audit_split(test_label_df, "test_label"),
         )
-        self.fold_idx += 1
+        rejected_df = pd.DataFrame()
+        summary = AuditCollector.collect_filter_result(
+            data_layer="task_graph",
+            pipeline_step="split_records",
+            component="DataSplitter.evaluable_label_split",
+            input_df=input_df,
+            output_df=output_df,
+            rejected_df=rejected_df,
+            group_by=self._audit_group_columns(input_df, output_df, rejected_df),
+            max_samples=20,
+            metadata={
+                "mode": self.coldstart_cfg.mode,
+                "random_seed": self.seed,
+            },
+        )
+        return summary.component_summaries[0]
+
+    def _build_background_policy_component_summary(
+        self,
+        *,
+        background_output_df: pd.DataFrame,
+        background_rejected_df: pd.DataFrame,
+    ) -> AuditComponentSummary:
+        input_df = self._with_audit_split(
+            self._background_store.dataframe, "background"
+        )
+        output_df = self._with_audit_split(
+            background_output_df, "train_graph_background"
+        )
+        rejected_df = self._with_audit_split(
+            background_rejected_df, "dropped_background"
+        )
+        summary = AuditCollector.collect_filter_result(
+            data_layer="task_graph",
+            pipeline_step="split_records",
+            component="DataSplitter.background_leakage_filter",
+            input_df=input_df,
+            output_df=output_df,
+            rejected_df=rejected_df,
+            group_by=self._audit_group_columns(input_df, output_df, rejected_df),
+            max_samples=20,
+            metadata={
+                "mode": self.coldstart_cfg.mode,
+                "strictness": self.coldstart_cfg.strictness,
+                "random_seed": self.seed,
+            },
+        )
+        return summary.component_summaries[0]
+
+    def _audit_group_columns(self, *frames: pd.DataFrame) -> list[str]:
+        schema = self.store._schema
+        candidate_columns = [
+            "split",
+            schema.source_dataset,
+            schema.relation_type,
+        ]
+        available_columns = set().union(*(set(frame.columns) for frame in frames))
+        return [column for column in candidate_columns if column in available_columns]
+
+    @staticmethod
+    def _with_audit_split(dataframe: pd.DataFrame, split: str) -> pd.DataFrame:
+        if dataframe.empty:
+            return dataframe.copy()
+        result = dataframe.copy()
+        result["split"] = split
         return result
+
+    @staticmethod
+    def _concat_audit_frames(*frames: pd.DataFrame) -> pd.DataFrame:
+        non_empty_frames = [frame for frame in frames if not frame.empty]
+        if non_empty_frames:
+            return pd.concat(non_empty_frames, ignore_index=True)
+        return frames[0].copy() if frames else pd.DataFrame()
 
     def _from_empty(self) -> "InteractionStore":
         """(私有) 辅助函数，创建一个空的InteractionStore。"""

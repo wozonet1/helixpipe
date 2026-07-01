@@ -162,22 +162,31 @@ class TestDataSplitter(unittest.TestCase):
             "Should identify 0 interactions as background.",
         )
 
-        fold, (train_graph, train_labels, test, cold_ids) = next(iter(splitter))
+        fold_result = next(iter(splitter))
+        fold_data = fold_result.data
 
         # 热启动，test_fraction=0.5，2个可评估DTI，1个进训练，1个进测试
         self.assertEqual(
-            len(train_labels), 2, "Train labels should contain 1 evaluable interaction."
+            len(fold_data.train_labels_store),
+            2,
+            "Train labels should contain 1 evaluable interaction.",
         )
         self.assertEqual(
-            len(test), 3, "Test set should contain 1 evaluable interaction."
+            len(fold_data.test_store),
+            3,
+            "Test set should contain 1 evaluable interaction.",
         )
         # 训练图 = 1(train_label) + 3(background) = 4
         self.assertEqual(
-            len(train_graph),
+            len(fold_data.train_graph_store),
             2,
             "Train graph should contain train labels + all background.",
         )
-        self.assertEqual(len(cold_ids), 0, "No cold start IDs in hot-start mode.")
+        self.assertEqual(
+            len(fold_data.cold_start_entity_ids_logic),
+            0,
+            "No cold start IDs in hot-start mode.",
+        )
         print("  ✅ Passed.")
 
     def test_cold_start_strict_split(self):
@@ -203,21 +212,59 @@ class TestDataSplitter(unittest.TestCase):
             test_config, self.store, self.mock_id_mapper, self.executor, seed=42
         )
 
-        fold, (train_graph, train_labels, test, cold_ids) = next(iter(splitter))
+        fold_result = next(iter(splitter))
+        fold_data = fold_result.data
 
         # 可评估的DTI (d1-p1, d2-p1) 不涉及冷启动实体，全部进入训练标签
-        self.assertEqual(len(train_labels), 2)
+        self.assertEqual(len(fold_data.train_labels_store), 2)
         # 测试集为空，因为可评估DTI都不涉及冷启动实体
-        self.assertEqual(len(test), 0)
+        self.assertEqual(len(fold_data.test_store), 0)
 
-        self.assertEqual(len(train_graph), 4)
+        self.assertEqual(len(fold_data.train_graph_store), 4)
+        summaries = {
+            summary.component: summary for summary in fold_result.component_summaries
+        }
+        self.assertEqual(
+            set(summaries),
+            {
+                "DataSplitter.evaluable_label_split",
+                "DataSplitter.background_leakage_filter",
+            },
+        )
+        evaluable_summary = summaries["DataSplitter.evaluable_label_split"]
+        self.assertEqual(evaluable_summary.input_count, 2)
+        self.assertEqual(evaluable_summary.output_count, 2)
+        self.assertEqual(evaluable_summary.dropped_count, 0)
+        self.assertEqual(
+            evaluable_summary.output_group_counts["split"],
+            {"train_label": 2},
+        )
+
+        background_summary = summaries["DataSplitter.background_leakage_filter"]
+        self.assertEqual(background_summary.input_count, 3)
+        self.assertEqual(background_summary.output_count, 2)
+        self.assertEqual(background_summary.dropped_count, 1)
+        self.assertEqual(
+            background_summary.drop_reason_counts,
+            {"leaky_background_edge": 1},
+        )
+        self.assertEqual(
+            background_summary.output_group_counts["split"],
+            {"train_graph_background": 2},
+        )
+        self.assertEqual(
+            background_summary.dropped_group_counts["split"],
+            {"dropped_background": {"leaky_background_edge": 1}},
+        )
 
         # 验证冷启动ID是否被正确识别 (逻辑ID)
         expected_cold_ids_logic = {
             self.mock_id_mapper.auth_id_to_logic_id_map["p3"],
             self.mock_id_mapper.auth_id_to_logic_id_map["d4"],
         }
-        self.assertSetEqual(cold_ids, expected_cold_ids_logic)
+        self.assertSetEqual(
+            fold_data.cold_start_entity_ids_logic, expected_cold_ids_logic
+        )
         print("  ✅ Passed.")
 
     def test_cold_start_informed_split(self):
@@ -236,16 +283,17 @@ class TestDataSplitter(unittest.TestCase):
         splitter = DataSplitter(
             test_config, self.store, self.mock_id_mapper, self.executor, seed=42
         )
-        fold, (train_graph, train_labels, test, cold_ids) = next(iter(splitter))
+        fold_result = next(iter(splitter))
+        fold_data = fold_result.data
 
         # train_labels 和 test 结果与 strict 模式相同
-        self.assertEqual(len(train_labels), 2)
-        self.assertEqual(len(test), 0)
+        self.assertEqual(len(fold_data.train_labels_store), 2)
+        self.assertEqual(len(fold_data.test_store), 0)
 
         # 训练图 = 2(train_labels) + (经过informed过滤的background)
         # 背景知识: d3-p2, p1-p2, p2-d4
         # 在 informed 模式下，所有这些泄露信息的边都被保留
-        self.assertEqual(len(train_graph), 5)
+        self.assertEqual(len(fold_data.train_graph_store), 5)
         print("  ✅ Passed.")
 
 

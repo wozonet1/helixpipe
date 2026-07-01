@@ -1,24 +1,25 @@
 import logging
 
+from helixpipe.diagnostics import AuditTrail, ensure_audit_trail
 from helixpipe.typing import AppConfig, ProcessorOutputs
 
-from .diagnostics_pipeline import (
-    run_physical_graph_diagnostics,
-    should_run_diagnostics,
-)
-from .feature_pipeline import _stage6_generate_features
-from .physical_graph_pipeline import (
+from .compilation import (
     PhysicalGraphPrepareResult,
     _stage3_enrich_entities,
     _stage4_validate_entities,
+    _stage6_generate_features,
+    _stage7_split_and_build_graphs,
     prepare_physical_graph,
 )
-from .task_graph_pipeline import _stage7_split_and_build_graphs
+from .diagnostics import (
+    run_physical_graph_diagnostics,
+    should_run_diagnostics,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None:
+def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> AuditTrail:
     """
     【V5 - 最终完整编排版】数据处理的总编排器。
     """
@@ -26,6 +27,15 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
         raise ValueError(
             "Cannot process data: Input processor_outputs dictionary is empty."
         )
+    audit_trail = ensure_audit_trail(
+        metadata={
+            "run_scope": "main_data_compilation",
+            "data_structure": config.data_structure.name,
+            "data_params": config.data_params.name,
+            "relations": config.relations.name,
+            "seed": config.runtime.seed,
+        }
+    )
 
     # === STAGE 1 ~ 5: 物理底图构建 & 落盘 ===
     prepare_result = prepare_physical_graph(config, processor_outputs)
@@ -58,17 +68,19 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> None
     )
 
     # === STAGE 7: 最终产物生成 (图 & 标签) ===
-    _stage7_split_and_build_graphs(
+    audit_trail = _stage7_split_and_build_graphs(
         config=config,
         id_mapper=id_mapper,
         pure_interaction_store=pure_interaction_store,
         molecule_embeddings=molecule_embeddings,
         protein_embeddings=protein_embeddings,
+        audit_trail=audit_trail,
     )
 
     logger.info(
         "\n✅ All data processing stages (up to dispatching) completed successfully!"
     )
+    return audit_trail
 
 
 __all__ = [

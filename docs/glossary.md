@@ -21,6 +21,10 @@
 - 对外部原始身份、同义名、来源记录，可以使用 `entity`。
 - 对图内产物、LogicID、node type、node feature，应使用 `node`。
 
+`LogicID` 更准确地说是 HelixPipe 编译层的 canonical entity identity。它服务图构建和 tensor local mapping，但也服务 selector、task split、label、diagnostics 和 exporter。`IDMapper` 因此应理解为 canonical entity identity SSOT，而不是单纯的 graph node converter。
+
+TODO: 当前代码中的 `NodeProfile`、`node_type`、`nodes_by_type` 等命名保留自 graph-facing 视角。未来可在独立命名清理中引入 `EntityProfile` / `canonical_type` 等别名或兼容迁移，避免在当前 audit / task graph 重构中扩大改动面。
+
 ## RelationRecord
 
 `RelationRecord` 指 pipeline 数据层中的规范化关系记录，也就是尚未路由成最终 graph edge 的关系事实或候选边记录。
@@ -244,6 +248,8 @@ derived_by = drug_similarity_builder
 
 从 physical graph 到 augmented graph 的过程可能新增大量边，也可能过滤派生候选边，因此通常需要 audit。是否需要单独 diagnostics 取决于增强规模和用途：如果增强边显著改变图结构，应运行 augmented graph diagnostics；如果只是轻量补充，可以只保留 audit summary。
 
+相似性边、共表达边等增强边应理解为 entity-semantic derived edges。它们不是原始 relation record，也不应伪装成实验事实；但它们仍然来自实体属性、生物学语义或化学语义，而不是单纯为了图论拓扑而生成的边。
+
 ## Task Graph
 
 `Task Graph` 指面向某个具体实验任务或 split 产出的图，例如 fold 内训练图、cold-start 训练图、evaluation scope 对应的图。
@@ -251,6 +257,8 @@ derived_by = drug_similarity_builder
 它强调任务语义和泄漏控制，不应与 physical graph 或 augmented graph 混同。
 
 Task graph 不应改变 physical facts 的有效性。它应通过 split、mask、fold、usage role、label、negative sampling 等字段表达“某条边在当前任务中如何被使用”，而不是从 physical graph 中删除事实。
+
+Task graph 也不应被理解为只在纯图论节点/边上操作。任务切分可以继续依赖 relation record、entity ontology 和 provenance，例如 `evaluation_scope`、`pool_scope`、`source_dataset`、node category、relation type 和 cold-start entity set。换句话说，task graph 是从 record/entity 事实主轴派生出的实验视图，而不是把前面的生物学语义压扁成拓扑后再操作。
 
 ## Processor
 
@@ -303,7 +311,7 @@ quality rule / check 不需要单独形成一套平行注册系统。它可以�
 这里需要区分两个层级：
 
 - `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
-- `pipeline_step`：主流水线中的具体审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_task_graph`。
+- `pipeline_step`：主流水线中的具体审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_records`。
 
 典型内容包括：
 
@@ -324,7 +332,22 @@ optional rejected_dump_path
 
 主数据流和审计流应该分离：主流程只把 kept/output data 传给下一阶段；被丢弃的数据进入 audit summary、可选 samples 或可选 full dump，不应长期污染主图对象。
 
-阶段逻辑负责产生输入表、输出表和可选 rejected side table；统计由统一 collector 完成。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
+`AuditStepSummary` 不应在业务代码中裸构造。step 可以使用通用 step 模板，也可以使用靠近业务语义的薄 builder，但最终应通过统一模板 / 工厂函数生成 summary。调用方可以决定传入哪些 `metadata`、component summaries 或 event payload，但不应自由改变顶层字段的含义。
+
+pipeline step 应被视为一个微型编排器。它对应一个独立动作，负责实例化或调用 component/service、编排执行、接收业务输出和 component summary / component result，并生成自己的 `AuditStepSummary`。顶层 pipeline 应主要串联这些 step，而不是长期承载每个 step 的内部执行细节。
+
+对于表格形态清晰的步骤，阶段逻辑负责产生输入表、输出表和可选 rejected side table；统计由统一 collector 完成。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
+
+对于同一 step 产生的平行产物，例如 task graph 的多个 fold，不应把 fold 建模为 `component`。fold 是 step 产物的 view dimension，应放入 step metadata：
+
+```text
+metadata.view_kind = fold
+metadata.view_id = fold_1
+metadata.fold_idx = 1
+metadata.fold_count = 5
+```
+
+这让 `component` 继续表示责任来源，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 或 `NegativeSampler`，而 `AuditTrail` 未来可以基于 view metadata 做 per-fold 和 cross-fold 查询。
 
 ## AuditComponentSummary
 
@@ -347,9 +370,20 @@ metadata
 
 `component` 表示具体执行者，例如 `BindingDBProcessor`、`EntityValidator`、`EdgeResolver` 或用户注册的自定义组件。它不等同于 `pipeline_step`：一个 step 可以包含多个 component。
 
+`AuditComponentSummary` 是组件级审计事实的标准接口，但它不要求所有组件用同一种方式生成。它可以有两种来源：
+
+- collector-derived：简单组件暴露 input/output/rejected side table，由 `AuditCollector` 根据 `drop_reason`、`group_by` 等统一计算 counts、samples 和 group summary。
+- component-authored：复杂组件通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留只有组件自身才理解的业务 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。
+
+无论哪种来源，组件级 summary 都必须遵守统一顶层字段；业务专属信息应放入 `metadata`，而不是新增不稳定顶层字段。
+
+因此，audit 的扩展性不应来自“谁都能扩展 summary 顶层 schema”，而应来自受控的 `metadata` 与结构化事件语义。模板函数负责保护公共契约；component/step 负责决定哪些业务事实需要进入 metadata、`DropEvent` 或未来的 audit event。
+
 不建议把 `operation` 作为必需字段。组件的动作语义通常可以从 `pipeline_step` 和 `component` 中获得；若某个组件确实需要额外描述动作类型，可放入 `metadata`。
 
-`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。若多个动作存在先后依赖，并且分别回答不同审计问题，应拆成多个 step。
+`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。它们可以存在先后依赖；例如 task graph 的 `TaskRecordPartitioner` 先把 sampled records 分成 evaluable/background，`EvaluableLabelSplitter` 再产生 cold-start context，`BackgroundLeakageFilter` 再基于该 context 过滤背景边，但三者仍共同回答 `split_records` 这个 step 如何形成 fold 视图。与 component 消费语义绑定的默认配置应靠近对应 component，例如 `evaluation_scope` 由 `TaskRecordPartitioner` 兜底，`pool_scope` 由 `EvaluableLabelSplitter` 兜底。若多个动作分别回答不同审计问题，应拆成多个 step。
+
+`data_processing/services/` 是 component/service 的主要落点，但不是所有 service 都是 audit component。基础结构如 `InteractionStore`、`IDMapper`、`SelectorExecutor` 是 component dependency；直接执行 pipeline 语义动作并生成或参与 `AuditComponentSummary` 的 service 才是 audit component。step 可以依赖并理解自己编排的 component result，但这种依赖应局部停留在 step 内，不向更上层 pipeline 扩散。
 
 例如：
 
@@ -385,10 +419,16 @@ AuditTrail
   -> AuditStepSummary(data_layer=relation_record, pipeline_step=validate_entities)
   -> AuditStepSummary(data_layer=relation_record, pipeline_step=resolve_edges)
   -> AuditStepSummary(data_layer=graph_augmentation, pipeline_step=build_derived_edges)
-  -> AuditStepSummary(data_layer=task_graph, pipeline_step=split_task_graph)
+  -> AuditStepSummary(data_layer=task_graph, pipeline_step=split_records)
 ```
 
 Diagnostics 应消费 `AuditTrail` 或其中的 summary 结构，而不是直接依赖各阶段临时 DataFrame 中的 `drop_reason` 列。
+
+`AuditTrail` 的所有权属于 run orchestrator，例如 `main_pipeline`。会追加 audit step 的 compilation pipeline 应接收外部传入的 `AuditTrail` 并返回它；如果 pipeline 被单独调用且没有传入 trail，可以创建一个 local trail。component/service 不应持有 `AuditTrail`。
+
+`AuditPipelineContext`、`AuditStepContext` 和 `AuditComponentContext` 是不可变的 audit 坐标模板，用于减少重复手写 `data_layer`、`pipeline_step` 和 `component`。它们只表达观测坐标，不持有 `AuditTrail`，不负责生命周期，也不应变成可变全局 context。
+
+诊断流程通常消费 `AuditTrail`，不向其中追加 data-change audit step。diagnostics 自身的运行信息属于 diagnostics report metadata，而不是数据编译 audit。
 
 ## DropReasonSpec / DropEvent
 
@@ -441,6 +481,8 @@ metadata = {threshold: 0.8}
 对用户展示时，`DropEvent` 可以渲染成自然语言、Markdown 表格或 JSON；内部统计时应优先使用稳定的 `reason_code` 和 `component`。
 
 长期来看，audit 也应遵循 HelixPipe 一贯的 SSOT 与分层原则：event 是事实层，counts / tables 是 materialized views，report 是展示层。
+
+复杂业务语义应优先沉淀到事件层，而不是让 summary 传递契约无限膨胀。`metadata` 用于记录局部上下文，例如阈值、采样策略、fold、候选池大小或 cache 状态；`DropEvent` / audit event 用于记录可聚合的事实，例如原因码、数量、责任 component 和可解释消息。
 
 当前第一版中的 `drop_reason_counts`、`output_group_counts` 和 `dropped_group_counts` 可以理解为常用 audit views 的预计算结果，而不是最终的唯一事实来源。未来当 audit 明细足够丰富时，可以逐步演化为：
 

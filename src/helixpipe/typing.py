@@ -97,16 +97,6 @@ PathFactory = Callable[..., Path]
 # `get_path` 函数的联合返回类型。
 PathLike = Union[Path, PathFactory]
 
-# `DataSplitter` 的 `__next__` 方法返回的复杂元组类型。
-# 注意: 使用字符串'InteractionStore'来避免循环导入问题。
-SplitResult = tuple[
-    "InteractionStore",  # noqa: F821 # type: ignore
-    "InteractionStore",  # noqa: F821 # type: ignore
-    "InteractionStore",  # noqa: F821 # type: ignore
-    set[LogicID],
-]
-
-
 # ==============================================================================
 # 5. TemplateKey (用于 `pathing.py` 的 @overload)
 # ==============================================================================
@@ -152,7 +142,6 @@ StaticPathKey = Literal[
 ]
 if TYPE_CHECKING:
     from .configs import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
-    from .data_processing.services.interaction_store import InteractionStore
 
 __all__ = [
     "AppConfig",
@@ -180,7 +169,6 @@ __all__ = [
     "ProcessorOutputs",
     "PathFactory",
     "PathLike",
-    "SplitResult",
     "TemplatePathKey",
     "StaticPathKey",
 ]

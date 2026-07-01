@@ -5,6 +5,7 @@ import pandas as pd
 from helixpipe.diagnostics import (
     AuditCollector,
     AuditComponentSummary,
+    AuditPipelineContext,
     AuditStepSummary,
     AuditTrail,
     DropEvent,
@@ -71,6 +72,28 @@ def test_collect_filter_result_counts_reasons_groups_and_samples():
     assert len(summary.sample_records) == 2
     assert len(summary.component_summaries) == 1
     assert summary.component_summaries[0].component == "EdgeResolver"
+
+
+def test_collect_filter_result_handles_categorical_group_columns():
+    input_df = pd.DataFrame(
+        {
+            "record_id": [1, 2],
+            "source_dataset": pd.Categorical(["bindingdb", None]),
+        }
+    )
+
+    summary = AuditCollector.collect_filter_result(
+        data_layer="task_graph",
+        pipeline_step="split_task_graph",
+        component="DataSplitter",
+        input_df=input_df,
+        output_df=input_df,
+        group_by=["source_dataset"],
+    )
+
+    assert summary.output_group_counts == {
+        "source_dataset": {"bindingdb": 1, "unknown": 1}
+    }
 
 
 def test_step_summary_merges_parallel_component_summaries():
@@ -175,6 +198,30 @@ def test_step_summary_allows_explicit_counts_for_tightly_coupled_components():
         "PositivePairSelector",
         "TypedNegativeSampler",
     ]
+
+
+def test_audit_contexts_fill_coordinate_fields():
+    pipeline_context = AuditPipelineContext(data_layer="task_graph")
+    step_context = pipeline_context.for_step("split_records")
+    component_context = step_context.for_component("EvaluableLabelSplitter")
+
+    component_summary = component_context.collect_filter_result(
+        input_count=3,
+        output_count=2,
+        metadata={"pool_size": 5},
+    )
+    step_summary = step_context.from_components(
+        component_summaries=[component_summary],
+        metadata={"view_id": "fold_1"},
+    )
+
+    assert component_summary.data_layer == "task_graph"
+    assert component_summary.pipeline_step == "split_records"
+    assert component_summary.component == "EvaluableLabelSplitter"
+    assert component_summary.metadata == {"pool_size": 5}
+    assert step_summary.data_layer == "task_graph"
+    assert step_summary.pipeline_step == "split_records"
+    assert step_summary.metadata == {"view_id": "fold_1"}
 
 
 def test_audit_trail_filters_and_serializes_steps():

@@ -67,9 +67,11 @@ class TestMainPipeline(unittest.TestCase):
         self.assertIsNone(result.valid_entities_df)
 
     # 使用 @patch 装饰器来模拟所有外部和耗时的调用
-    @patch("helixpipe.pipelines.physical_graph_pipeline.StructureProvider")
-    @patch("helixpipe.pipelines.feature_pipeline.extract_features")
-    @patch("helixpipe.pipelines.physical_graph_pipeline.validate_and_filter_entities")
+    @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
+    @patch(
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.validate_and_filter_entities"
+    )
     def test_end_to_end_pipeline_with_brenda(
         self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
     ):
@@ -243,9 +245,11 @@ class TestMainPipeline(unittest.TestCase):
 
         print("\n✅ End-to-End Main Pipeline test passed successfully!")
 
-    @patch("helixpipe.pipelines.physical_graph_pipeline.StructureProvider")
-    @patch("helixpipe.pipelines.feature_pipeline.extract_features")
-    @patch("helixpipe.pipelines.physical_graph_pipeline.validate_and_filter_entities")
+    @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
+    @patch(
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.validate_and_filter_entities"
+    )
     def test_ppi_pipeline_smoke(
         self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
     ):
