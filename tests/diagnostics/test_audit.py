@@ -84,8 +84,8 @@ def test_collect_filter_result_handles_categorical_group_columns():
 
     summary = AuditCollector.collect_filter_result(
         data_layer="task_graph",
-        pipeline_step="split_task_graph",
-        component="DataSplitter",
+        pipeline_step="split_records",
+        component="EvaluableLabelSplitter",
         input_df=input_df,
         output_df=input_df,
         group_by=["source_dataset"],
@@ -234,8 +234,8 @@ def test_audit_trail_filters_and_serializes_steps():
     )
     split_task_graph = AuditCollector.collect_filter_result(
         data_layer="task_graph",
-        pipeline_step="split_task_graph",
-        component="DataSplitter",
+        pipeline_step="split_records",
+        component="EvaluableLabelSplitter",
         input_count=5,
         output_count=5,
     )
@@ -245,7 +245,7 @@ def test_audit_trail_filters_and_serializes_steps():
     trail.add_step(split_task_graph)
 
     assert trail.steps_for(data_layer="relation_record") == [resolve_edges]
-    assert trail.steps_for(pipeline_step="split_task_graph") == [split_task_graph]
+    assert trail.steps_for(pipeline_step="split_records") == [split_task_graph]
 
     payload = trail.to_dict()
     assert payload["metadata"] == {"run_id": "unit"}

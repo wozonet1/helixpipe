@@ -12,7 +12,6 @@ from .interaction_store import InteractionStore
 from .label_generator import LabelGenerator
 from .purifiers import validate_protein_structure, validate_smiles_structure
 from .selector_executor import SelectorExecutor
-from .splitter import DataSplitter
 from .structure_provider import StructureProvider
 from .task_record_partitioner import TaskRecordPartitioner
 
@@ -26,7 +25,6 @@ __all__ = [
     "EvaluableLabelSplitter",
     "BackgroundLeakageFilter",
     "TaskRecordPartitioner",
-    "DataSplitter",
     "HeteroGraphBuilder",
     "GraphBuilder",
     "LabelGenerator",

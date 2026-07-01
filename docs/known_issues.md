@@ -6,16 +6,6 @@
 
 ## P1：需要尽快处理
 
-### `DataSplitter` 不应原地修改配置对象
-
-当前风险：部分 split 逻辑会修改传入的配置对象。短期内这通常不会立刻造成错误，但它破坏了配置对象的只读预期，也会让多次运行、测试复用、未来并行实验变得不稳定。
-
-期望方向：
-
-- split 过程读取配置，但不修改原始配置。
-- 如果确实需要派生配置，使用局部副本或结构化的 runtime state。
-- 增加测试，确保同一个 config 被 splitter 使用前后内容一致。
-
 ### `slice_embeddings()` 不能假设 protein LogicID 的连续偏移
 
 当前风险：部分图构建逻辑仍然假设 protein 的 LogicID 从 molecule 数量之后连续开始。这个假设在当前 DTI 双节点类型配置下基本安全，但一旦加入 disease、pathway、side effect 等节点类型，就可能导致嵌入与节点错位。

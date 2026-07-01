@@ -181,7 +181,7 @@ helixpipe/pipelines/
     └── diagnostics_pipeline.py
 ```
 
-顶层旧路径和旧的 `compilation/task_graph_pipeline.py`、`compilation/task_graph_audit.py` 可以短期保留薄 re-export，以免分析脚本或外部导入立即失效；新代码应优先导入子包路径。
+仓库仍处于内部开发阶段，因此不保留旧顶层 pipeline re-export，也不保留旧的 `compilation/task_graph_pipeline.py` / `compilation/task_graph_audit.py` 兼容入口。新代码应直接导入当前分层路径，例如 `helixpipe.pipelines.compilation`、`helixpipe.pipelines.compilation.task_graph` 或 `helixpipe.pipelines.diagnostics`。
 
 `compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是观察流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditTrail`，通常不应追加 data-change audit step。
 
