@@ -29,9 +29,9 @@ Capability -> Component -> Step -> Pipeline
 
 `Step` 和 `Pipeline` 的第一性质是编排器。它们也会产生 `AuditStepSummary` 或管理 `AuditTrail`，但通常不应成为新的事实来源；step summary 更像 component summaries 面向用户的 overview projection，pipeline 则负责 run-level 生命周期和顺序。
 
-一个 stage 可以包含多个 pipeline。`physical_graph`、`augmented_graph`、`task_graph`、`feature` 等 stage 更接近数据语义层或产物层，不等于单一固定流程。不同项目、输入来源或实验协议可以在同一 stage 下定义不同 pipeline。
+`physical_graph`、`augmented_graph`、`task_graph`、`feature` 等不再作为通用架构层级里的 `stage` 概念使用。它们应按语境理解为 data layer、artifact layer、diagnostics target 或 pipeline family，不等于单一固定流程。不同项目、输入来源或实验协议可以在同一 data layer / artifact layer 下定义不同 pipeline。
 
-Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 stage / pipeline 的 audit 坐标和 overview projection。
+Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 pipeline family、data layer、audit 坐标和 overview projection。
 
 `Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditComponentSummary`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
 
@@ -379,7 +379,7 @@ global augmentation candidates、fold augmented view、pruned view 或 task grap
 典型 snapshot 字段包括：
 
 ```text
-view_id, graph_stage, protocol_id, fold_id,
+view_id, graph_layer, protocol_id, fold_id,
 node_count, edge_count,
 node_type_counts, edge_type_counts, source_dataset_counts,
 component_metrics, degree_metrics, hub_table, isolated_node_count
@@ -602,7 +602,7 @@ optional rejected_dump_path
 
 pipeline step 应被视为一个微型编排器。它对应一个独立动作，负责实例化或调用 component/service、编排执行、接收业务输出和 component summary / component result，并生成自己的 `AuditStepSummary`。顶层 pipeline 应主要串联这些 step，而不是长期承载每个 step 的内部执行细节。
 
-对于表格形态清晰的步骤，阶段逻辑负责产生输入表、输出表和可选 rejected side table；统计由统一 collector 完成。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
+对于表格形态清晰的 component，component 内部负责产生输入表、输出表和可选 rejected side table，并调用统一 collector 完成统计。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
 
 对于同一 step 产生的平行产物，例如 task graph 的多个 fold，不应把 fold 建模为 `component`。fold 是 step 产物的 view dimension，应放入 step metadata：
 
@@ -636,12 +636,14 @@ metadata
 
 `component` 表示具体执行者，例如 `BindingDBProcessor`、`EntityValidator`、`EdgeResolver` 或用户注册的自定义组件。它不等同于 `pipeline_step`：一个 step 可以包含多个 component。
 
-`AuditComponentSummary` 是组件级审计事实的标准接口，但它不要求所有组件用同一种方式生成。它可以有两种来源：
+`AuditComponentSummary` 是组件级审计事实的标准接口，但它不要求所有组件用同一种方式生成。生成责任属于 component 内部；无论采用哪种方式，component 都应通过 component result 的 `audit_summary` 字段把 summary 返回给 step。Step 只消费 result，不替 component 生成 summary。
 
-- collector-derived：简单组件暴露 input/output/rejected side table，由 `AuditCollector` 根据 `drop_reason`、`group_by` 等统一计算 counts、samples 和 group summary。
-- component-authored：复杂组件通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留只有组件自身才理解的业务 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。
+Component 内部可以采用两种生成方式：
 
-无论哪种来源，组件级 summary 都必须遵守统一顶层字段；业务专属信息应放入 `metadata`，而不是新增不稳定顶层字段。
+- collector-derived：简单组件在内部整理 input/output/rejected side table，并调用 `AuditComponentContext` / `AuditCollector` 根据 `drop_reason`、`group_by` 等统一计算 counts、samples 和 group summary。
+- component-authored：复杂组件在内部通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留靠近该组件业务条件的 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 typed event 让这些字段更直接地暴露给顶层用户。
+
+无论哪种生成方式，组件级 summary 都必须遵守统一顶层字段；业务专属信息应放入 `metadata`，而不是新增不稳定顶层字段。
 
 因此，audit 的扩展性不应来自“谁都能扩展 summary 顶层 schema”，而应来自受控的 `metadata` 与结构化事件语义。模板函数负责保护公共契约；component/step 负责决定哪些业务事实需要进入 metadata、`DropEvent` 或未来的 audit event。
 

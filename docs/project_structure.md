@@ -216,7 +216,9 @@ helixpipe/pipelines/
 
 `compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是观察流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditTrail`，通常不应追加 data-change audit step。
 
-同一 stage 下可以存在多个 pipeline。`physical_graph`、`augmented_graph`、`task_graph`、`feature` 是数据语义层或产物层，不等于唯一固定流程。若需要复用 step 级编排，优先新增或调整 pipeline；若需要跨场景复用底层逻辑，优先抽到 component / capability，而不是让 step 脱离所属 stage / pipeline 的 audit 坐标和 overview projection。
+`physical_graph`、`augmented_graph`、`task_graph`、`feature` 不再作为通用架构层级里的 `stage` 概念使用。它们应按语境理解为 data layer、artifact layer、diagnostics target 或 pipeline family，不等于唯一固定流程。
+
+同一个 data layer / artifact layer 下可以存在多个 pipeline。若需要复用 step 级编排，优先新增或调整 pipeline；若需要跨场景复用底层逻辑，优先抽到 component / capability，而不是让 step 脱离所属 pipeline family、data layer、audit 坐标和 overview projection。
 
 ### Audit ownership
 
@@ -282,7 +284,7 @@ audit 的命名应避免和 diagnostics target 混淆：
 
 如果某个 step 内没有多个独立责任来源，就保留一个 component 即可。不要把连续的子流程强行塞进 `component_summaries`；例如 task graph 阶段中的 split、negative sampling、train graph build 和 export 通常应是不同 `pipeline_step`，而不是一个 `build_task_graph` step 下的多个 component。
 
-主数据流不应长期携带 dropped records。各阶段可以产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后由 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；复杂组件也可以通过统一模板 / 工厂函数生成组件级 summary 来保留自身业务 metadata。diagnostics 消费 `AuditTrail` / summary 结构，而不是直接读取临时 DataFrame。
+主数据流不应长期携带 dropped records。Component 或 step 可以在自身内部产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后调用 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；复杂 component 也可以通过统一模板 / 工厂函数生成组件级 summary 来保留靠近该组件业务条件的 metadata。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。diagnostics 和未来 view API 可以消费 `AuditTrail` / summary / metadata 结构，而不是直接读取临时 DataFrame。
 
 长期来看，audit 内部也应遵循 SSOT 与分层原则。`AuditEvent` / `DropEvent` / `ChangeEvent` 是事实层；`drop_reason_counts`、`output_group_counts`、`dropped_group_counts` 等是常用 materialized views；Markdown/JSON/report 是展示层。当前第一版先保留预聚合字段以降低接入成本，暂不引入独立 `AuditView` 或声明式 audit query。
 
