@@ -32,6 +32,7 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 - [ ] [AGENTS.md](../AGENTS.md)
 - [ ] [docs/glossary.md](glossary.md)
 - [ ] [docs/project_structure.md](project_structure.md)
+- [ ] [docs/research_positioning.md](research_positioning.md)
 - [ ] [docs/review_ledger.md](review_ledger.md)
 
 源码：
@@ -84,10 +85,28 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 
 ## 停车场
 
-- [ ] 判断 `AugmentedGraph` / `TaskGraph` 的 glossary 改动是否保留、讨论后修订，
-  或回退到之前的稳定定义。
+- [ ] 继续讨论 protocol / fold-conditioned pruning 的具体粒度、规则与复杂度。
   是否阻塞当前 diff：否
-  下一步：先讨论，不继续直接改文档。
+  已记录：`biology-aware`、`graph-aware`、`experiment-aware` 是始终存在、
+  逐层落实的约束层；physical graph 阶段应区分 record processing、
+  initial physical graph、diagnostics / repair / pruning、finalized physical graph。
+  已记录：global physical graph 的 graph-health pruning 应保守，复杂修剪主要落在
+  protocol / fold-conditioned view；augmentation 应区分全局候选资产和模型可见
+  materialization，后者必须服从 split / fold / holdout / leakage policy。
+  已记录：任意两个 graph view 之间应优先复用通用 `GraphViewSnapshot` /
+  `GraphViewDelta` 对比机制，再按比较对象使用不同解释模板。
+  已记录：随机 seed 需要声明用途；用于设计 / 调试 / policy tuning 的 seed
+  应与最终评估 seed 区分，policy 应在 final multi-seed evaluation 前冻结。
+  已记录：graph artifact manifest 应引用 diagnostics snapshot，diagnostics 是
+  graph artifact metadata 和 repair/prune policy 输入的 SSOT；repair/prune 应输出
+  可追踪的 repair plan。
+  已记录愿景：固定 seed / fold / policy 的 graph view run 可形成 meta-analysis 数据，
+  用于研究 graph diagnostics、augmentation/pruning policy 与最终模型表现之间的关系；
+  未来可支持 policy learning，但需要防止 meta-overfitting。
+  已记录：`docs/research_positioning.md` 用于保存项目愿景、生态位和驱动力；
+  它不是 API 契约或短期实现计划。
+  下一步：继续讨论具体诊断指标、解释模板、以及哪些修剪规则应是 global、
+  protocol-conditioned 或 fold-local；seed role / usage 的字段名与 schema 另行斟酌。
 
 - [ ] 判断 `prepare_physical_graph` standalone 调用是否应该创建 local
   `AuditTrail`，还是继续在调用方未传入时返回 `audit_trail=None`。

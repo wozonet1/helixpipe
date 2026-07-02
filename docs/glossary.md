@@ -239,11 +239,63 @@ normalization_params
 
 其中 `normalization_strategy` 未来应来自配置中注册的 normalizer 名称。
 
+## Awareness Layers / 约束层
+
+`biology-aware`、`graph-aware` 和 `experiment-aware` 不是三个互斥阶段，
+而是 HelixPipe 从一开始就同时携带的三层约束。Pipeline 的阶段化不是把
+三者分配给不同阶段，而是按依赖顺序逐步把它们落实为可检查、可审计的产物。
+
+`biology-aware` 是基础约束：record、entity 和 relation 首先必须在生物语义、
+化学语义或数据源语义上可信，否则后续图结构和实验协议都会建立在错误对象上。
+
+`graph-aware` 依赖 biology-aware。它关注这些可信 record 是否能形成健康的整体图，
+例如节点/边规模、连通性、degree、hub、isolated node、edge type 分布和数据源贡献。
+在 record processing 早期，整体图对象尚未真正形成，因此 graph-aware 主要通过
+audit 的持续统计流和 diagnostics 的图视图预备出来，而不应过早支配 record 丢弃。
+
+`experiment-aware` 依赖 biology-aware 和 graph-aware。它关注模型在某个任务中被允许
+看见什么，以及 fold、split、label scope、candidate pool、negative sampling、
+cold-start 和 leakage policy 是否构成公平实验。它在 physical graph 之前已经作为
+潜在约束存在，但主要在 task graph / split / sampling 阶段显性落实。
+
+因此，HelixPipe 的主线可以理解为：
+
+```text
+biology-aware record grounding
+  -> graph-aware graph construction and diagnostics
+  -> experiment-aware fold/view construction
+```
+
+这不是视角替换，而是约束层递进：后者以前者为前提，前者也因后续实验目标而被要求更
+可追踪、更可诊断。
+
 ## Physical Graph
 
 `Physical Graph` 指经过 Processor、IDMapper、RelationRecord 过滤、EdgeOntology 路由和基础 score 处理后得到的物理底图。
 
 它是任务切分之前的可信图资产，用于后续 split、label generation、diagnostics 和 export。概念上，physical graph 最适合由 `ResolvedEdge` 视图表达，而不是直接由尚未路由的 `RelationRecord` 表达。
+
+在物理图阶段需要区分 record processing 和 graph object 两个状态：
+
+- 在 diagnostics 之前，主要操作对象仍是 record / entity / relation record。此时系统可以
+  是 graph-aware 的，但整体图还不能被当作已经稳定存在的研究对象。
+- 当 record 被拼装为可诊断的图时，框架中第一次声明并构造出 initial physical graph。
+  从这里开始，degree、hub、连通性、component 等图论视角才有明确对象。
+- diagnostics 之后可以进行 graph repair / pruning。这一步允许基于图论诊断删减或修正
+  图结构，但仍不应加入相似边等建模增强边。
+- 经过 diagnostics / repair / pruning 后的图，才是 finalized physical graph，也就是
+  task graph construction 的稳定输入。
+
+Global physical graph 的修剪应保守。它主要删除所有实验协议都共享的无效对象或不可用对象，
+例如非法 entity、无法路由的 relation、无效 score、无法 canonicalize 的 identity，
+或明显不会被任何后续任务使用的孤立对象。复杂的 graph-health pruning 不应默认落在
+global physical graph 上，因为 full physical graph 的第一职责是作为所有 protocol / fold
+共享的完整、可信、record-grounded 底层事实图，而不是直接成为最适合训练的图。
+
+如果某个 CV protocol、holdout policy 或 fold view 需要进一步保持图健康，应优先通过
+protocol / fold-conditioned view 表达。也就是说，底层完整 physical graph 不被删除或改写；
+诊断、修剪和修复计划作用在由 protocol / fold 投影出的可见图 view 上，并以 mask、
+repair plan、repair reason 和 policy id 保留 provenance。
 
 Physical graph 应满足一个重要不变量：
 
@@ -281,6 +333,17 @@ derived_by = drug_similarity_builder
 
 从 physical graph 到 augmented graph 的过程可能新增大量边，也可能过滤派生候选边，因此通常需要 audit。是否需要单独 diagnostics 取决于增强规模和用途：如果增强边显著改变图结构，应运行 augmented graph diagnostics；如果只是轻量补充，可以只保留 audit summary。
 
+增强关系需要区分 candidate 和模型可见 materialization。全局层可以计算、缓存和诊断
+augmentation candidates，例如相似度分布、候选边 degree 风险、hub 风险和来源覆盖；
+但只要增强边会进入模型 message-passing graph 或改变模型可见世界，其 materialization
+就应服从 split、fold、holdout 和 leakage policy。换句话说，可以有全局增强候选资产，
+但模型可见增强边应由 experiment-aware 的 protocol / fold-conditioned view 决定。
+
+与 physical graph 类似，augmented graph 的复杂 graph-health pruning 也应优先发生在
+protocol / fold-conditioned augmented view 上，而不是直接改写全局增强候选资产。这样既能
+诊断增强边对整体结构的潜在影响，也能避免在 CV2 / CV3 / CV4 等协议下让 test entity 或
+test-side structure 通过增强边进入训练可见图。
+
 相似性边、共表达边等增强边应理解为 entity-semantic derived edges。它们不是原始 relation record，也不应伪装成实验事实；但它们仍然来自实体属性、生物学语义或化学语义，而不是单纯为了图论拓扑而生成的边。
 
 Augmented graph 不应表达 train / test role、fold、negative label、mask 或 evaluation scope。这些属于 task graph。
@@ -297,10 +360,169 @@ Task graph 不应改变 physical facts 的有效性。它应通过 split、mask�
 
 Task graph 也不应被理解为只在纯图论节点/边上操作。任务切分可以继续依赖 relation record、entity ontology 和 provenance，例如 `evaluation_scope`、`pool_scope`、`source_dataset`、node category、relation type 和 cold-start entity set。换句话说，task graph 是从 record/entity 事实主轴派生出的实验视图，而不是把前面的生物学语义压扁成拓扑后再操作。
 
-如果任务图需要使用增强边，有两种合法路径：
+如果任务图需要使用增强边，应先区分全局候选和 fold 可见边。全局 augmentation candidates
+可以作为 graph-aware diagnostics 的对象；但只要某条增强边会进入训练图、message passing
+或改变模型可见世界，它就属于 experiment-aware 的 materialization 问题，应由当前 protocol /
+fold view 决定是否可见。
 
-- 增强边是任务无关的建模资产：先构造 `AugmentedGraph`，再从 augmented graph 生成 task graph。
-- 增强边只为某个任务或 fold 临时存在，并且受到 split / leakage 约束：把它作为 task graph step 的产物，不把它提升为通用 augmented graph。
+因此，`TaskGraph` 可以消费全局增强候选资产，但不应默认消费一个已经无条件 materialized
+的全局 augmented graph。对于 CV2 / CV3 / CV4、cold-start 或其他 holdout 协议，增强边
+是否进入训练可见图，应与 split / leakage policy、protocol-conditioned diagnostics 和
+fold-conditioned repair plan 一起决定。
+
+## Graph View Snapshot / Delta
+
+`GraphViewSnapshot` 指任意图视图在某一时刻的诊断快照。只要 physical graph、
+global augmentation candidates、fold augmented view、pruned view 或 task graph 能投影成
+同一套 graph view schema，就可以生成 snapshot 并进行对比。
+
+典型 snapshot 字段包括：
+
+```text
+view_id, graph_stage, protocol_id, fold_id,
+node_count, edge_count,
+node_type_counts, edge_type_counts, source_dataset_counts,
+component_metrics, degree_metrics, hub_table, isolated_node_count
+```
+
+`GraphViewDelta` 指两个 graph view snapshots 之间的差异。它应尽量复用同一个比较引擎，
+而不是为 `PhysicalGraph -> GlobalAugmentationCandidates`、`GlobalAugmentationCandidates
+-> FoldAugmentedView`、`FoldAugmentedView before pruning -> after pruning` 分别写不同逻辑。
+
+典型 delta 字段包括：
+
+```text
+left_view_id, right_view_id,
+node_delta, edge_delta,
+node_type_delta, edge_type_delta, source_delta,
+component_delta, degree_delta,
+hub_changes,
+nodes_added_or_hidden, edges_added_or_hidden,
+edges_changed_role, blocked_edges_by_policy,
+repair_reason_counts
+```
+
+HelixPipe 的 graph view delta 不应只比较拓扑，还应利用 provenance 与 audit 追踪能力解释
+变化来源，例如：
+
+- 哪些 `source_dataset` 的边在 protocol / fold view 中被屏蔽。
+- 哪些 augmentation policy 或 `derived_by` 来源造成 hub 风险。
+- 哪些 node category、edge type 或 base relation 受 pruning 影响最大。
+- 哪些增强候选在 CV2 / CV3 / CV4 中无法合法进入训练可见图。
+- 最终 fold view 与 full physical graph 相比，是否仍保持主要语义结构。
+
+底层 `GraphViewDelta` 引擎可以通用，但解释模板应随比较对象变化：
+
+- `PhysicalGraph -> GlobalAugmentationCandidates`：解释 augmentation candidate 对事实底座的潜在结构影响。
+- `GlobalAugmentationCandidates -> FoldAugmentedView`：解释 protocol / leakage policy 让多少增强候选仍然合法可见。
+- `FoldAugmentedView before pruning -> after pruning`：解释 repair / pruning 对图健康的控制效果。
+- `FoldAugmentedView fold_i -> fold_j`：解释 fold-to-fold 结构稳定性。
+- `PhysicalGraph -> final fold view`：解释最终训练图与原始事实底座之间的距离和 provenance。
+
+## Graph Artifacts / Diagnostics / Repair
+
+Physical graph、global augmentation candidates、protocol / fold-conditioned view 和
+repair plan 都应被视为可复用 graph artifacts。尤其是 physical graph 和 global
+augmentation candidates，它们通常是反复尝试不同 diagnostics、augmentation materialization
+或 pruning policy 的稳定 checkpoint。
+
+Graph artifact 的 manifest 不应重复维护一套临时统计逻辑。它应主要记录索引和 lineage：
+
+```text
+artifact_id, artifact_type, schema_version,
+input_artifact_ids,
+config_hash, policy_hash,
+diagnostics_snapshot_id,
+repair_plan_id,
+audit_trail_id
+```
+
+具体的节点/边规模、degree、component、hub、source contribution、edge type 分布等元信息，
+应以 `DiagnosticsSnapshot` 为 SSOT。换句话说，diagnostics 不只是报告展示层，它也是 graph
+artifact metadata 的主要来源。
+
+`RepairPolicy` / `PrunePolicy` 应优先消费 diagnostics view，而不是各自临时扫描原始图。
+给定同一个 artifact、diagnostics snapshot 和 policy config，应能确定性地产生同一个
+`RepairPlan`。典型 repair plan 内容包括：
+
+```text
+policy_id, policy_version,
+node_visible_mask, edge_visible_mask,
+repair_reason, affected_counts,
+diagnostics_before_id, diagnostics_after_id
+```
+
+这样可以形成内聚闭环：
+
+```text
+GraphArtifact
+  -> DiagnosticsSnapshot
+  -> RepairPolicy / PrunePolicy
+  -> RepairPlan
+  -> GraphViewArtifact
+  -> GraphViewDelta
+```
+
+这个原则的目的，是让 diagnostics 成为观测接口，让 repair/prune 成为可解释控制动作，
+让 artifact dump 成为可复现的实验资产，而不是让每个模块各自重新解释图结构。
+
+## Graph View Meta-Analysis / 图视图元分析愿景
+
+长期来看，HelixPipe 可以把每次固定 seed、固定 fold、固定 policy 的训练 run 变成一条
+可分析样本：
+
+```text
+(graph diagnostics, augmentation policy, pruning policy, fold protocol)
+  -> model performance
+```
+
+这意味着研究对象不只是“某个模型在某个数据集上的分数”，还可以是“什么样的 graph view
+条件让模型有效或失效”。例如：
+
+- 相似边比例、hub 风险、largest component ratio 与 DTI 指标之间是否有关。
+- CV2 / CV3 下 augmentation candidates 的 fold survivability 是否解释性能差异。
+- pruning 是提升了泛化，还是删掉了困难样本。
+- 不同 seed / fold 的 graph diagnostics 是否解释模型方差。
+- 哪些 source dataset、node category 或 edge type 的贡献在健康图视图中稳定有益。
+
+这一愿景可以支持未来的 policy learning 或 AI-assisted graph construction：给定 physical
+graph / augmentation candidate diagnostics，推荐 augmentation threshold、hub cap、
+pruning rule 或 fold-safe materialization strategy。
+
+这只是长期研究方向，不应成为近期实现负担。若未来实现，也必须避免 meta-overfitting：
+policy recommender 的开发数据、验证数据和最终报告数据应区分，不能用同一批 final
+performance 无限调策略。
+
+## Seed Usage / 随机种子用途
+
+在 fold、augmentation diagnostics 和 pruning policy 的设计中，随机种子同时可能承担两种
+不同职责：
+
+- 作为固定工作台，帮助研究者稳定复现某个 graph view、观察 diagnostics、调整
+  augmentation / pruning policy。
+- 作为最终评估的一部分，通过多个不同 split seeds 证明结论不是某个偶然划分的产物。
+
+这两个职责应在 manifest、audit 或 diagnostics metadata 中显式声明，而不是只记录一个裸
+`seed`。字段命名和 schema 可以后续再定，但原则上应能区分“用于设计 / 调试 / 策略选择的
+seed”和“用于最终评估报告的 seed”。
+
+根据固定 seed 的 graph diagnostics 调整 graph construction policy 是可以接受的，但应记录
+这些 seeds 参与了策略设计。最终科研结论应在 policy 冻结后，通过未参与调参或另行声明的
+evaluation seeds 重新评估。尤其不应根据 final evaluation seeds 的 test performance 反向调
+augmentation threshold、hub cap、pruning rule 或其他 policy。
+
+因此，HelixPipe 的可复现记录应逐步覆盖：
+
+```text
+seed,
+seed usage / role,
+policy version,
+policy frozen status,
+whether graph diagnostics were used for policy tuning,
+whether test performance was used for policy tuning
+```
+
+核心原则是：随机种子本身不是问题，未声明 seed 的用途和调参关系才会削弱泛化声明。
 
 ## Processor
 
