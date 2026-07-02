@@ -4,6 +4,37 @@
 
 ---
 
+## Abstraction Layers / 抽象层级
+
+HelixPipe 中常见处理对象按抽象层级区分为 `Core Object`、`Capability`、`Component`、`Step` 和 `Pipeline`。它们不是严格的继承体系，而是代码放置、审计责任和用户可编程接口的分层原则。
+
+原则上，每一层对下一层应尽量只做编排和契约收束，而不是重新实现下一层细节：
+
+```text
+Capability -> Component -> Step -> Pipeline
+        Core Object 被 Component / Step 共享使用或产出
+```
+
+`Core Object` / 核心对象指长生命周期、持有状态或身份映射的领域对象，通常是多个 component / step 的共享依赖或产物。例：`IDMapper`、`InteractionStore`、`SelectorExecutor`、`StructureProvider`。
+
+`Capability` / 基础能力指可复用的函数、算法、外部库适配或轻量服务。它提供底层能力，但不直接代表用户可理解的审计责任来源，因此默认不生成 audit summary。例：SMILES canonicalization、molecular property calculation、UniProt accession format check。
+
+`Component` / 业务组件指面向一个审计责任来源的业务处理单元。它调用 capability，消费或产生 core object / DataFrame / 领域数据，并从这一层开始承担审计职责：需要时应返回 `data` 和 `AuditComponentSummary`。例：`MoleculeEntityValidator`、`ProteinEntityValidator`、`BackgroundLeakageFilter`。
+
+`Step` / 流程步骤指一个用户可理解的审计问题或编译动作。它编排一个或多个 component，生成 `StepResult` / `AuditStepSummary`。例：`validate_entities`、`split_records`。
+
+`Pipeline` / 流程指串联多个 step 的高阶编排层。它负责 run-level context、`AuditTrail` 生命周期、产物落盘和可选 diagnostics 调度；不应长期承载某个 step 内部的 component 细节。
+
+`Component` 的第一性质是 audit responsibility unit，而不是普通代码复用单元。判断一个对象是否是 component，优先看它是否处在 record / entity / graph / task compilation 的研究对象生命周期内，是否会读入、过滤、改写、归一化、采样、切分或解释一批研究对象，以及用户是否需要知道它保留了什么、丢弃了什么、为什么。
+
+`Step` 和 `Pipeline` 的第一性质是编排器。它们也会产生 `AuditStepSummary` 或管理 `AuditTrail`，但通常不应成为新的事实来源；step summary 更像 component summaries 面向用户的 overview projection，pipeline 则负责 run-level 生命周期和顺序。
+
+一个 stage 可以包含多个 pipeline。`physical_graph`、`augmented_graph`、`task_graph`、`feature` 等 stage 更接近数据语义层或产物层，不等于单一固定流程。不同项目、输入来源或实验协议可以在同一 stage 下定义不同 pipeline。
+
+Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 stage / pipeline 的 audit 坐标和 overview projection。
+
+`Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditComponentSummary`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
+
 ## Entity
 
 `Entity` 指进入 HelixPipe 的外部科研对象身份，例如 PubChem CID、UniProt ID、疾病 ID、通路 ID 等。
@@ -228,6 +259,8 @@ Physical graph 应满足一个重要不变量：
 
 `Augmented Graph` 指在 finalized physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
 
+当一个步骤改变的是“模型可看到哪些额外图事实或派生关系”时，应优先归入 augmented graph，而不是 task graph。它的主语是图事实 / 派生事实本身，例如新增 drug similarity edge、protein similarity edge、pathway membership edge、co-expression edge 或其他实体语义增强边。
+
 它用于表达这类场景：
 
 ```text
@@ -250,21 +283,32 @@ derived_by = drug_similarity_builder
 
 相似性边、共表达边等增强边应理解为 entity-semantic derived edges。它们不是原始 relation record，也不应伪装成实验事实；但它们仍然来自实体属性、生物学语义或化学语义，而不是单纯为了图论拓扑而生成的边。
 
+Augmented graph 不应表达 train / test role、fold、negative label、mask 或 evaluation scope。这些属于 task graph。
+
 ## Task Graph
 
 `Task Graph` 指面向某个具体实验任务或 split 产出的图，例如 fold 内训练图、cold-start 训练图、evaluation scope 对应的图。
 
 它强调任务语义和泄漏控制，不应与 physical graph 或 augmented graph 混同。
 
+当一个步骤改变的是“同一批 graph / relation facts 在某个实验任务中如何被使用”时，应优先归入 task graph，而不是 augmented graph。它的主语是实验视图，例如 train graph、test labels、negative samples、fold assignment、cold-start entity set、evaluation scope、pool scope、mask 和 usage role。
+
 Task graph 不应改变 physical facts 的有效性。它应通过 split、mask、fold、usage role、label、negative sampling 等字段表达“某条边在当前任务中如何被使用”，而不是从 physical graph 中删除事实。
 
 Task graph 也不应被理解为只在纯图论节点/边上操作。任务切分可以继续依赖 relation record、entity ontology 和 provenance，例如 `evaluation_scope`、`pool_scope`、`source_dataset`、node category、relation type 和 cold-start entity set。换句话说，task graph 是从 record/entity 事实主轴派生出的实验视图，而不是把前面的生物学语义压扁成拓扑后再操作。
+
+如果任务图需要使用增强边，有两种合法路径：
+
+- 增强边是任务无关的建模资产：先构造 `AugmentedGraph`，再从 augmented graph 生成 task graph。
+- 增强边只为某个任务或 fold 临时存在，并且受到 split / leakage 约束：把它作为 task graph step 的产物，不把它提升为通用 augmented graph。
 
 ## Processor
 
 `Processor` 是外部数据源接入器，负责把原始数据翻译成 HelixPipe 的 canonical schema。
 
 Processor 应尽量只处理数据源特定逻辑，不应侵入 IDMapper、InteractionStore、split 或 diagnostics 的核心职责。
+
+从抽象层级看，Processor 是 source-facing component family：它处在 record / 生物语义视角内，会决定哪些 raw rows 进入 canonical records，因此属于需要审计的 component。它可以在目录上单独归入 ingestion / source 接入区域，因为用户更可能新增、修改或配置 processor，而且 processor 需要频繁面对外部 schema、provenance 和数据源版本。
 
 ## Entity Enrichment Provider
 
@@ -406,6 +450,27 @@ export_task_artifacts
 ```
 
 通常应是多个 step；它们不应只是因为在同一个函数中顺序执行，就被压进同一个 `build_task_graph` step 的 component 列表。
+
+## ComponentResult / StepResult
+
+`ComponentResult` 和 `StepResult` 是 component / pipeline step 返回值的轻量字段契约。它们不要求继承统一基类，但应优先暴露两个稳定字段：
+
+```text
+data
+audit_summary
+```
+
+`data` 保存业务产物，形状由当前 component 或 step 自己定义。例如 entity validator component 的 `data` 可以是 valid mask 或 valid indices；task split step 的 `data` 可以是 train graph store、train labels store、test store 和 cold-start context。
+
+`audit_summary` 保存标准审计产物。component result 的 `audit_summary` 应是 `AuditComponentSummary`；step result 的 `audit_summary` 应是 `AuditStepSummary`。
+
+这个契约的目的不是提前抽象复杂泛型，而是让上层 pipeline 能稳定地区分业务流和审计流：
+
+- 上层从 `data` 取得继续编译所需的业务对象。
+- 上层从 `audit_summary` 取得可追加到 `AuditTrail` 或可被 step builder 聚合的审计对象。
+- audit 不应污染业务主数据；rejected side table、`drop_reason` 和 samples 可以在 component/step 内部临时存在，用于生成 summary 后从主路径移除。
+
+若 result 还需要携带 fold、view、seed 或生命周期上下文，可以额外添加明确命名的 context 字段，例如 `fold_context`。这些上下文不应替代 `data` / `audit_summary` 两个主字段。
 
 ## AuditTrail
 

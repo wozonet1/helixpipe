@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from helixpipe.configs.knowledge_graph import (
+from helixpipe.configs.graph_ontology import (
     build_routing_table,
 )
 from helixpipe.typing import (

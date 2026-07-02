@@ -4,6 +4,7 @@ import json
 import shutil
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
 
@@ -11,9 +12,17 @@ import hydra
 import numpy as np
 import pandas as pd
 import torch
+from omegaconf import OmegaConf
 
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
+from helixpipe.diagnostics import AuditComponentSummary
+from helixpipe.pipelines.compilation.physical_graph_pipeline import (
+    ValidateEntitiesData,
+    ValidateEntitiesStepResult,
+    build_validate_entities_audit_summary,
+    run_validate_entities_step,
+)
 from helixpipe.pipelines.main_pipeline import prepare_physical_graph, process_data
 
 # 导入所有需要的真实模块
@@ -66,14 +75,142 @@ class TestMainPipeline(unittest.TestCase):
         self.assertIsNone(result.relation_store)
         self.assertIsNone(result.valid_entities_df)
 
+    def test_validate_entities_audit_summary_uses_step_overview_counts(self):
+        enriched_df = pd.DataFrame(
+            {
+                "entity_id": [101, 102, "P05067"],
+                "entity_type": ["drug", "drug", "protein"],
+            }
+        )
+        valid_df = enriched_df[enriched_df["entity_id"].isin([101, "P05067"])]
+        molecule_summary = AuditComponentSummary(
+            data_layer="relation_record",
+            pipeline_step="validate_entities",
+            component="MoleculeEntityValidator",
+            input_count=2,
+            output_count=1,
+            dropped_count=1,
+            drop_reason_counts={"failed_molecule_validation": 1},
+        )
+        protein_summary = AuditComponentSummary(
+            data_layer="relation_record",
+            pipeline_step="validate_entities",
+            component="ProteinEntityValidator",
+            input_count=1,
+            output_count=1,
+            dropped_count=0,
+        )
+
+        summary = build_validate_entities_audit_summary(
+            component_summaries=[molecule_summary, protein_summary],
+            enriched_df=enriched_df,
+            valid_df=valid_df,
+        )
+
+        self.assertEqual(summary.input_count, 3)
+        self.assertEqual(summary.output_count, 2)
+        self.assertEqual(summary.dropped_count, 1)
+        self.assertEqual(summary.data_layer, "relation_record")
+        self.assertEqual(summary.pipeline_step, "validate_entities")
+        self.assertEqual(len(summary.component_summaries), 2)
+        self.assertEqual(summary.metadata["view_kind"], "entity_validation_overview")
+
+    @patch(
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.ProteinEntityValidator"
+    )
+    @patch(
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.MoleculeEntityValidator"
+    )
+    def test_validate_entities_step_dispatches_by_node_ontology_category(
+        self, mock_molecule_cls, mock_protein_cls
+    ):
+        cfg = OmegaConf.create(
+            {
+                "knowledge_graph": {
+                    "node_ontology": {
+                        "drug": {"category": "molecule", "priority": 0},
+                        "enzyme": {"category": "protein", "priority": 10},
+                        "disease": {"category": "disease", "priority": 30},
+                    }
+                }
+            }
+        )
+        enriched_df = pd.DataFrame(
+            {
+                "entity_id": ["D1", "E1", "X1"],
+                "entity_type": ["drug", "enzyme", "disease"],
+                "structure": ["CCO", "MKTLL", None],
+            }
+        )
+
+        def validation_result(df, component):
+            return SimpleNamespace(
+                data=SimpleNamespace(
+                    valid_mask=pd.Series(True, index=df.index, dtype=bool)
+                ),
+                audit_summary=AuditComponentSummary(
+                    data_layer="relation_record",
+                    pipeline_step="validate_entities",
+                    component=component,
+                    input_count=len(df),
+                    output_count=len(df),
+                    dropped_count=0,
+                ),
+            )
+
+        mock_molecule_cls.return_value.validate.side_effect = lambda df: (
+            validation_result(df, "MoleculeEntityValidator")
+        )
+        mock_protein_cls.return_value.validate.side_effect = lambda df: (
+            validation_result(df, "ProteinEntityValidator")
+        )
+
+        result = run_validate_entities_step(enriched_df, cast(AppConfig, cfg))
+
+        molecule_df = mock_molecule_cls.return_value.validate.call_args.args[0]
+        protein_df = mock_protein_cls.return_value.validate.call_args.args[0]
+        self.assertEqual(molecule_df["entity_type"].tolist(), ["drug"])
+        self.assertEqual(protein_df["entity_type"].tolist(), ["enzyme"])
+        self.assertEqual(
+            result.data.valid_entities_df["entity_id"].tolist(), ["D1", "E1"]
+        )
+        self.assertEqual(result.audit_summary.input_count, 3)
+        self.assertEqual(result.audit_summary.output_count, 2)
+        self.assertEqual(result.audit_summary.dropped_count, 1)
+
+    def test_validate_entities_step_requires_dti_entity_categories(self):
+        cfg = OmegaConf.create(
+            {
+                "knowledge_graph": {
+                    "node_ontology": {
+                        "drug": {"category": "molecule", "priority": 0},
+                        "protein": {"category": "protein", "priority": 10},
+                    }
+                }
+            }
+        )
+
+        cases = [
+            pd.DataFrame({"entity_id": ["D1"], "entity_type": ["drug"]}),
+            pd.DataFrame({"entity_id": ["P1"], "entity_type": ["protein"]}),
+        ]
+
+        for enriched_df in cases:
+            with self.subTest(entity_types=enriched_df["entity_type"].tolist()):
+                with self.assertRaisesRegex(ValueError, "requires both molecule"):
+                    run_validate_entities_step(enriched_df, cast(AppConfig, cfg))
+
     # 使用 @patch 装饰器来模拟所有外部和耗时的调用
     @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
     @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.validate_and_filter_entities"
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.run_validate_entities_step"
     )
     def test_end_to_end_pipeline_with_brenda(
-        self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
+        self,
+        mock_validate_entities_step,
+        mock_extract_features,
+        mock_structure_provider_cls,
     ):
         print(
             "\n"
@@ -143,12 +280,24 @@ class TestMainPipeline(unittest.TestCase):
             print(
                 f"--- [SMART MOCK] {len(validated_df)} / {len(enriched_entities_df)} entities passed mock validation."
             )
-            return validated_df
+            return ValidateEntitiesStepResult(
+                data=ValidateEntitiesData(valid_entities_df=validated_df),
+                audit_summary=build_validate_entities_audit_summary(
+                    component_summaries=[],
+                    enriched_df=enriched_entities_df,
+                    valid_df=validated_df,
+                ),
+            )
 
-        mock_validate_entities.side_effect = smart_validation_mock
+        mock_validate_entities_step.side_effect = smart_validation_mock
         # a. 模拟主入口的调用流程
         processor_outputs = load_datasets(cfg)
-        process_data(cfg, processor_outputs)
+        audit_trail = process_data(cfg, processor_outputs)
+        self.assertTrue(
+            audit_trail.steps_for(
+                data_layer="relation_record", pipeline_step="validate_entities"
+            )
+        )
 
         # --- 3. 验证最终产出物 (以 fold_1 为例) ---
         print("\n--- Verifying pipeline outputs for Fold 1 ---")
@@ -248,10 +397,13 @@ class TestMainPipeline(unittest.TestCase):
     @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
     @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.validate_and_filter_entities"
+        "helixpipe.pipelines.compilation.physical_graph_pipeline.run_validate_entities_step"
     )
     def test_ppi_pipeline_smoke(
-        self, mock_validate_entities, mock_extract_features, mock_structure_provider_cls
+        self,
+        mock_validate_entities_step,
+        mock_extract_features,
+        mock_structure_provider_cls,
     ):
         """Smoke test: STRING PPI edges enter the graph as protein_protein_association."""
         print("\n" + "=" * 80 + "\n--- Running Test: PPI Pipeline Smoke Test ---")
@@ -282,9 +434,17 @@ class TestMainPipeline(unittest.TestCase):
 
         def smart_validation_mock(enriched_entities_df, config):
             valid_mask = enriched_entities_df["structure"].notna()
-            return enriched_entities_df[valid_mask].copy()
+            validated_df = enriched_entities_df[valid_mask].copy()
+            return ValidateEntitiesStepResult(
+                data=ValidateEntitiesData(valid_entities_df=validated_df),
+                audit_summary=build_validate_entities_audit_summary(
+                    component_summaries=[],
+                    enriched_df=enriched_entities_df,
+                    valid_df=validated_df,
+                ),
+            )
 
-        mock_validate_entities.side_effect = smart_validation_mock
+        mock_validate_entities_step.side_effect = smart_validation_mock
 
         # --- 2. 配置: 加载 stringdb 辅助数据, 启用 PPI 边 ---
         cfg = self._get_test_config(

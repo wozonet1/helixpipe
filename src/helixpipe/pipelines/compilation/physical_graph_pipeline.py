@@ -4,14 +4,26 @@ from typing import Optional
 
 import pandas as pd
 
+from helixpipe.configs.graph_ontology import node_types_by_category
 from helixpipe.data_processing import (
     IDMapper,
     InteractionStore,
     StructureProvider,
-    validate_and_filter_entities,
+)
+from helixpipe.data_processing.services.components.entity_validation import (
+    MoleculeEntityValidator,
+    ProteinEntityValidator,
+)
+from helixpipe.diagnostics import (
+    AuditComponentSummary,
+    AuditStepContext,
+    AuditStepSummary,
+    AuditTrail,
 )
 from helixpipe.typing import AppConfig, ProcessorOutputs
 from helixpipe.utils import get_path
+
+from .physical_graph_audit import validate_entities_audit_context
 
 logger = logging.getLogger(__name__)
 
@@ -22,11 +34,25 @@ class PhysicalGraphPrepareResult:
     id_mapper: Optional[IDMapper] = None
     relation_store: Optional[InteractionStore] = None
     valid_entities_df: Optional[pd.DataFrame] = None
+    audit_trail: Optional[AuditTrail] = None
     message: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class ValidateEntitiesData:
+    valid_entities_df: pd.DataFrame
+
+
+@dataclass(frozen=True)
+class ValidateEntitiesStepResult:
+    data: ValidateEntitiesData
+    audit_summary: AuditStepSummary
+
+
 def prepare_physical_graph(
-    config: AppConfig, processor_outputs: ProcessorOutputs
+    config: AppConfig,
+    processor_outputs: ProcessorOutputs,
+    audit_trail: Optional[AuditTrail] = None,
 ) -> PhysicalGraphPrepareResult:
     """
     【核心编排器: Stage 1 ~ Stage 5】
@@ -46,17 +72,27 @@ def prepare_physical_graph(
     if raw_entities_df.empty:
         message = "No entities found after aggregation. Halting pipeline."
         logger.warning("\n⚠️  %s", message)
-        return PhysicalGraphPrepareResult(success=False, message=message)
+        return PhysicalGraphPrepareResult(
+            success=False, audit_trail=audit_trail, message=message
+        )
 
     # === STAGE 3: 实体丰富化 ===
     enriched_entities_df = _stage3_enrich_entities(raw_entities_df, config, provider)
 
     # === STAGE 4: 中心化校验 ===
-    valid_entities_df = _stage4_validate_entities(enriched_entities_df, config)
+    validate_result = run_validate_entities_step(enriched_entities_df, config)
+    valid_entities_df = validate_result.data.valid_entities_df
+    if audit_trail is not None:
+        audit_trail.add_step(validate_result.audit_summary)
     if valid_entities_df.empty:
         message = "No entities passed validation. Halting pipeline."
         logger.warning("\n⚠️  %s", message)
-        return PhysicalGraphPrepareResult(success=False, message=message)
+        return PhysicalGraphPrepareResult(
+            success=False,
+            valid_entities_df=valid_entities_df,
+            audit_trail=audit_trail,
+            message=message,
+        )
 
     # === STAGE 5: 最终交互过滤 ===
     valid_entity_ids = set(valid_entities_df["entity_id"])
@@ -73,7 +109,14 @@ def prepare_physical_graph(
     if len(pure_interaction_store) == 0:
         message = "No relation records remained after filtering. Halting pipeline."
         logger.warning(message)
-        return PhysicalGraphPrepareResult(success=False, message=message)
+        return PhysicalGraphPrepareResult(
+            success=False,
+            id_mapper=id_mapper,
+            relation_store=pure_interaction_store,
+            valid_entities_df=valid_entities_df,
+            audit_trail=audit_trail,
+            message=message,
+        )
 
     # ========================================================
     # 快照落盘 (Checkpointing)
@@ -87,6 +130,7 @@ def prepare_physical_graph(
         id_mapper=id_mapper,
         relation_store=pure_interaction_store,
         valid_entities_df=valid_entities_df,
+        audit_trail=audit_trail,
     )
 
 
@@ -167,7 +211,7 @@ def _stage4_validate_entities(
     """
     logger.info("\n--- [Pipeline Stage 4] Validating and filtering entities... ---")
 
-    valid_df = validate_and_filter_entities(enriched_df, config)
+    valid_df = run_validate_entities_step(enriched_df, config).data.valid_entities_df
 
     total_input = len(enriched_df)
     total_valid = len(valid_df)
@@ -184,3 +228,99 @@ def _stage4_validate_entities(
         )
 
     return valid_df
+
+
+def run_validate_entities_step(
+    enriched_df: pd.DataFrame,
+    config: AppConfig,
+    audit_context: Optional[AuditStepContext] = None,
+) -> ValidateEntitiesStepResult:
+    """Validate enriched entities and build the step-level audit overview."""
+
+    context = audit_context or validate_entities_audit_context()
+    validated_indices: list = []
+    component_summaries: list[AuditComponentSummary] = []
+
+    molecule_types = node_types_by_category(config.knowledge_graph, "molecule")
+    molecule_mask = enriched_df["entity_type"].isin(molecule_types)
+    protein_types = node_types_by_category(config.knowledge_graph, "protein")
+    protein_mask = enriched_df["entity_type"].isin(protein_types)
+    _require_dti_entity_categories(molecule_mask, protein_mask)
+
+    molecule_df = enriched_df[molecule_mask]
+    molecule_result = MoleculeEntityValidator(
+        config=config,
+        audit_context=context.for_component("MoleculeEntityValidator"),
+    ).validate(molecule_df)
+    molecule_valid_mask = molecule_result.data.valid_mask
+    validated_indices.extend(molecule_valid_mask[molecule_valid_mask].index.tolist())
+    component_summaries.append(molecule_result.audit_summary)
+
+    protein_df = enriched_df[protein_mask]
+    protein_result = ProteinEntityValidator(
+        config=config,
+        audit_context=context.for_component("ProteinEntityValidator"),
+    ).validate(protein_df)
+    protein_valid_mask = protein_result.data.valid_mask
+    validated_indices.extend(protein_valid_mask[protein_valid_mask].index.tolist())
+    component_summaries.append(protein_result.audit_summary)
+
+    valid_df = enriched_df.loc[validated_indices].copy()
+    return ValidateEntitiesStepResult(
+        data=ValidateEntitiesData(valid_entities_df=valid_df),
+        audit_summary=build_validate_entities_audit_summary(
+            component_summaries=component_summaries,
+            enriched_df=enriched_df,
+            valid_df=valid_df,
+            audit_context=context,
+        ),
+    )
+
+
+def _require_dti_entity_categories(
+    molecule_mask: pd.Series, protein_mask: pd.Series
+) -> None:
+    missing_categories = []
+    if not molecule_mask.any():
+        missing_categories.append("molecule")
+    if not protein_mask.any():
+        missing_categories.append("protein")
+    if missing_categories:
+        missing = ", ".join(missing_categories)
+        raise ValueError(
+            "DTI validate_entities step requires both molecule and protein "
+            f"entity categories; missing: {missing}. Use a dedicated pipeline "
+            "for non-DTI graph compilation."
+        )
+
+
+def build_validate_entities_audit_summary(
+    *,
+    component_summaries: list[AuditComponentSummary],
+    enriched_df: pd.DataFrame,
+    valid_df: pd.DataFrame,
+    audit_context: Optional[AuditStepContext] = None,
+) -> AuditStepSummary:
+    """Build the user-facing entity validation overview projection."""
+
+    context = audit_context or validate_entities_audit_context()
+    return context.from_components(
+        component_summaries=component_summaries,
+        input_count=len(enriched_df),
+        output_count=len(valid_df),
+        dropped_count=max(len(enriched_df) - len(valid_df), 0),
+        metadata={
+            "view_kind": "entity_validation_overview",
+            "entity_type_counts": _value_counts(enriched_df, "entity_type"),
+            "valid_entity_type_counts": _value_counts(valid_df, "entity_type"),
+        },
+    )
+
+
+def _value_counts(dataframe: pd.DataFrame, column: str) -> dict[str, int]:
+    if dataframe.empty or column not in dataframe.columns:
+        return {}
+    return {
+        str(value): int(count)
+        for value, count in dataframe[column].astype(object).value_counts().items()
+    }

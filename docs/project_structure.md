@@ -44,7 +44,7 @@ helixpipe/
 ├── configs/                  # 结构化配置 schema
 ├── data_processing/
 │   ├── datasets/             # Processor：把外部数据接入 canonical schema
-│   └── services/             # IDMapper、InteractionStore、Splitter 等核心服务
+│   └── services/             # Core Object、Capability、Component 等可复用数据处理能力
 ├── diagnostics/              # 一等诊断模块：metrics、reports、renderers、plotting
 ├── features/                 # 节点特征抽取与特征产物管理
 ├── pipelines/                # 高阶流程编排：数据编译 pipeline 与 diagnostics pipeline
@@ -55,12 +55,41 @@ helixpipe/
 └── typing.py
 ```
 
-### 核心服务
+### 数据处理服务分层
+
+`data_processing/services/` 不是单一抽象层。这里会同时出现 `Core Object`、`Capability` 和 `Component`；三者的术语定义以 `docs/glossary.md` 为准。
+
+- `Core Object`：长生命周期、持有状态或身份映射的共享对象，例如 `IDMapper`、`InteractionStore`、`SelectorExecutor`、`StructureProvider`。它们通常是 component / step 的依赖或产物，不默认生成 component summary。
+- `Capability`：可复用的底层能力，例如分子属性计算、SMILES / protein sequence 验证、UniProt accession 格式检查、graph context 转换。它们供 component 调用，默认不承担 audit 责任。
+- `Component`：面向一个审计责任来源的业务处理单元，例如 `MoleculeEntityValidator`、`ProteinEntityValidator`、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`。从这一层开始可以返回 `data` / `audit_summary` 并生成 `AuditComponentSummary`。
+
+`datasets/Processor` 语义上也是 component：它负责 source ingestion，把外部 raw source 转成 canonical records，仍处在 record / 生物语义视角内，应该可审计。它之所以可以独立成 ingestion / source-facing 区域，是因为用户更可能直接新增或修改 processor，并且 processor 需要面对外部 schema、provenance 和数据源版本。
+
+`exporters/` 与 data compilation component 不同。Exporter 是外部接口 / artifact adapter，负责把已经确定的 split、node mapping、label、graph 和 manifest 翻译成 baseline 或下游格式。它可以记录 export manifest 和 artifact metadata，但默认不追加 data-change audit step；record 为什么被保留或丢弃，应由 processor、validator、resolver、splitter 或 sampler 的 audit 解释。
+
+当前第一阶段先收拢 entity validation 相关文件：
+
+```text
+data_processing/services/
+├── capabilities/
+│   ├── molecular_properties.py
+│   ├── structure_validation.py
+│   └── id_validation.py
+├── components/
+│   └── entity_validation.py
+├── filter.py                 # 兼容 re-export
+├── purifiers.py              # 兼容 re-export
+├── id_validation_service.py  # 兼容 re-export
+└── entity_validator.py       # 兼容 re-export
+```
+
+`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 core objects 暂时留在 `services/` 外层，后续应在对应 step/component 化时再迁移，避免把目录重组变成无语义的 import churn。
+
+现有核心对象含义如下：
 
 - `IDMapper`：canonical entity identity 的单一事实来源。它聚合权威实体身份、候选类型和来源信息，并在 finalize 后分配 `LogicID`、确定 graph ontology 类型角色、输出 nodes metadata，供 selector、diagnostics、task split、graph build、label 和 exporter 共同使用。
 - `InteractionStore`：规范化关系记录集合的仓库。它管理 relation records / edge facts，并提供过滤、采样、差集、合并等图数据变换能力。`InteractionStore` 是历史命名，概念上更接近 `RelationRecordStore`。
 - `SelectorExecutor`：执行声明式 selector，让用户不需要写很多过程式代码也能精细控制节点与边集合。
-- `TaskRecordPartitioner` / `EvaluableLabelSplitter` / `BackgroundLeakageFilter`：负责任务记录分区、标签切分、泄漏控制、训练图背景边与标签图的分离。`TaskRecordPartitioner` 负责兜底 `evaluation_scope`，`EvaluableLabelSplitter` 负责兜底 `pool_scope`，因为这两个默认 scope 分别属于它们实际消费的语义。
 - `HeteroGraphBuilder`：把经过验证和切分的 store/materialized data 构造成下游图产物。
 - `LabelGenerator`：生成监督学习所需的正负样本与标签产物。
 
@@ -75,6 +104,8 @@ Baseline adapter 只做格式翻译。
 ```
 
 因此，CV1 / CV2 / CV3、负采样、train / val / test fold、cold-start 泄漏控制、node ID 映射、train graph 与 label edge 分离，都应由 HelixPipe 统一决定和导出。NASNet-DTI、DrugBAN、MolTrans、DeepDTA、iGRLDTI 等 baseline 可以拥有各自的文件布局，但它们应消费同一套 split manifest、fold identity、negative pool 和 node mapping。
+
+Exporter 默认不是 data compilation audit component。到 exporter 阶段时，数据已经从 record / graph compilation 视角进入训练数据或外部接口视角；如果 exporter 发现 schema 或文件格式问题，应记录为 export metadata / manifest validation，而不是通过 `AuditComponentSummary` 重新解释 record 生命周期。
 
 长期目录可以演进为：
 
@@ -185,6 +216,8 @@ helixpipe/pipelines/
 
 `compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是观察流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditTrail`，通常不应追加 data-change audit step。
 
+同一 stage 下可以存在多个 pipeline。`physical_graph`、`augmented_graph`、`task_graph`、`feature` 是数据语义层或产物层，不等于唯一固定流程。若需要复用 step 级编排，优先新增或调整 pipeline；若需要跨场景复用底层逻辑，优先抽到 component / capability，而不是让 step 脱离所属 stage / pipeline 的 audit 坐标和 overview projection。
+
 ### Audit ownership
 
 `AuditTrail` 是一次 data compilation run 的外部上下文，不应由具体 component 或单个 pipeline 私自拥有。
@@ -197,17 +230,13 @@ helixpipe/pipelines/
 - 会追加 audit step 的 compilation pipeline 接收可选 `audit_trail` 参数；如果未传入，说明该 pipeline 被 standalone 调用，可以用 `ensure_audit_trail(...)` 创建本地 trail 并返回。
 - pipeline 可以追加 `AuditStepSummary`，但 component/service 不应持有 `AuditTrail`。
 - pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。context 只自动填充公共坐标字段，不替代 component 的业务判断。
-- `AuditComponentSummary` 是组件级审计事实的标准接口。简单组件可以通过模板 / collector 从 input、output、rejected side table 生成 summary；复杂组件也可以通过统一模板 / 工厂函数生成 component-authored summary，并把业务专属信息放入 `metadata`。
-- summary 的构造入口应逐步收敛到 audit 模板函数 / 工厂函数。component 或 step 可以决定如何调用模板、传入哪些 `metadata`、`DropEvent` 或 side table，但不应在业务代码中自由改写 summary 顶层字段语义。
-- audit 的扩展性主要来自两个地方：受控的 `metadata`，以及足够结构化的 `DropEvent` / audit event 事实层；不应通过随意扩展传递契约顶层字段来表达复杂业务语义。
-- step-level builder 负责收集、规范化和聚合 component summaries，必要时覆盖 step-level counts，并生成 `AuditStepSummary`。普通 step 可以直接使用通用 step 模板；特殊 step 再写薄的 domain-specific builder。
+- `AuditStepSummary`、`AuditComponentSummary`、`DropEvent`、view metadata 和 result 字段契约的语义规则以 `docs/glossary.md` 为准；本文件只说明代码放置和所有权。
 - `data_processing/services/` 是可复用数据处理能力层，也是 audit component 的主要落点；但并非所有 service 都是 component。`InteractionStore`、`IDMapper`、`SelectorExecutor` 这类基础对象通常是 component dependency，不默认生成 component summary。
 - component/service 文件优先使用名词命名，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`；pipeline step 使用动词式命名，例如 `split_records`。当一个 step 需要多个语义 component 时，由 step 显式编排它们的 result 和上下文传递。
 - 具体 step builder 应靠近拥有该语义的 pipeline step，例如 `pipelines/compilation/task_graph/split_records_step.py` 可以知道 fold、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 `leaky_background_edge`。
 - pipeline step 应被视为微型编排器：它对应一个独立动作，负责调用 component/service、接收业务输出和 component summary / component result、生成自己的 `AuditStepSummary`，再把结果交回上层 pipeline。`main_pipeline` 应主要编排 step，而不是长期承载每个 step 的内部执行细节。
 - pipeline step 可以是纯函数式 helper，也可以是有状态对象。简单 step 不需要强制 class 化；需要持有 iterator、cache、component 实例或生命周期 guard 的 step 可以做成薄对象。step state 属于局部编排状态，例如 `EvaluableLabelSplitter` iterator 或下一个 fold index guard；它不应上升为全局 pipeline state。
-- step result 应优先使用一致字段表达业务产物与 audit，例如 `data` / `audit_summary`。若 step 还需要 fold、view 或 seed 等编排上下文，可以额外携带 `FoldContext` 这类 context 对象；pipeline 负责注入 context、追加 trail，但不应再修改已返回 summary 的 metadata。
-- fold 这类平行产物不是 component，而是 step 的 view metadata，例如 `view_kind = fold`、`view_id = fold_1`。
+- step/component result 应使用 `data` / `audit_summary` 字段契约；`data` 的具体形状由拥有该语义的 step/component 自己定义。
 - diagnostics pipeline 默认消费 `AuditTrail`，不生产 data-change audit；若未来需要 diagnostics 自身运行日志，应放在 report metadata 或 diagnostics run metadata，而不是 data compilation audit。
 
 ### `diagnostics`

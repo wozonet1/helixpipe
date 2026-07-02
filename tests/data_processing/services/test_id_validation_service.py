@@ -9,7 +9,7 @@ from omegaconf import DictConfig, OmegaConf
 # 导入您的项目模块
 import helixlib as hx
 from helixpipe.configs import register_all_schemas
-from helixpipe.data_processing.services.id_validation_service import (
+from helixpipe.data_processing.services.capabilities.id_validation import (
     get_human_uniprot_whitelist,
     get_valid_pubchem_cids,
 )
@@ -37,12 +37,10 @@ class TestIDValidationServiceOffline(unittest.TestCase):
         # 加载一个重定向到沙箱的配置
         self.cfg = self._get_test_config()
 
-        # 在内存中清除全局缓存，确保每个测试都重新加载文件
-        # 这需要我们在 id_validation_service.py 中稍微修改一下
-        # 假设我们有一个重置函数：reset_whitelist_cache()
-        from helixpipe.data_processing.services import id_validation_service
+        # 在内存中清除全局缓存，确保每个测试都重新加载文件。
+        from helixpipe.data_processing.services.capabilities import id_validation
 
-        id_validation_service._local_human_uniprot_whitelist = None
+        id_validation._local_human_uniprot_whitelist = None
 
     def tearDown(self):
         """清理沙箱。"""

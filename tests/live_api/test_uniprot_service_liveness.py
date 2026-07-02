@@ -26,7 +26,7 @@ from omegaconf import OmegaConf
 
 # 导入我们项目的真实模块
 import helixlib as hx
-from helixpipe.data_processing.services.id_validation_service import (
+from helixpipe.data_processing.services.capabilities.id_validation import (
     get_human_uniprot_whitelist,
 )
 from helixpipe.utils import register_hydra_resolvers

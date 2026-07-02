@@ -7,7 +7,7 @@ import pandas as pd
 
 import helixlib as hx
 from helixpipe.configs import EntitySelectorConfig
-from helixpipe.configs.knowledge_graph import NodeTypeDefinition
+from helixpipe.configs.graph_ontology import NodeTypeDefinition
 
 # TODO: 考虑解耦
 from helixpipe.typing import (

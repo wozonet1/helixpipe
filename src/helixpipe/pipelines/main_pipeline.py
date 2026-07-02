@@ -38,7 +38,9 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> Audi
     )
 
     # === STAGE 1 ~ 5: 物理底图构建 & 落盘 ===
-    prepare_result = prepare_physical_graph(config, processor_outputs)
+    prepare_result = prepare_physical_graph(
+        config, processor_outputs, audit_trail=audit_trail
+    )
     if not prepare_result.success:
         raise RuntimeError(f"Cannot continue data processing: {prepare_result.message}")
 

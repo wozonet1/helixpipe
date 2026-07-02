@@ -19,7 +19,7 @@ from .data_structure import DataStructureConfig
 from .dataset_collection import DatasetCollectionConfig
 from .diagnostics import DiagnosticsConfig
 from .global_paths import GlobalPathsConfig
-from .knowledge_graph import KnowledgeGraphConfig
+from .graph_ontology import KnowledgeGraphConfig
 from .relations import RelationsConfig
 from .runtime import RuntimeConfig
 from .training import TrainingConfig
@@ -135,7 +135,8 @@ def _validate_completeness() -> None:
             continue
         found_modules.add(f.stem)
 
-    missing_in_app_config = found_modules - defined_fields
+    implementation_modules = {"graph_ontology"}
+    missing_in_app_config = found_modules - defined_fields - implementation_modules
     if missing_in_app_config:
         print("=" * 80)
         print(

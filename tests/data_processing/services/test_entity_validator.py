@@ -6,7 +6,9 @@ from unittest.mock import patch
 import pandas as pd
 from omegaconf import OmegaConf
 
-from helixpipe.data_processing.services.entity_validator import (
+from helixpipe.data_processing.services.components.entity_validation import (
+    MoleculeEntityValidator,
+    ProteinEntityValidator,
     validate_and_filter_entities,
 )
 
@@ -61,7 +63,11 @@ def create_mock_config(global_mw_max=500, bindingdb_mw_max=None, brenda_enabled=
     return OmegaConf.create(conf_dict)
 
 
-class TestEntityValidatorSourceAware(unittest.TestCase):
+def _passed_ids(input_df, result):
+    return set(input_df.loc[result.data.valid_mask, "entity_id"])
+
+
+class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
     def setUp(self):
         # 准备测试数据：包含不同来源、不同分子量的实体
         self.entities_df = pd.DataFrame(
@@ -85,9 +91,11 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
             }
         )
 
-    @patch("helixpipe.data_processing.services.entity_validator.get_valid_pubchem_cids")
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_smiles_structure"
+        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
     )
     def test_source_aware_relaxation(self, mock_validate_smiles, mock_get_cids):
         """
@@ -110,8 +118,8 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         )
 
         # --- 执行测试 ---
-        result_df = validate_and_filter_entities(self.entities_df, cfg)
-        passed_ids = set(result_df["entity_id"])
+        result = MoleculeEntityValidator(config=cfg).validate(self.entities_df)
+        passed_ids = _passed_ids(self.entities_df, result)
 
         print(f"  Passed IDs: {passed_ids}")
 
@@ -149,12 +157,22 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         self.assertIn(
             105, passed_ids, "ID 105 should pass because BRENDA filtering is disabled."
         )
+        self.assertEqual(result.audit_summary.component, "MoleculeEntityValidator")
+        self.assertEqual(result.audit_summary.input_count, 5)
+        self.assertEqual(result.audit_summary.output_count, 4)
+        self.assertEqual(result.audit_summary.dropped_count, 1)
+        self.assertEqual(
+            result.audit_summary.drop_reason_counts,
+            {"failed_molecule_validation": 1},
+        )
 
         print("  ✅ All source-aware logic verified.")
 
-    @patch("helixpipe.data_processing.services.entity_validator.get_valid_pubchem_cids")
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_smiles_structure"
+        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
     )
     def test_global_fallback(self, mock_validate_smiles, mock_get_cids):
         """
@@ -170,20 +188,23 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         # 数据：ID 103 (MW~1100), 来源 bindingdb
         df = self.entities_df[self.entities_df["entity_id"] == 103]
 
-        result_df = validate_and_filter_entities(df, cfg)
+        result = MoleculeEntityValidator(config=cfg).validate(df)
 
         # 结果：应该被过滤，因为 BindingDB 没有配置，回退使用全局 500，而 1100 > 500。
         self.assertTrue(
-            result_df.empty, "ID 103 should fail when BindingDB has no specific config."
+            not result.data.valid_mask.any(),
+            "ID 103 should fail when BindingDB has no specific config.",
         )
         print("  ✅ Global fallback verified.")
 
     @patch(
-        "helixpipe.data_processing.services.entity_validator.calculate_molecular_properties"
+        "helixpipe.data_processing.services.components.entity_validation.calculate_molecular_properties"
     )
-    @patch("helixpipe.data_processing.services.entity_validator.get_valid_pubchem_cids")
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_smiles_structure"
+        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
     )
     def test_disabled_filters_skip_property_calculation(
         self, mock_validate_smiles, mock_get_cids, mock_calc_props
@@ -214,20 +235,20 @@ class TestEntityValidatorSourceAware(unittest.TestCase):
         )
         df = self.entities_df[self.entities_df["entity_id"].isin([101, 102])]
 
-        result_df = validate_and_filter_entities(df, cfg)
+        result = MoleculeEntityValidator(config=cfg).validate(df)
 
-        self.assertEqual(set(result_df["entity_id"]), {101, 102})
+        self.assertEqual(_passed_ids(df, result), {101, 102})
         mock_calc_props.assert_not_called()
 
 
-class TestProteinLayeredValidation(unittest.TestCase):
+class TestProteinEntityValidatorLayeredValidation(unittest.TestCase):
     """测试蛋白质的来源感知分层过滤。"""
 
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+        "helixpipe.data_processing.services.components.entity_validation.validate_protein_structure"
     )
     @patch(
-        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+        "helixpipe.data_processing.services.components.entity_validation.get_human_uniprot_whitelist"
     )
     def test_string_proteins_bypass_whitelist(self, mock_whitelist, mock_structure):
         """纯 STRING 来源的蛋白应跳过白名单，只做格式验证。"""
@@ -257,17 +278,21 @@ class TestProteinLayeredValidation(unittest.TestCase):
             }
         )
 
-        result = validate_and_filter_entities(df, cfg)
-        passed = set(result["entity_id"])
+        result = ProteinEntityValidator(config=cfg).validate(df)
+        passed = _passed_ids(df, result)
         self.assertEqual(passed, {"P05067", "P99999"})  # 两个都应通过
+        self.assertEqual(result.audit_summary.component, "ProteinEntityValidator")
+        self.assertEqual(result.audit_summary.input_count, 2)
+        self.assertEqual(result.audit_summary.output_count, 2)
+        self.assertEqual(result.audit_summary.dropped_count, 0)
         # 白名单不应被调用（因为没有非 STRING 蛋白）
         mock_whitelist.assert_not_called()
 
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+        "helixpipe.data_processing.services.components.entity_validation.validate_protein_structure"
     )
     @patch(
-        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+        "helixpipe.data_processing.services.components.entity_validation.get_human_uniprot_whitelist"
     )
     def test_non_string_proteins_use_whitelist(self, mock_whitelist, mock_structure):
         """非 STRING 来源的蛋白应走白名单验证。"""
@@ -297,15 +322,19 @@ class TestProteinLayeredValidation(unittest.TestCase):
             }
         )
 
-        result = validate_and_filter_entities(df, cfg)
-        passed = set(result["entity_id"])
+        result = ProteinEntityValidator(config=cfg).validate(df)
+        passed = _passed_ids(df, result)
         self.assertEqual(passed, {"P05067"})  # 只有白名单中的通过
+        self.assertEqual(
+            result.audit_summary.drop_reason_counts,
+            {"failed_protein_validation": 1},
+        )
 
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+        "helixpipe.data_processing.services.components.entity_validation.validate_protein_structure"
     )
     @patch(
-        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+        "helixpipe.data_processing.services.components.entity_validation.get_human_uniprot_whitelist"
     )
     def test_mixed_source_proteins_use_strict(self, mock_whitelist, mock_structure):
         """同时来自 STRING 和 DTI 的蛋白应走严格白名单验证。"""
@@ -338,17 +367,17 @@ class TestProteinLayeredValidation(unittest.TestCase):
             }
         )
 
-        result = validate_and_filter_entities(df, cfg)
-        passed = set(result["entity_id"])
+        result = ProteinEntityValidator(config=cfg).validate(df)
+        passed = _passed_ids(df, result)
         # P05067: 混合来源 → 严格验证 → 在白名单中 → 通过
         # P99999: 纯 STRING → 格式验证 → 通过
         self.assertEqual(passed, {"P05067", "P99999"})
 
     @patch(
-        "helixpipe.data_processing.services.entity_validator.validate_protein_structure"
+        "helixpipe.data_processing.services.components.entity_validation.validate_protein_structure"
     )
     @patch(
-        "helixpipe.data_processing.services.entity_validator.get_human_uniprot_whitelist"
+        "helixpipe.data_processing.services.components.entity_validation.get_human_uniprot_whitelist"
     )
     def test_string_invalid_format_rejected(self, mock_whitelist, mock_structure):
         """纯 STRING 来源但格式非法的蛋白应被拒绝。"""
@@ -378,9 +407,76 @@ class TestProteinLayeredValidation(unittest.TestCase):
             }
         )
 
-        result = validate_and_filter_entities(df, cfg)
-        passed = set(result["entity_id"])
+        result = ProteinEntityValidator(config=cfg).validate(df)
+        passed = _passed_ids(df, result)
         self.assertEqual(passed, {"P05067"})  # 非法格式被拒绝
+
+
+class TestValidateAndFilterEntitiesFacade(unittest.TestCase):
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_protein_structure"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.get_human_uniprot_whitelist"
+    )
+    def test_facade_combines_molecule_and_protein_validators(
+        self, mock_whitelist, mock_protein_structure, mock_smiles, mock_cids
+    ):
+        mock_cids.return_value = {101}
+        mock_smiles.side_effect = lambda s: s
+        mock_whitelist.return_value = {"P05067"}
+        mock_protein_structure.return_value = pd.Series([True, True], index=[2, 3])
+
+        cfg = create_mock_config()
+        df = pd.DataFrame(
+            {
+                "entity_id": [101, 102, "P05067", "P99999"],
+                "entity_type": ["drug", "drug", "protein", "protein"],
+                "structure": ["C", "C", "MKTLL", "MKTLL"],
+                "source_dataset": [
+                    ["bindingdb"],
+                    ["bindingdb"],
+                    ["bindingdb"],
+                    ["bindingdb"],
+                ],
+            }
+        )
+
+        result = validate_and_filter_entities(df, cfg)
+
+        self.assertEqual(set(result["entity_id"]), {101, "P05067"})
+
+    def test_facade_requires_dti_entity_categories(self):
+        cfg = create_mock_config()
+        cases = [
+            pd.DataFrame(
+                {
+                    "entity_id": [101],
+                    "entity_type": ["drug"],
+                    "structure": ["C"],
+                    "source_dataset": [["bindingdb"]],
+                }
+            ),
+            pd.DataFrame(
+                {
+                    "entity_id": ["P05067"],
+                    "entity_type": ["protein"],
+                    "structure": ["MKTLL"],
+                    "source_dataset": [["bindingdb"]],
+                }
+            ),
+        ]
+
+        for df in cases:
+            with self.subTest(entity_types=df["entity_type"].tolist()):
+                with self.assertRaisesRegex(ValueError, "requires both molecule"):
+                    validate_and_filter_entities(df, cfg)
 
 
 if __name__ == "__main__":
