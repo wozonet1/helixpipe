@@ -591,6 +591,7 @@ drop_reason_counts,
 group_counts,
 sample_records,
 component_summaries,
+warnings,
 optional rejected_dump_path
 ```
 
@@ -601,6 +602,21 @@ optional rejected_dump_path
 `AuditStepSummary` 不应在业务代码中裸构造。step 可以使用通用 step 模板，也可以使用靠近业务语义的薄 builder，但最终应通过统一模板 / 工厂函数生成 summary。调用方可以决定传入哪些 `metadata`、component summaries 或 event payload，但不应自由改变顶层字段的含义。
 
 pipeline step 应被视为一个微型编排器。它对应一个独立动作，负责实例化或调用 component/service、编排执行、接收业务输出和 component summary / component result，并生成自己的 `AuditStepSummary`。顶层 pipeline 应主要串联这些 step，而不是长期承载每个 step 的内部执行细节。
+
+`AuditStepSummary.warnings` 是 step-level 的通用兜底字段，用于记录编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况。它不是常规业务 drop 通道，不应参与 `drop_reason_counts` 的自动归因。若某个 warning 长期稳定出现并代表预期中的业务筛除，应优先补上游 validation / processor component，或把该逻辑提升为正式 component。
+
+`AuditWarning` 应是结构化对象，而不是自由文本。典型字段包括：
+
+```text
+code,
+message,
+owner,
+count,
+affected_record_samples,
+metadata
+```
+
+其中 `affected_record_samples` 只保存少量证据样本，不承诺完整记录集合；完整记录若需要保留，应由未来 artifact reference / dump manifest 表达，而不是直接塞入 step summary。
 
 对于表格形态清晰的 component，component 内部负责产生输入表、输出表和可选 rejected side table，并调用统一 collector 完成统计。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。主流程临时表不应强制携带全局 `status` 字段，`drop_reason` 也不应成为 kept 主表的标准列。
 

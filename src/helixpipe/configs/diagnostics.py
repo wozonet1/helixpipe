@@ -39,6 +39,7 @@ class DiagnosticsConfig:
     enabled: bool = False
     level: str = "basic"
     audit_level: str = "summary"
+    create_standalone_physical_graph_audit: bool = False
     stages: DiagnosticsStagesConfig = field(default_factory=DiagnosticsStagesConfig)
     metrics: Optional[list[str]] = None
     output: DiagnosticsOutputConfig = field(default_factory=DiagnosticsOutputConfig)

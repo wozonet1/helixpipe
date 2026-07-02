@@ -13,6 +13,7 @@ def test_diagnostics_config_defaults_are_structured():
     assert cfg.diagnostics.enabled is False
     assert cfg.diagnostics.level == "basic"
     assert cfg.diagnostics.audit_level == "summary"
+    assert cfg.diagnostics.create_standalone_physical_graph_audit is False
     assert cfg.diagnostics.stages.physical_graph is True
     assert cfg.diagnostics.output.formats == ["markdown", "json"]
 
@@ -26,10 +27,12 @@ def test_hydra_loads_diagnostics_group_from_main_config():
             config_name="config",
             overrides=[
                 "diagnostics.enabled=true",
+                "diagnostics.create_standalone_physical_graph_audit=true",
                 "diagnostics.metrics=[basic_counts,node_type_distribution]",
             ],
         )
 
     assert cfg.diagnostics.enabled is True
+    assert cfg.diagnostics.create_standalone_physical_graph_audit is True
     assert cfg.diagnostics.metrics == ["basic_counts", "node_type_distribution"]
     assert cfg.diagnostics.output.filename_prefix == "helixpipe_diagnostics"

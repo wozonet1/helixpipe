@@ -19,6 +19,8 @@ from helixpipe.diagnostics import (
     AuditStepContext,
     AuditStepSummary,
     AuditTrail,
+    AuditWarning,
+    ensure_audit_trail,
 )
 from helixpipe.typing import AppConfig, ProcessorOutputs
 from helixpipe.utils import get_path
@@ -59,6 +61,7 @@ def prepare_physical_graph(
     执行数据聚合、中心化校验和最终物理底图的过滤。
     执行完毕后，自动触发快照落盘。
     """
+    audit_trail = _resolve_physical_graph_audit_trail(config, audit_trail)
     provider = StructureProvider(config, proxies=None)
 
     # === STAGE 1: 数据聚合 (Aggregation) ===
@@ -131,6 +134,24 @@ def prepare_physical_graph(
         relation_store=pure_interaction_store,
         valid_entities_df=valid_entities_df,
         audit_trail=audit_trail,
+    )
+
+
+def _resolve_physical_graph_audit_trail(
+    config: AppConfig, audit_trail: Optional[AuditTrail]
+) -> Optional[AuditTrail]:
+    if audit_trail is not None:
+        return audit_trail
+    if not config.diagnostics.create_standalone_physical_graph_audit:
+        return None
+    return ensure_audit_trail(
+        metadata={
+            "run_scope": "standalone_physical_graph_compilation",
+            "data_structure": config.data_structure.name,
+            "data_params": config.data_params.name,
+            "relations": config.relations.name,
+            "seed": config.runtime.seed,
+        }
     )
 
 
@@ -246,6 +267,30 @@ def run_validate_entities_step(
     protein_types = node_types_by_category(config.knowledge_graph, "protein")
     protein_mask = enriched_df["entity_type"].isin(protein_types)
     _require_dti_entity_categories(molecule_mask, protein_mask)
+    unrouted_mask = ~(molecule_mask | protein_mask)
+    warnings: list[AuditWarning] = []
+    if unrouted_mask.any():
+        unrouted_df = enriched_df[unrouted_mask]
+        warnings.append(
+            AuditWarning.from_affected_records(
+                code="unrouted_entity_type",
+                affected_records=unrouted_df,
+                message=(
+                    "Some entities were not routed to molecule or protein validation. "
+                    "This indicates an upstream ontology or entity-manifest contract gap."
+                ),
+                owner="validate_entities",
+                metadata={
+                    "expected_entity_types": {
+                        "molecule": sorted(str(value) for value in molecule_types),
+                        "protein": sorted(str(value) for value in protein_types),
+                    },
+                    "unrouted_entity_type_counts": _value_counts(
+                        unrouted_df, "entity_type"
+                    ),
+                },
+            )
+        )
 
     molecule_df = enriched_df[molecule_mask]
     molecule_result = MoleculeEntityValidator(
@@ -273,6 +318,7 @@ def run_validate_entities_step(
             enriched_df=enriched_df,
             valid_df=valid_df,
             audit_context=context,
+            warnings=warnings,
         ),
     )
 
@@ -300,6 +346,7 @@ def build_validate_entities_audit_summary(
     enriched_df: pd.DataFrame,
     valid_df: pd.DataFrame,
     audit_context: Optional[AuditStepContext] = None,
+    warnings: Optional[list[AuditWarning]] = None,
 ) -> AuditStepSummary:
     """Build the user-facing entity validation overview projection."""
 
@@ -309,6 +356,7 @@ def build_validate_entities_audit_summary(
         input_count=len(enriched_df),
         output_count=len(valid_df),
         dropped_count=max(len(enriched_df) - len(valid_df), 0),
+        warnings=warnings,
         metadata={
             "view_kind": "entity_validation_overview",
             "entity_type_counts": _value_counts(enriched_df, "entity_type"),

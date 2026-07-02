@@ -135,6 +135,20 @@ def _compute_filtering_criteria(
     criteria[COL_QED + SUFFIX_MIN] = get_val(global_cfg, "qed", "min", -np.inf)
     criteria[COL_SA + SUFFIX_MAX] = get_val(global_cfg, "sa_score", "max", np.inf)
 
+    numeric_criteria_columns = [
+        COL_MW + SUFFIX_MIN,
+        COL_MW + SUFFIX_MAX,
+        COL_LOGP + SUFFIX_MIN,
+        COL_LOGP + SUFFIX_MAX,
+        COL_HBD + SUFFIX_MAX,
+        COL_HBA + SUFFIX_MAX,
+        COL_QED + SUFFIX_MIN,
+        COL_SA + SUFFIX_MAX,
+    ]
+    criteria[numeric_criteria_columns] = criteria[numeric_criteria_columns].astype(
+        float
+    )
+
     # PAINS: 初始值取决于全局是否启用
     criteria[COL_CHECK_PAINS] = global_cfg.enabled and global_cfg.apply_pains_filter
 

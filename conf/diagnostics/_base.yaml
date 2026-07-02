@@ -1,6 +1,7 @@
 enabled: true
 level: basic
 audit_level: summary
+create_standalone_physical_graph_audit: false
 
 stages:
   relation_record: false

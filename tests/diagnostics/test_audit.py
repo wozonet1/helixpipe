@@ -8,6 +8,7 @@ from helixpipe.diagnostics import (
     AuditPipelineContext,
     AuditStepSummary,
     AuditTrail,
+    AuditWarning,
     DropEvent,
 )
 
@@ -197,6 +198,38 @@ def test_step_summary_allows_explicit_counts_for_tightly_coupled_components():
     assert [component.component for component in summary.component_summaries] == [
         "PositivePairSelector",
         "TypedNegativeSampler",
+    ]
+
+
+def test_step_summary_carries_step_level_warnings():
+    component = AuditComponentSummary(
+        data_layer="relation_record",
+        pipeline_step="validate_entities",
+        component="MoleculeEntityValidator",
+        input_count=1,
+        output_count=1,
+        dropped_count=0,
+    )
+    warning = AuditWarning.from_affected_records(
+        code="unrouted_entity_type",
+        affected_records=pd.DataFrame([{"entity_id": "X1", "entity_type": "disease"}]),
+        message="Entity type was not routed to a validator.",
+        metadata={"unrouted_entity_type_counts": {"disease": 1}},
+    )
+
+    summary = AuditStepSummary.from_components(
+        data_layer="relation_record",
+        pipeline_step="validate_entities",
+        component_summaries=[component],
+        warnings=[warning],
+    )
+
+    assert summary.warnings == [warning]
+    assert summary.drop_reason_counts == {}
+    payload = summary.to_dict()
+    assert payload["warnings"][0]["code"] == "unrouted_entity_type"
+    assert payload["warnings"][0]["affected_record_samples"] == [
+        {"entity_id": "X1", "entity_type": "disease"}
     ]
 
 

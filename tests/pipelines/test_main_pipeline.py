@@ -74,6 +74,27 @@ class TestMainPipeline(unittest.TestCase):
         self.assertIsNone(result.id_mapper)
         self.assertIsNone(result.relation_store)
         self.assertIsNone(result.valid_entities_df)
+        self.assertIsNone(result.audit_trail)
+
+    def test_prepare_physical_graph_can_create_standalone_audit_trail(self):
+        cfg = self._get_test_config(
+            overrides=[
+                "data_structure=bindingdb",
+                "dataset_collection=baseline",
+                "data_params=test_main_pipeline",
+                "runtime.dump_physical_graph=false",
+                "diagnostics.create_standalone_physical_graph_audit=true",
+            ]
+        )
+
+        result = prepare_physical_graph(cfg, {})
+
+        self.assertFalse(result.success)
+        self.assertIsNotNone(result.audit_trail)
+        self.assertEqual(
+            result.audit_trail.metadata["run_scope"],
+            "standalone_physical_graph_compilation",
+        )
 
     def test_validate_entities_audit_summary_uses_step_overview_counts(self):
         enriched_df = pd.DataFrame(
@@ -177,6 +198,18 @@ class TestMainPipeline(unittest.TestCase):
         self.assertEqual(result.audit_summary.input_count, 3)
         self.assertEqual(result.audit_summary.output_count, 2)
         self.assertEqual(result.audit_summary.dropped_count, 1)
+        self.assertEqual(len(result.audit_summary.warnings), 1)
+        warning = result.audit_summary.warnings[0]
+        self.assertEqual(warning.code, "unrouted_entity_type")
+        self.assertEqual(warning.owner, "validate_entities")
+        self.assertEqual(warning.count, 1)
+        self.assertEqual(
+            warning.metadata["unrouted_entity_type_counts"], {"disease": 1}
+        )
+        self.assertEqual(
+            warning.affected_record_samples,
+            [{"entity_id": "X1", "entity_type": "disease", "structure": None}],
+        )
 
     def test_validate_entities_step_requires_dti_entity_categories(self):
         cfg = OmegaConf.create(

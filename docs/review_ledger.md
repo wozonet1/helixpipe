@@ -15,7 +15,7 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 ```
 
 - 当前状态：目标测试通过；用户已审过最新的 physical graph audit context helper 改动。
-  最近一次结果为 32 passed, 28 warnings。
+  最近一次结果为 34 passed, 23 warnings。
 
 ## 主线检查清单
 
@@ -30,13 +30,19 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 文档：
 
 - [ ] [AGENTS.md](../AGENTS.md)
+- [ ] [docs/adr/013-audit-ownership-and-step-overview-projection.md](adr/013-audit-ownership-and-step-overview-projection.md)
 - [ ] [docs/glossary.md](glossary.md)
 - [ ] [docs/project_structure.md](project_structure.md)
 - [ ] [docs/research_positioning.md](research_positioning.md)
 - [ ] [docs/review_ledger.md](review_ledger.md)
 
+配置：
+
+- [ ] [conf/diagnostics/_base.yaml](../conf/diagnostics/_base.yaml)
+
 源码：
 
+- [ ] [src/helixpipe/configs/diagnostics.py](../src/helixpipe/configs/diagnostics.py)
 - [ ] [src/helixpipe/configs/graph_ontology.py](../src/helixpipe/configs/graph_ontology.py)
 - [ ] [src/helixpipe/configs/knowledge_graph.py](../src/helixpipe/configs/knowledge_graph.py)
 - [ ] [src/helixpipe/configs/register_schemas.py](../src/helixpipe/configs/register_schemas.py)
@@ -53,6 +59,8 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 - [ ] [src/helixpipe/data_processing/services/id_mapper.py](../src/helixpipe/data_processing/services/id_mapper.py)
 - [ ] [src/helixpipe/data_processing/services/id_validation_service.py](../src/helixpipe/data_processing/services/id_validation_service.py)
 - [ ] [src/helixpipe/data_processing/services/purifiers.py](../src/helixpipe/data_processing/services/purifiers.py)
+- [ ] [src/helixpipe/diagnostics/__init__.py](../src/helixpipe/diagnostics/__init__.py)
+- [ ] [src/helixpipe/diagnostics/audit.py](../src/helixpipe/diagnostics/audit.py)
 - [ ] [src/helixpipe/pipelines/compilation/__init__.py](../src/helixpipe/pipelines/compilation/__init__.py)
 - [ ] [src/helixpipe/pipelines/compilation/physical_graph_audit.py](../src/helixpipe/pipelines/compilation/physical_graph_audit.py)
 - [ ] [src/helixpipe/pipelines/compilation/physical_graph_pipeline.py](../src/helixpipe/pipelines/compilation/physical_graph_pipeline.py)
@@ -60,9 +68,11 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 
 测试：
 
+- [ ] [tests/configs/test_diagnostics_config.py](../tests/configs/test_diagnostics_config.py)
 - [ ] [tests/data_processing/services/test_entity_validator.py](../tests/data_processing/services/test_entity_validator.py)
 - [ ] [tests/data_processing/services/test_id_validation_service.py](../tests/data_processing/services/test_id_validation_service.py)
 - [ ] [tests/data_processing/services/test_molecules_by_properties.py](../tests/data_processing/services/test_molecules_by_properties.py)
+- [ ] [tests/diagnostics/test_audit.py](../tests/diagnostics/test_audit.py)
 - [ ] [tests/live_api/test_uniprot_service_liveness.py](../tests/live_api/test_uniprot_service_liveness.py)
 - [ ] [tests/pipelines/test_main_pipeline.py](../tests/pipelines/test_main_pipeline.py)
 
@@ -82,41 +92,33 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
   `config.knowledge_graph` 暂不迁移。
 - [x] DTI `validate_entities` step 需要同时看到 molecule 与 protein category；
   缺任一端应 fail fast，而不是静默跳过对应 validator。
+- [x] protocol / fold-conditioned pruning 与 graph view 语义已沉淀到
+  `docs/adr/015-data-centric-graph-view-semantics.md`，停车场中的愿景和边界讨论
+  不再阻塞当前 diff。
+- [x] `prepare_physical_graph` standalone 调用是否创建本地 `AuditTrail` 由
+  `diagnostics.create_standalone_physical_graph_audit` 显式控制；调用方传入的
+  run-level `AuditTrail` 仍始终被尊重。
+- [x] `AuditStepSummary.warnings` 是 step 编排 / dispatch / contract 衔接问题的
+  通用兜底字段；它不是常规业务 drop 通道，不替代 component summary，也不自动并入
+  `drop_reason_counts`。
+- [x] `validate_entities` 中未知 entity type 不应伪装成 component drop；
+  当前应作为 `AuditStepSummary.warnings` 中的 `unrouted_entity_type` contract /
+  dispatch warning 记录，并推动未来上游 entity manifest / ontology validation
+  补齐正式 component 责任。
 
 ## 停车场
 
-- [ ] 继续讨论 protocol / fold-conditioned pruning 的具体粒度、规则与复杂度。
+- [ ] 继续讨论具体诊断指标、解释模板、global / protocol-conditioned /
+  fold-local 修剪规则，以及 seed role / usage 的字段名与 schema。
   是否阻塞当前 diff：否
-  已记录：`biology-aware`、`graph-aware`、`experiment-aware` 是始终存在、
-  逐层落实的约束层；physical graph 阶段应区分 record processing、
-  initial physical graph、diagnostics / repair / pruning、finalized physical graph。
-  已记录：global physical graph 的 graph-health pruning 应保守，复杂修剪主要落在
-  protocol / fold-conditioned view；augmentation 应区分全局候选资产和模型可见
-  materialization，后者必须服从 split / fold / holdout / leakage policy。
-  已记录：任意两个 graph view 之间应优先复用通用 `GraphViewSnapshot` /
-  `GraphViewDelta` 对比机制，再按比较对象使用不同解释模板。
-  已记录：随机 seed 需要声明用途；用于设计 / 调试 / policy tuning 的 seed
-  应与最终评估 seed 区分，policy 应在 final multi-seed evaluation 前冻结。
-  已记录：graph artifact manifest 应引用 diagnostics snapshot，diagnostics 是
-  graph artifact metadata 和 repair/prune policy 输入的 SSOT；repair/prune 应输出
-  可追踪的 repair plan。
-  已记录愿景：固定 seed / fold / policy 的 graph view run 可形成 meta-analysis 数据，
-  用于研究 graph diagnostics、augmentation/pruning policy 与最终模型表现之间的关系；
-  未来可支持 policy learning，但需要防止 meta-overfitting。
-  已记录：`docs/research_positioning.md` 用于保存项目愿景、生态位和驱动力；
-  它不是 API 契约或短期实现计划。
-  下一步：继续讨论具体诊断指标、解释模板、以及哪些修剪规则应是 global、
-  protocol-conditioned 或 fold-local；seed role / usage 的字段名与 schema 另行斟酌。
+  下一步：进入 graph-view diagnostics / view API 设计时再打开。
 
-- [ ] 判断 `prepare_physical_graph` standalone 调用是否应该创建 local
-  `AuditTrail`，还是继续在调用方未传入时返回 `audit_trail=None`。
+- [ ] 中期评估 Python 版本基线从 3.9 升级到 3.10 或 3.11。
   是否阻塞当前 diff：否
-  下一步：审查 physical graph pipeline API 时讨论。
-
-- [ ] 审查 `validate_entities` 中未知 entity type 是否应该产生显式 component
-  summary / drop reason，而不是自然落出 molecule/protein validation。
-  是否阻塞当前 diff：可能
-  下一步：主线 audit ownership 审查后再检查。
+  已记录：当前测试环境为 Python 3.9.23，项目仍声明 `requires-python >=3.9`；
+  短期不为版本升级打断 audit / graph-view 主线。
+  下一步：在稳定当前 API 后，检查 RDKit、torch、torch-geometric、faiss、
+  pandas、numpy 与 Hydra/OmegaConf 的 3.10/3.11 环境兼容性，再决定升级目标。
 
 - [ ] ISSUE-13 实现后，重新审查 static filter、dynamic filter 与 validator
   policy 构建是否可以共享同一套 criteria 构建 / 执行底层逻辑。

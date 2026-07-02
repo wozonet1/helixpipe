@@ -44,6 +44,20 @@ def _merge_dropped_group_counts(
     return merged
 
 
+def _sample_audit_records(
+    dataframe: Optional[pd.DataFrame], *, max_samples: int = 20
+) -> list[dict[str, Any]]:
+    """Return a small JSON-friendly sample of records for audit payloads."""
+
+    if dataframe is None or dataframe.empty or max_samples <= 0:
+        return []
+    records = dataframe.head(max_samples).to_dict(orient="records")
+    return [
+        {str(key): value for key, value in record.items()}
+        for record in cast(list[dict[Any, Any]], records)
+    ]
+
+
 @dataclass(frozen=True)
 class DropReasonSpec:
     """Stable metadata for a machine-readable drop reason code."""
@@ -69,6 +83,51 @@ class DropEvent:
     count: int
     message: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class AuditWarning:
+    """Step-level warning for orchestration or contract boundary issues."""
+
+    code: str
+    message: str = ""
+    owner: str = "step"
+    count: int = 0
+    affected_record_samples: list[dict[str, Any]] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_affected_records(
+        cls,
+        *,
+        code: str,
+        affected_records: Optional[pd.DataFrame],
+        message: str = "",
+        owner: str = "step",
+        count: Optional[int] = None,
+        max_samples: int = 20,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> "AuditWarning":
+        resolved_count = (
+            count
+            if count is not None
+            else len(affected_records)
+            if affected_records is not None
+            else 0
+        )
+        return cls(
+            code=code,
+            message=message,
+            owner=owner,
+            count=resolved_count,
+            affected_record_samples=_sample_audit_records(
+                affected_records, max_samples=max_samples
+            ),
+            metadata=metadata or {},
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -116,6 +175,7 @@ class AuditStepSummary:
     )
     sample_records: list[dict[str, Any]] = field(default_factory=list)
     component_summaries: list[AuditComponentSummary] = field(default_factory=list)
+    warnings: list[AuditWarning] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -128,6 +188,7 @@ class AuditStepSummary:
         input_count: Optional[int] = None,
         output_count: Optional[int] = None,
         dropped_count: Optional[int] = None,
+        warnings: Optional[list[AuditWarning]] = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> "AuditStepSummary":
         """Build a step summary from component summaries.
@@ -174,6 +235,7 @@ class AuditStepSummary:
                 for record in summary.sample_records
             ],
             component_summaries=component_summaries,
+            warnings=warnings or [],
             metadata=metadata or {},
         )
 
@@ -183,6 +245,7 @@ class AuditStepSummary:
         payload["component_summaries"] = [
             summary.to_dict() for summary in self.component_summaries
         ]
+        payload["warnings"] = [warning.to_dict() for warning in self.warnings]
         return payload
 
 
@@ -262,6 +325,7 @@ class AuditStepContext:
         input_count: Optional[int] = None,
         output_count: Optional[int] = None,
         dropped_count: Optional[int] = None,
+        warnings: Optional[list[AuditWarning]] = None,
         metadata: Optional[dict[str, Any]] = None,
     ) -> AuditStepSummary:
         return AuditStepSummary.from_components(
@@ -271,6 +335,7 @@ class AuditStepContext:
             input_count=input_count,
             output_count=output_count,
             dropped_count=dropped_count,
+            warnings=warnings,
             metadata=metadata,
         )
 
@@ -500,10 +565,4 @@ class AuditCollector:
     def _sample_records(
         rejected_df: Optional[pd.DataFrame], *, max_samples: int
     ) -> list[dict[str, Any]]:
-        if rejected_df is None or rejected_df.empty or max_samples <= 0:
-            return []
-        records = rejected_df.head(max_samples).to_dict(orient="records")
-        return [
-            {str(key): value for key, value in record.items()}
-            for record in cast(list[dict[Any, Any]], records)
-        ]
+        return _sample_audit_records(rejected_df, max_samples=max_samples)

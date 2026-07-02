@@ -118,7 +118,8 @@ def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.Da
     n_jobs = max(1, cpus)
     # 动态决定 chunk size，避免小任务切分过细
     num_chunks = min(len(smiles_to_process) // 50 + 1, n_jobs * 4)
-    chunks = np.array_split(smiles_to_process, num_chunks)
+    chunk_indices = np.array_split(smiles_to_process.index.to_numpy(), num_chunks)
+    chunks = [smiles_to_process.loc[index_chunk] for index_chunk in chunk_indices]
 
     # 使用 tqdm 显示进度
     # 这里的 total 虽然不精确，但足够看进度

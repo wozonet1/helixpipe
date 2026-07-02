@@ -96,6 +96,10 @@ TaskRecordPartitioner
 
 这种 domain-specific builder 是有意设计，不是重复样板。它避免抽象过早膨胀成完整 query DSL，同时让真实 step 的用户视角先稳定下来。
 
+Step summary 可以携带通用 `warnings` 字段，用于记录 step 编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况。
+
+这些 warnings 不是常规业务 drop 通道，不应替代 component summary，也不应自动并入 `drop_reason_counts`。如果某个 warning 长期稳定出现，并且代表可预期的数据处理或筛除逻辑，应优先补上游 validation / processor component，或把该逻辑提升为正式 component。
+
 ##### **6. Diagnostics 消费 audit，不写入 data-change audit**
 
 Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健康；audit 的职责是解释 data compilation 过程是否按配置发生。
