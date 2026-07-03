@@ -76,14 +76,20 @@ data_processing/services/
 │   ├── structure_validation.py
 │   └── id_validation.py
 ├── components/
-│   └── entity_validation.py
-├── filter.py                 # 兼容 re-export
+│   ├── entity_validation.py
+│   └── task_graph_split/
+│       ├── partitioner.py
+│       ├── label_splitter.py
+│       └── background_leakage.py
 ├── purifiers.py              # 兼容 re-export
 ├── id_validation_service.py  # 兼容 re-export
 └── entity_validator.py       # 兼容 re-export
 ```
 
-`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 core objects 暂时留在 `services/` 外层，后续应在对应 step/component 化时再迁移，避免把目录重组变成无语义的 import churn。
+`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 已迁入
+`services/components/task_graph_split/`。core objects 仍保留在 `services/` 外层；
+不要在 drive-by 目录整理中移动 `IDMapper`、`InteractionStore`、`SelectorExecutor`
+或 `StructureProvider`。
 
 现有核心对象含义如下：
 

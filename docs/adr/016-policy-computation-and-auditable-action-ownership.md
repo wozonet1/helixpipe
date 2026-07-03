@@ -1,0 +1,155 @@
+### **ADR-016: 确立 policy computation 与 auditable action ownership**
+
+**状态：** 已接受 (Accepted)
+
+**日期：** 2026-07-03
+
+#### **背景 (Context)**
+
+HelixPipe 之前对 component 的默认理解偏向“执行者”：component 对一批数据执行过滤、验证、切分、采样或 materialization，因此自然成为最小 audit responsibility unit。
+
+随着 `validate_entities` 和 `split_records` 的 component 化推进，这个理解需要细化。许多动作在执行前必须先解释静态配置和声明式设置：
+
+- `FilteringConfig` 需要结合 source / entity context 编译成 molecule filtering criteria。
+- task graph split 需要根据 cold-start config、evaluation scope、pool scope、fold 和 leakage strictness 决定本轮视图 policy。
+- graph view / augmentation / pruning 后续也会根据 protocol、fold、seed 和 diagnostics 编译出 visibility、mask、repair 或 sampling policy。
+
+这些 policy computation 可能复杂到需要拆成单独文件，也可能产生未来 audit view 需要解释的 policy artifact。但它本身通常不直接改变数据命运，也不应单独生成 `AuditComponentSummary`。
+
+因此，需要明确：policy computation 与 execution 的关系是什么，谁拥有 audit responsibility，policy 文件如何命名和复用。
+
+#### **决策 (Decision)**
+
+HelixPipe 将 `Component` 理解为一个完整的 **auditable action**，而不只是 executor。
+
+一个 auditable action 可以包含两段：
+
+```text
+config / context
+  -> policy computation
+  -> policy artifact
+  -> execution
+  -> component result / audit metadata
+```
+
+其中：
+
+- `policy computation` 负责把静态 config、运行上下文、source、fold、ontology、protocol 或用户声明式设置，编译成本轮实际使用的 policy artifact。
+- `policy artifact` 可以是 criteria table、rule specs、selector、mask、scope、visibility plan、negative sampling plan、repair plan 或 export plan。
+- `execution` 消费 policy artifact，并实际决定 record / entity / edge / view 的保留、丢弃、切分、遮蔽、采样或 materialization。
+- `AuditComponentSummary` 仍由完整 component/action 产生，而不是由 policy computation 单独产生。
+
+policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或结构化 audit event。
+
+#### **Policy 与 executor 的复用规则**
+
+`policy computation` 和 `execution` 可以在代码文件上拆开，但不应作为两个可独立跨动作复用的语义对象。
+
+真正应复用的是完整 auditable action：
+
+```text
+policy computation + execution + audit responsibility
+```
+
+如果另一个调用方需要同一套 policy，应优先复用完整 action/component。若现有 action 不能覆盖新的调用场景，应扩展 action 的输入、输出或执行能力，而不是只把内部 policy builder 抽走给另一个 executor 使用。
+
+只有真正无语义的底层能力，例如 molecular property calculation、ID format check 或通用 criteria evaluator，才应作为 capability 独立跨 action 复用。
+
+#### **Processor 的过渡位置**
+
+Processor 是 source-facing orchestrator。当前 processor 内部直接执行的过滤、清洗或转换逻辑，可以理解为尚未纳入统一 step-component 审计结构的 source-facing action。
+
+如果这些 processor-side action 未来需要进入统一 audit/view 体系，应优先提取或复用完整 component/action，而不是让 processor 直接复用其他 component 内部的 policy builder。
+
+换句话说，当前 processor 中看似“绕过 component”的调用是迁移阶段的结构遗留；目标方向不是复用孤立 policy helper，而是让 processor step/component 化后复用完整 auditable action。
+
+#### **命名与文件组织**
+
+当 policy computation 较小时，应内联在 component 文件中。只有当它满足下面至少一个条件时，才拆成单独文件：
+
+- 需要独立测试。
+- 产生需要进入 audit metadata / view material 的 policy artifact。
+- 明显拖累 component 文件可读性。
+- 与 execution 的边界已经稳定。
+
+拆文件时，policy 文件和 executor/component 文件必须共享清晰的 `action_stem`：
+
+```text
+<action_stem>_policy.py
+<action_stem>.py / <action_stem>_filterer.py / <action_stem>_resolver.py
+```
+
+例如：
+
+```text
+molecule_filtering_policy.py
+molecule_filterer.py
+```
+
+或在同一个 step family 下：
+
+```text
+task_graph_split/
+├── record_partition_policy.py
+├── record_partitioner.py
+├── label_split_policy.py
+├── label_splitter.py
+├── background_leakage_policy.py
+└── background_leakage_filter.py
+```
+
+不要把 `*_policy.py` 当成自由 helper 到处 import。外部调用方应优先 import 完整 action/component。
+
+#### **非目标 (Non-Goals)**
+
+本 ADR 不要求立刻把所有现有 component 拆成 policy 文件和 executor 文件。
+
+本 ADR 不要求引入通用业务规则引擎、声明式 DSL 或全局 `policies/` 目录。
+
+本 ADR 不要求立即把所有 processor 改造成 step/component。processor 的 component 化应按 audit/view 需求逐步进行。
+
+#### **被拒绝方案 (Rejected Alternatives)**
+
+##### **1. 把 policy builder 视为独立 component**
+
+拒绝原因：policy computation 本身通常不改变数据命运。若把它作为独立 component，会产生“只思考不行动”的 audit unit，导致 drop responsibility 被拆散。
+
+##### **2. 允许 policy builder 跨多个 executor 自由复用**
+
+拒绝原因：这会让同一套 policy 服务多个不同 action，造成 audit ownership 松散，也会让文件放置和命名失去稳定边界。若需要复用，应复用完整 auditable action。
+
+##### **3. 建立全局 `policies/` 层**
+
+拒绝原因：当前 policy 与所属 component / step family 关系很紧。全局目录会鼓励跨动作复用 policy helper，弱化 action ownership。
+
+##### **4. 所有 policy computation 都强制内联**
+
+拒绝原因：HelixPipe 强调 config 和声明式控制，某些 policy computation 会复杂到需要独立测试、独立阅读，并成为 audit/view material。强制内联会让 component 文件过大。
+
+#### **后果 (Consequences)**
+
+**正面影响：**
+
+- component 的 audit ownership 更清晰：summary 归属于完整 action，而不是 policy helper 或 capability。
+- 后续 molecule filtering、task split、augmentation、negative sampling、repair / pruning 都可以使用同一套 action 结构理解。
+- policy artifact 可以进入 audit metadata / view material，但不会制造新的 component 层级。
+- 文件命名约束让同一 step family 下多个 policy/action 组合更容易阅读。
+
+**负面影响/权衡：**
+
+- 一些现有 helper 需要逐步迁移到所属 component/action family 下，而不是保留在 services 顶层。
+- 代码复用不再鼓励“抽一个 policy helper 到处用”，而要求优先复用完整 action；短期可能需要扩展 action 输入/输出。
+- processor 侧逻辑在完全 component 化前会有过渡期，需要在 review 中持续标记哪些调用仍是 historical source-facing action。
+
+#### **当前落点 (Current Application)**
+
+- `split_records` 的 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 是级联 policy-action chain。它们各自拥有 policy computation 和 execution，而不是一个主 policy 加多个纯 executor。
+- molecule filtering 后续应向完整 action/component 收敛。`molecule_filtering_policy.py` 不应长期作为自由复用 helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享 action stem。
+- 通用 criteria evaluator 可以作为 capability 独立存在，因为它只做机械规则比较，不解释 `FilteringConfig`、source policy 或 audit ownership。
+
+#### **关联文档**
+
+- `docs/glossary.md`
+- `docs/project_structure.md`
+- `docs/adr/012-component-step-pipeline-boundaries.md`
+- `docs/adr/013-audit-ownership-and-step-overview-projection.md`

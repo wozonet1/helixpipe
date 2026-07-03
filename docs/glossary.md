@@ -35,6 +35,66 @@ Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用�
 
 `Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditComponentSummary`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
 
+## Policy Computation and Action Ownership
+
+HelixPipe 中的 `Component` 更准确地说是一个完整动作的审计责任单元。一个动作不只包含“执行”，也可以包含执行前的 policy computation：
+
+```text
+config / context
+  -> policy computation
+  -> policy artifact
+  -> execution
+  -> component result / audit metadata
+```
+
+`Policy computation` / 策略计算指把静态配置、运行上下文、source、fold、ontology、protocol 或用户声明式设置，编译成本轮实际采用的 policy artifact。常见 artifact 包括 criteria table、rule specs、selector、mask、scope、visibility plan、negative sampling plan、repair plan 或 export plan。
+
+策略计算本身通常不改变数据命运，因此默认不是独立 component，也不单独生成 `AuditComponentSummary`。但它决定后续执行动作如何解释和处理数据，因此它的 artifact 或摘要应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或结构化 audit event。
+
+`Policy computation` 和 `execution` 可以在代码文件上拆开，但不应被理解为两个可独立跨动作复用的语义对象。真正应复用的是二者组成的最小语义动作：
+
+```text
+policy computation + execution + audit responsibility = auditable action / component
+```
+
+如果另一个调用方需要同一套 policy，优先复用完整 action/component；如果现有 action 不能覆盖新的调用场景，应扩展 action 的输入、输出或执行能力，而不是只把内部 policy builder 抽走给另一个 executor 使用。只有真正无语义的底层计算，例如 molecular property calculation、ID format check 或通用 criteria evaluator，才应作为 capability 独立复用。
+
+Processor 是 source-facing orchestrator。当前 processor 内部直接执行的过滤、清洗或转换逻辑，可以被理解为尚未纳入统一 step-component 审计结构的 source-facing action。未来如果这些动作需要进入统一 audit/view 体系，应优先提取或复用完整 component/action，而不是让 processor 直接复用其他 component 内部的 policy builder。
+
+多个 component 可以在同一 step 中串联，每个 component 都可以有自己的 policy computation 和 execution。后一个 component 的 policy computation 可以消费前一个 component 产出的 data、context 或 policy artifact。例如 `split_records` 中：
+
+```text
+TaskRecordPartitioner
+  -> 计算 evaluation_scope 并划分 evaluable / background
+EvaluableLabelSplitter
+  -> 基于 evaluable 子集计算 split / pool / fold policy 并产生 train/test labels
+BackgroundLeakageFilter
+  -> 基于 background 子集和 cold-start context 计算 leakage policy 并过滤背景边
+```
+
+这三个 component 不是“一个主 policy 和两个纯 executor”，而是级联的 policy-action chain；它们共同回答 `split_records` 如何形成 fold view。
+
+当 policy computation 较小时，可以内联在 component 文件中。当它复杂到需要独立测试、会产生可审计/view 化的 policy artifact，或明显拖累 component 可读性时，可以拆成同一 component family 下的单独文件。拆分后应遵守命名约束：
+
+```text
+<action_stem>_policy.py
+<action_stem>.py / <action_stem>_filterer.py / <action_stem>_resolver.py
+```
+
+同一个动作的 policy 文件和 executor/component 文件应共享明显的 `action_stem`，使读者能一眼看出二者是同一语义动作的两半。不要把 `*_policy.py` 当成自由 helper 到处 import；外部调用方应优先 import 完整 action/component。若同一 step family 下有多个动作，可以把它们放在同一目录中，并用 stem 区分组合，例如：
+
+```text
+task_graph_split/
+├── record_partition_policy.py
+├── record_partitioner.py
+├── label_split_policy.py
+├── label_splitter.py
+├── background_leakage_policy.py
+└── background_leakage_filter.py
+```
+
+如果 policy 逻辑尚简单，则不需要仪式化拆文件；直接把 policy computation 放在对应 component 内部即可。
+
 ## Entity
 
 `Entity` 指进入 HelixPipe 的外部科研对象身份，例如 PubChem CID、UniProt ID、疾病 ID、通路 ID 等。

@@ -1,5 +1,4 @@
 # --- 2. 提升最重要、最常用的"重量级"工具函数 ---
-from .background_leakage_filter import BackgroundLeakageFilter
 from .capabilities import (
     filter_molecules_by_properties,
     get_human_uniprot_whitelist,
@@ -12,7 +11,6 @@ from .components import (
     ProteinEntityValidator,
     validate_and_filter_entities,
 )
-from .evaluable_label_splitter import EvaluableLabelSplitter
 from .graph_builder import GraphBuilder, HeteroGraphBuilder
 from .id_mapper import IDMapper
 
@@ -21,7 +19,6 @@ from .interaction_store import InteractionStore
 from .label_generator import LabelGenerator
 from .selector_executor import SelectorExecutor
 from .structure_provider import StructureProvider
-from .task_record_partitioner import TaskRecordPartitioner
 
 # --- 4. 定义 __all__，只包含被提升的组件 ---
 __all__ = [
@@ -30,9 +27,6 @@ __all__ = [
     "InteractionStore",
     "SelectorExecutor",
     "StructureProvider",
-    "EvaluableLabelSplitter",
-    "BackgroundLeakageFilter",
-    "TaskRecordPartitioner",
     "HeteroGraphBuilder",
     "GraphBuilder",
     "LabelGenerator",

@@ -2,13 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from helixpipe.data_processing.services.background_leakage_filter import (
+from helixpipe.data_processing.services.components.task_graph_split import (
     BackgroundLeakageFilterResult,
-)
-from helixpipe.data_processing.services.evaluable_label_splitter import (
     EvaluableLabelSplitResult,
-)
-from helixpipe.data_processing.services.task_record_partitioner import (
     TaskRecordPartitionResult,
 )
 from helixpipe.diagnostics import AuditComponentSummary

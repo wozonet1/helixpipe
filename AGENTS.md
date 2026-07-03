@@ -14,6 +14,10 @@ OMX operating manuals into this file.
   the settled point before the question. Treat the follow-up question as a
   discussion request, not as permission to edit more files.
 - Prefer small, reviewable changes. Avoid unrelated directory churn.
+- During the current agile design phase, write new docstrings and local code
+  comments in Chinese by default so the maintainer can review intent quickly.
+  A later release-polish pass may translate public-facing docs and docstrings
+  into English consistently.
 
 ## Review Workflow
 
@@ -69,6 +73,30 @@ Capability -> Component -> Step -> Pipeline
 - `Core Object`: long-lived state or shared domain object such as `IDMapper`,
   `InteractionStore`, `SelectorExecutor`, or `StructureProvider`.
 
+Treat a component as an auditable action, not just an executor. An action may
+include a policy-computation phase plus an execution phase. Policy computation
+may be split into a sibling file when it becomes complex or needs audit/view
+metadata, but it is not an independent audit unit and should not emit
+`AuditComponentSummary` by itself.
+
+Do not freely reuse a component's internal policy builder across unrelated
+executors. Reuse the full action/component when possible. If another caller
+needs the same policy, extend the action/component input or execution ability
+before extracting only the policy half. Only purely mechanical capabilities,
+such as property calculation or criteria evaluation, should be independently
+reused across actions.
+
+When policy computation is split out, keep naming visibly paired with the
+executor/action owner:
+
+```text
+<action_stem>_policy.py
+<action_stem>.py / <action_stem>_filterer.py / <action_stem>_resolver.py
+```
+
+Small policy computations should stay inside the component file. Do not create
+standalone `*_policy.py` files only for symmetry.
+
 Do not treat a step as a context-free utility function. Cross-scenario reuse
 should usually reuse component / capability logic or define a new pipeline.
 One stage may contain multiple pipelines.
@@ -100,8 +128,11 @@ src/helixpipe/data_processing/services/
 │   ├── molecular_properties.py
 │   └── structure_validation.py
 ├── components/
-│   └── entity_validation.py
-├── filter.py                 # compatibility re-export
+│   ├── entity_validation.py
+│   └── task_graph_split/
+│       ├── partitioner.py
+│       ├── label_splitter.py
+│       └── background_leakage.py
 ├── purifiers.py              # compatibility re-export
 ├── id_validation_service.py  # compatibility re-export
 └── entity_validator.py       # compatibility re-export

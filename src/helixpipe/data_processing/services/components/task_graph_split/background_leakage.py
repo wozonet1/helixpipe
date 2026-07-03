@@ -8,8 +8,8 @@ import pandas as pd
 from helixpipe.diagnostics import AuditComponentContext, AuditComponentSummary
 from helixpipe.typing import AppConfig, AuthID
 
-from .audit_helpers import audit_group_columns, with_audit_split
-from .interaction_store import InteractionStore
+from ...audit_helpers import audit_group_columns, with_audit_split
+from ...interaction_store import InteractionStore
 
 logger = logging.getLogger(__name__)
 

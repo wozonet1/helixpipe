@@ -1,9 +1,7 @@
 from types import SimpleNamespace
 
-from helixpipe.data_processing.services.evaluable_label_splitter import (
+from helixpipe.data_processing.services.components.task_graph_split import (
     EvaluableLabelSplitter,
-)
-from helixpipe.data_processing.services.task_record_partitioner import (
     TaskRecordPartitioner,
 )
 from helixpipe.diagnostics import AuditComponentSummary, AuditPipelineContext

@@ -8,15 +8,11 @@ from helixpipe.data_processing import (
     InteractionStore,
     SelectorExecutor,
 )
-from helixpipe.data_processing.services.background_leakage_filter import (
+from helixpipe.data_processing.services.components.task_graph_split import (
     BackgroundLeakageFilter,
     BackgroundLeakageFilterResult,
-)
-from helixpipe.data_processing.services.evaluable_label_splitter import (
     EvaluableLabelSplitResult,
     EvaluableLabelSplitter,
-)
-from helixpipe.data_processing.services.task_record_partitioner import (
     TaskRecordPartitioner,
     TaskRecordPartitionResult,
 )

@@ -15,7 +15,7 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 ```
 
 - 当前状态：目标测试通过；用户已审过最新的 physical graph audit context helper 改动。
-  最近一次结果为 34 passed, 23 warnings。
+  最近一次结果为 36 passed, 23 warnings。
 
 ## 主线检查清单
 
@@ -27,54 +27,35 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 
 ## 待检查文件
 
-文档：
-
-- [ ] [AGENTS.md](../AGENTS.md)
-- [ ] [docs/adr/013-audit-ownership-and-step-overview-projection.md](adr/013-audit-ownership-and-step-overview-projection.md)
-- [ ] [docs/glossary.md](glossary.md)
-- [ ] [docs/project_structure.md](project_structure.md)
-- [ ] [docs/research_positioning.md](research_positioning.md)
-- [ ] [docs/review_ledger.md](review_ledger.md)
-
-配置：
-
-- [ ] [conf/diagnostics/_base.yaml](../conf/diagnostics/_base.yaml)
-
-源码：
-
-- [ ] [src/helixpipe/configs/diagnostics.py](../src/helixpipe/configs/diagnostics.py)
-- [ ] [src/helixpipe/configs/graph_ontology.py](../src/helixpipe/configs/graph_ontology.py)
-- [ ] [src/helixpipe/configs/knowledge_graph.py](../src/helixpipe/configs/knowledge_graph.py)
-- [ ] [src/helixpipe/configs/register_schemas.py](../src/helixpipe/configs/register_schemas.py)
-- [ ] [src/helixpipe/data_processing/services/__init__.py](../src/helixpipe/data_processing/services/__init__.py)
-- [ ] [src/helixpipe/data_processing/services/capabilities/__init__.py](../src/helixpipe/data_processing/services/capabilities/__init__.py)
-- [ ] [src/helixpipe/data_processing/services/capabilities/id_validation.py](../src/helixpipe/data_processing/services/capabilities/id_validation.py)
-- [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](../src/helixpipe/data_processing/services/capabilities/molecular_properties.py)
-- [ ] [src/helixpipe/data_processing/services/capabilities/structure_validation.py](../src/helixpipe/data_processing/services/capabilities/structure_validation.py)
-- [ ] [src/helixpipe/data_processing/services/components/__init__.py](../src/helixpipe/data_processing/services/components/__init__.py)
-- [ ] [src/helixpipe/data_processing/services/components/entity_validation.py](../src/helixpipe/data_processing/services/components/entity_validation.py)
-- [ ] [src/helixpipe/data_processing/services/entity_validator.py](../src/helixpipe/data_processing/services/entity_validator.py)
-- [ ] [src/helixpipe/data_processing/services/filter.py](../src/helixpipe/data_processing/services/filter.py)
-- [ ] [src/helixpipe/data_processing/services/graph_builder.py](../src/helixpipe/data_processing/services/graph_builder.py)
-- [ ] [src/helixpipe/data_processing/services/id_mapper.py](../src/helixpipe/data_processing/services/id_mapper.py)
-- [ ] [src/helixpipe/data_processing/services/id_validation_service.py](../src/helixpipe/data_processing/services/id_validation_service.py)
-- [ ] [src/helixpipe/data_processing/services/purifiers.py](../src/helixpipe/data_processing/services/purifiers.py)
-- [ ] [src/helixpipe/diagnostics/__init__.py](../src/helixpipe/diagnostics/__init__.py)
-- [ ] [src/helixpipe/diagnostics/audit.py](../src/helixpipe/diagnostics/audit.py)
-- [ ] [src/helixpipe/pipelines/compilation/__init__.py](../src/helixpipe/pipelines/compilation/__init__.py)
-- [ ] [src/helixpipe/pipelines/compilation/physical_graph_audit.py](../src/helixpipe/pipelines/compilation/physical_graph_audit.py)
-- [ ] [src/helixpipe/pipelines/compilation/physical_graph_pipeline.py](../src/helixpipe/pipelines/compilation/physical_graph_pipeline.py)
-- [ ] [src/helixpipe/pipelines/main_pipeline.py](../src/helixpipe/pipelines/main_pipeline.py)
-
-测试：
-
-- [ ] [tests/configs/test_diagnostics_config.py](../tests/configs/test_diagnostics_config.py)
-- [ ] [tests/data_processing/services/test_entity_validator.py](../tests/data_processing/services/test_entity_validator.py)
-- [ ] [tests/data_processing/services/test_id_validation_service.py](../tests/data_processing/services/test_id_validation_service.py)
-- [ ] [tests/data_processing/services/test_molecules_by_properties.py](../tests/data_processing/services/test_molecules_by_properties.py)
-- [ ] [tests/diagnostics/test_audit.py](../tests/diagnostics/test_audit.py)
-- [ ] [tests/live_api/test_uniprot_service_liveness.py](../tests/live_api/test_uniprot_service_liveness.py)
-- [ ] [tests/pipelines/test_main_pipeline.py](../tests/pipelines/test_main_pipeline.py)
+- [ ] [src/helixpipe/data_processing/services/molecule_filtering_policy.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/molecule_filtering_policy.py)
+  - 新增 molecule filtering policy helper：把 `FilteringConfig` 翻译成 row-level
+    criteria，并处理 source-aware relaxation。
+- [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/molecular_properties.py)
+  - capability 不再读取 `FilteringConfig`；新增 `FilterEvaluationResult` 与
+    `evaluate_filter_criteria(...)`，记录每行失败 criteria。
+- [ ] [src/helixpipe/data_processing/services/components/entity_validation.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/entity_validation.py)
+  - entity validation component 负责 source filtering config 自动发现、criteria
+    构建与语义层调用。
+- [ ] [src/helixpipe/data_processing/services/components/task_graph_split/](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/task_graph_split/)
+  - `split_records` 的三个 component 已从 services 外层迁入 step-family component 包。
+- [ ] [src/helixpipe/data_processing/datasets/base_processor.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/datasets/base_processor.py)
+  - processor 提供 `_build_molecule_filtering_criteria(...)` 语义入口。
+- [ ] [src/helixpipe/data_processing/datasets/bindingdb_processor.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/datasets/bindingdb_processor.py)
+  - BindingDB processor 改为先构造 criteria，再调用分子属性过滤。
+- [ ] [src/helixpipe/data_processing/services/capabilities/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/__init__.py)
+  - re-export 新 evaluator result / evaluator API。
+- [ ] [src/helixpipe/data_processing/services/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/__init__.py)
+  - 移除分子过滤函数的顶层 service re-export，避免继续形成 legacy filter service 入口。
+- [ ] [src/helixpipe/data_processing/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/__init__.py)
+  - 移除分子过滤函数的 data_processing 顶层 re-export。
+- [ ] [tests/data_processing/services/test_entity_validator.py](/e/zhucj/helixpipe_all/audit-view/tests/data_processing/services/test_entity_validator.py)
+  - 覆盖 source filtering config 自动发现与 entity validation 行为。
+- [ ] [tests/data_processing/services/test_molecules_by_properties.py](/e/zhucj/helixpipe_all/audit-view/tests/data_processing/services/test_molecules_by_properties.py)
+  - 覆盖 criteria-based filtering 与失败 criteria 统计。
+- [ ] [docs/project_structure.md](/e/zhucj/helixpipe_all/audit-view/docs/project_structure.md)
+  - 同步 services/components 当前布局，移除 split components 暂留外层的旧描述。
+- [ ] [docs/adr/016-policy-computation-and-auditable-action-ownership.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/016-policy-computation-and-auditable-action-ownership.md)
+  - 记录 policy computation、execution 与 component audit ownership 的设计决策。
 
 ## 已审结论
 
@@ -105,6 +86,10 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
   当前应作为 `AuditStepSummary.warnings` 中的 `unrouted_entity_type` contract /
   dispatch warning 记录，并推动未来上游 entity manifest / ontology validation
   补齐正式 component 责任。
+- [x] Component 应理解为完整 auditable action，而不只是 executor；action 可以包含
+  policy computation 和 execution。policy 可按复杂度拆成同 stem 文件，但不能作为
+  独立 audit 单元或跨动作自由复用对象；真正复用的应是 policy + execution 组成的
+  完整 component/action。
 
 ## 停车场
 
@@ -120,8 +105,8 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
   下一步：在稳定当前 API 后，检查 RDKit、torch、torch-geometric、faiss、
   pandas、numpy 与 Hydra/OmegaConf 的 3.10/3.11 环境兼容性，再决定升级目标。
 
-- [ ] ISSUE-13 实现后，重新审查 static filter、dynamic filter 与 validator
+- [x] ISSUE-13 实现后，重新审查 static filter、dynamic filter 与 validator
   policy 构建是否可以共享同一套 criteria 构建 / 执行底层逻辑。
   是否阻塞当前 diff：否
-  下一步：实现 source filtering config 自动发现后再讨论；倾向是底层合并、
-  上层保留 Processor 静态入口与 EntityValidator 动态入口的语义区分。
+  当前结论：已实现 source filtering config 自动发现；processor / component 可在
+  各自语义位置构造 criteria，但底层 capability 只保留唯一的 criteria evaluator。
