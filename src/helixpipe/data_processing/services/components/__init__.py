@@ -5,6 +5,11 @@ from .entity_validation import (
     ProteinEntityValidator,
     validate_and_filter_entities,
 )
+from .molecule_property_filtering import (
+    MoleculePropertyFilterer,
+    MoleculePropertyFilteringData,
+    MoleculePropertyFilteringResult,
+)
 from .task_graph_split import (
     BackgroundLeakageFilter,
     BackgroundLeakageFilterResult,
@@ -22,6 +27,9 @@ __all__ = [
     "EvaluableLabelSplitResult",
     "EvaluableLabelSplitter",
     "MoleculeEntityValidator",
+    "MoleculePropertyFilteringData",
+    "MoleculePropertyFilteringResult",
+    "MoleculePropertyFilterer",
     "ProteinEntityValidator",
     "TaskRecordPartitioner",
     "TaskRecordPartitionResult",

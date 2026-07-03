@@ -11,6 +11,9 @@ from helixpipe.data_processing.services.components.entity_validation import (
     ProteinEntityValidator,
     validate_and_filter_entities,
 )
+from helixpipe.data_processing.services.components.molecule_property_filtering import (
+    MoleculePropertyFilterer,
+)
 
 
 # --- 辅助函数：快速构建 Mock 配置 ---
@@ -67,7 +70,7 @@ def _passed_ids(input_df, result):
     return set(input_df.loc[result.data.valid_mask, "entity_id"])
 
 
-class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
+class TestMoleculePropertyFiltererSourceAware(unittest.TestCase):
     def setUp(self):
         # 准备测试数据：包含不同来源、不同分子量的实体
         self.entities_df = pd.DataFrame(
@@ -91,23 +94,11 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
             }
         )
 
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
-    )
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
-    )
-    def test_source_aware_relaxation(self, mock_validate_smiles, mock_get_cids):
+    def test_source_aware_relaxation(self):
         """
         测试核心逻辑：来源感知放宽 (Source-Aware Relaxation).
         """
         print("\n--- Running Test: Source-Aware Filtering Logic ---")
-
-        # --- Mock 设置 ---
-        # 假设所有 ID 和结构语法都有效，我们只测试属性过滤逻辑
-        mock_get_cids.return_value = {101, 102, 103, 104, 105}
-        # 直接返回输入的 structure 作为 canonical smiles
-        mock_validate_smiles.side_effect = lambda s: s
 
         # --- 场景配置 ---
         # 全局限制: MW <= 500
@@ -118,7 +109,7 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
         )
 
         # --- 执行测试 ---
-        result = MoleculeEntityValidator(config=cfg).validate(self.entities_df)
+        result = MoleculePropertyFilterer(config=cfg).filter(self.entities_df)
         passed_ids = _passed_ids(self.entities_df, result)
 
         print(f"  Passed IDs: {passed_ids}")
@@ -157,30 +148,22 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
         self.assertIn(
             105, passed_ids, "ID 105 should pass because BRENDA filtering is disabled."
         )
-        self.assertEqual(result.audit_summary.component, "MoleculeEntityValidator")
+        self.assertEqual(result.audit_summary.component, "MoleculePropertyFilterer")
         self.assertEqual(result.audit_summary.input_count, 5)
         self.assertEqual(result.audit_summary.output_count, 4)
         self.assertEqual(result.audit_summary.dropped_count, 1)
         self.assertEqual(
             result.audit_summary.drop_reason_counts,
-            {"failed_molecule_validation": 1},
+            {"failed_molecule_property_filter": 1},
         )
 
         print("  ✅ All source-aware logic verified.")
 
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
-    )
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
-    )
-    def test_global_fallback(self, mock_validate_smiles, mock_get_cids):
+    def test_global_fallback(self):
         """
         测试：当来源没有特殊配置时，是否正确回退到全局配置。
         """
         print("\n--- Running Test: Global Fallback ---")
-        mock_get_cids.return_value = {103}
-        mock_validate_smiles.side_effect = lambda s: s
 
         # 配置：全局 500，BindingDB 没有配置 (None)
         cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=None)
@@ -188,7 +171,7 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
         # 数据：ID 103 (MW~1100), 来源 bindingdb
         df = self.entities_df[self.entities_df["entity_id"] == 103]
 
-        result = MoleculeEntityValidator(config=cfg).validate(df)
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
 
         # 结果：应该被过滤，因为 BindingDB 没有配置，回退使用全局 500，而 1100 > 500。
         self.assertTrue(
@@ -198,21 +181,10 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
         print("  ✅ Global fallback verified.")
 
     @patch(
-        "helixpipe.data_processing.services.components.entity_validation.calculate_molecular_properties"
+        "helixpipe.data_processing.services.components.molecule_property_filtering.filterer.calculate_molecular_properties"
     )
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
-    )
-    @patch(
-        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
-    )
-    def test_disabled_filters_skip_property_calculation(
-        self, mock_validate_smiles, mock_get_cids, mock_calc_props
-    ):
+    def test_disabled_filters_skip_property_calculation(self, mock_calc_props):
         """禁用所有分子属性过滤时，不应计算 RDKit properties。"""
-        mock_get_cids.return_value = {101, 102}
-        mock_validate_smiles.side_effect = lambda s: s
-
         cfg = OmegaConf.create(
             {
                 "runtime": {"verbose": 0, "cpus": 1},
@@ -235,10 +207,79 @@ class TestMoleculeEntityValidatorSourceAware(unittest.TestCase):
         )
         df = self.entities_df[self.entities_df["entity_id"].isin([101, 102])]
 
-        result = MoleculeEntityValidator(config=cfg).validate(df)
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
 
         self.assertEqual(_passed_ids(df, result), {101, 102})
         mock_calc_props.assert_not_called()
+
+    def test_source_filtering_configs_are_discovered(self):
+        """新的 source params 只要暴露 filtering 字段，就应参与来源感知策略。"""
+        cfg = OmegaConf.create(
+            {
+                "runtime": {"verbose": 0, "cpus": 1},
+                "knowledge_graph": {
+                    "node_types": {
+                        "drug": "drug",
+                        "ligand": "ligand",
+                        "protein": "protein",
+                        "ligand_endo": "endogenous_ligand",
+                        "ligand_exo": "exogenous_ligand",
+                    }
+                },
+                "data_params": {
+                    "filtering": {
+                        "enabled": True,
+                        "molecular_weight": {"max": 100},
+                    },
+                    "chembl": {"filtering": {"enabled": False}},
+                },
+            }
+        )
+        df = pd.DataFrame(
+            {
+                "entity_id": [201],
+                "entity_type": ["drug"],
+                "structure": ["C" * 80],
+                "source_dataset": [["chembl"]],
+            }
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertEqual(_passed_ids(df, result), {201})
+
+
+class TestMoleculeEntityValidatorIdentity(unittest.TestCase):
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.get_valid_pubchem_cids"
+    )
+    @patch(
+        "helixpipe.data_processing.services.components.entity_validation.validate_smiles_structure"
+    )
+    def test_molecule_validator_only_checks_identity_and_structure(
+        self, mock_validate_smiles, mock_get_cids
+    ):
+        """分子 validator 不再执行理化性质过滤。"""
+        mock_get_cids.return_value = {101}
+        mock_validate_smiles.return_value = pd.Series(["C", None], index=[0, 1])
+        cfg = create_mock_config(global_mw_max=1)
+        df = pd.DataFrame(
+            {
+                "entity_id": [101, 102],
+                "entity_type": ["drug", "drug"],
+                "structure": ["C", "invalid"],
+                "source_dataset": [["bindingdb"], ["bindingdb"]],
+            }
+        )
+
+        result = MoleculeEntityValidator(config=cfg).validate(df)
+
+        self.assertEqual(_passed_ids(df, result), {101})
+        self.assertEqual(result.audit_summary.component, "MoleculeEntityValidator")
+        self.assertEqual(
+            result.audit_summary.drop_reason_counts,
+            {"failed_molecule_identity_or_structure": 1},
+        )
 
 
 class TestProteinEntityValidatorLayeredValidation(unittest.TestCase):

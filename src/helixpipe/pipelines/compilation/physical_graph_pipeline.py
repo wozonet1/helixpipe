@@ -4,28 +4,19 @@ from typing import Optional
 
 import pandas as pd
 
-from helixpipe.configs.graph_ontology import node_types_by_category
 from helixpipe.data_processing import (
     IDMapper,
     InteractionStore,
     StructureProvider,
 )
-from helixpipe.data_processing.services.components.entity_validation import (
-    MoleculeEntityValidator,
-    ProteinEntityValidator,
-)
 from helixpipe.diagnostics import (
-    AuditComponentSummary,
-    AuditStepContext,
-    AuditStepSummary,
     AuditTrail,
-    AuditWarning,
     ensure_audit_trail,
 )
 from helixpipe.typing import AppConfig, ProcessorOutputs
 from helixpipe.utils import get_path
 
-from .physical_graph_audit import validate_entities_audit_context
+from .validate_entities_step import run_validate_entities_step
 
 logger = logging.getLogger(__name__)
 
@@ -38,17 +29,6 @@ class PhysicalGraphPrepareResult:
     valid_entities_df: Optional[pd.DataFrame] = None
     audit_trail: Optional[AuditTrail] = None
     message: Optional[str] = None
-
-
-@dataclass(frozen=True)
-class ValidateEntitiesData:
-    valid_entities_df: pd.DataFrame
-
-
-@dataclass(frozen=True)
-class ValidateEntitiesStepResult:
-    data: ValidateEntitiesData
-    audit_summary: AuditStepSummary
 
 
 def prepare_physical_graph(
@@ -249,126 +229,3 @@ def _stage4_validate_entities(
         )
 
     return valid_df
-
-
-def run_validate_entities_step(
-    enriched_df: pd.DataFrame,
-    config: AppConfig,
-    audit_context: Optional[AuditStepContext] = None,
-) -> ValidateEntitiesStepResult:
-    """Validate enriched entities and build the step-level audit overview."""
-
-    context = audit_context or validate_entities_audit_context()
-    validated_indices: list = []
-    component_summaries: list[AuditComponentSummary] = []
-
-    molecule_types = node_types_by_category(config.knowledge_graph, "molecule")
-    molecule_mask = enriched_df["entity_type"].isin(molecule_types)
-    protein_types = node_types_by_category(config.knowledge_graph, "protein")
-    protein_mask = enriched_df["entity_type"].isin(protein_types)
-    _require_dti_entity_categories(molecule_mask, protein_mask)
-    unrouted_mask = ~(molecule_mask | protein_mask)
-    warnings: list[AuditWarning] = []
-    if unrouted_mask.any():
-        unrouted_df = enriched_df[unrouted_mask]
-        warnings.append(
-            AuditWarning.from_affected_records(
-                code="unrouted_entity_type",
-                affected_records=unrouted_df,
-                message=(
-                    "Some entities were not routed to molecule or protein validation. "
-                    "This indicates an upstream ontology or entity-manifest contract gap."
-                ),
-                owner="validate_entities",
-                metadata={
-                    "expected_entity_types": {
-                        "molecule": sorted(str(value) for value in molecule_types),
-                        "protein": sorted(str(value) for value in protein_types),
-                    },
-                    "unrouted_entity_type_counts": _value_counts(
-                        unrouted_df, "entity_type"
-                    ),
-                },
-            )
-        )
-
-    molecule_df = enriched_df[molecule_mask]
-    molecule_result = MoleculeEntityValidator(
-        config=config,
-        audit_context=context.for_component("MoleculeEntityValidator"),
-    ).validate(molecule_df)
-    molecule_valid_mask = molecule_result.data.valid_mask
-    validated_indices.extend(molecule_valid_mask[molecule_valid_mask].index.tolist())
-    component_summaries.append(molecule_result.audit_summary)
-
-    protein_df = enriched_df[protein_mask]
-    protein_result = ProteinEntityValidator(
-        config=config,
-        audit_context=context.for_component("ProteinEntityValidator"),
-    ).validate(protein_df)
-    protein_valid_mask = protein_result.data.valid_mask
-    validated_indices.extend(protein_valid_mask[protein_valid_mask].index.tolist())
-    component_summaries.append(protein_result.audit_summary)
-
-    valid_df = enriched_df.loc[validated_indices].copy()
-    return ValidateEntitiesStepResult(
-        data=ValidateEntitiesData(valid_entities_df=valid_df),
-        audit_summary=build_validate_entities_audit_summary(
-            component_summaries=component_summaries,
-            enriched_df=enriched_df,
-            valid_df=valid_df,
-            audit_context=context,
-            warnings=warnings,
-        ),
-    )
-
-
-def _require_dti_entity_categories(
-    molecule_mask: pd.Series, protein_mask: pd.Series
-) -> None:
-    missing_categories = []
-    if not molecule_mask.any():
-        missing_categories.append("molecule")
-    if not protein_mask.any():
-        missing_categories.append("protein")
-    if missing_categories:
-        missing = ", ".join(missing_categories)
-        raise ValueError(
-            "DTI validate_entities step requires both molecule and protein "
-            f"entity categories; missing: {missing}. Use a dedicated pipeline "
-            "for non-DTI graph compilation."
-        )
-
-
-def build_validate_entities_audit_summary(
-    *,
-    component_summaries: list[AuditComponentSummary],
-    enriched_df: pd.DataFrame,
-    valid_df: pd.DataFrame,
-    audit_context: Optional[AuditStepContext] = None,
-    warnings: Optional[list[AuditWarning]] = None,
-) -> AuditStepSummary:
-    """Build the user-facing entity validation overview projection."""
-
-    context = audit_context or validate_entities_audit_context()
-    return context.from_components(
-        component_summaries=component_summaries,
-        input_count=len(enriched_df),
-        output_count=len(valid_df),
-        dropped_count=max(len(enriched_df) - len(valid_df), 0),
-        warnings=warnings,
-        metadata={
-            "view_kind": "entity_validation_overview",
-            "entity_type_counts": _value_counts(enriched_df, "entity_type"),
-            "valid_entity_type_counts": _value_counts(valid_df, "entity_type"),
-        },
-    )
-
-
-def _value_counts(dataframe: pd.DataFrame, column: str) -> dict[str, int]:
-    if dataframe.empty or column not in dataframe.columns:
-        return {}
-    return {
-        str(value): int(count)
-        for value, count in dataframe[column].astype(object).value_counts().items()
-    }

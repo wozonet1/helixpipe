@@ -9,15 +9,17 @@ from .physical_graph_audit import (
 )
 from .physical_graph_pipeline import (
     PhysicalGraphPrepareResult,
-    ValidateEntitiesData,
-    ValidateEntitiesStepResult,
     _stage3_enrich_entities,
     _stage4_validate_entities,
-    build_validate_entities_audit_summary,
     prepare_physical_graph,
-    run_validate_entities_step,
 )
 from .task_graph import _stage7_split_and_build_graphs
+from .validate_entities_step import (
+    ValidateEntitiesData,
+    ValidateEntitiesStepResult,
+    build_validate_entities_audit_summary,
+    run_validate_entities_step,
+)
 
 __all__ = [
     "PhysicalGraphPrepareResult",

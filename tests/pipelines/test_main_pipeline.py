@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
 from helixpipe.diagnostics import AuditComponentSummary
-from helixpipe.pipelines.compilation.physical_graph_pipeline import (
+from helixpipe.pipelines.compilation.validate_entities_step import (
     ValidateEntitiesData,
     ValidateEntitiesStepResult,
     build_validate_entities_audit_summary,
@@ -111,7 +111,7 @@ class TestMainPipeline(unittest.TestCase):
             input_count=2,
             output_count=1,
             dropped_count=1,
-            drop_reason_counts={"failed_molecule_validation": 1},
+            drop_reason_counts={"failed_molecule_identity_or_structure": 1},
         )
         protein_summary = AuditComponentSummary(
             data_layer="relation_record",
@@ -137,13 +137,16 @@ class TestMainPipeline(unittest.TestCase):
         self.assertEqual(summary.metadata["view_kind"], "entity_validation_overview")
 
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.ProteinEntityValidator"
+        "helixpipe.pipelines.compilation.validate_entities_step.ProteinEntityValidator"
     )
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.MoleculeEntityValidator"
+        "helixpipe.pipelines.compilation.validate_entities_step.MoleculePropertyFilterer"
+    )
+    @patch(
+        "helixpipe.pipelines.compilation.validate_entities_step.MoleculeEntityValidator"
     )
     def test_validate_entities_step_dispatches_by_node_ontology_category(
-        self, mock_molecule_cls, mock_protein_cls
+        self, mock_molecule_cls, mock_property_filter_cls, mock_protein_cls
     ):
         cfg = OmegaConf.create(
             {
@@ -182,6 +185,9 @@ class TestMainPipeline(unittest.TestCase):
         mock_molecule_cls.return_value.validate.side_effect = lambda df: (
             validation_result(df, "MoleculeEntityValidator")
         )
+        mock_property_filter_cls.return_value.filter.side_effect = lambda df: (
+            validation_result(df, "MoleculePropertyFilterer")
+        )
         mock_protein_cls.return_value.validate.side_effect = lambda df: (
             validation_result(df, "ProteinEntityValidator")
         )
@@ -189,8 +195,10 @@ class TestMainPipeline(unittest.TestCase):
         result = run_validate_entities_step(enriched_df, cast(AppConfig, cfg))
 
         molecule_df = mock_molecule_cls.return_value.validate.call_args.args[0]
+        property_df = mock_property_filter_cls.return_value.filter.call_args.args[0]
         protein_df = mock_protein_cls.return_value.validate.call_args.args[0]
         self.assertEqual(molecule_df["entity_type"].tolist(), ["drug"])
+        self.assertEqual(property_df["entity_type"].tolist(), ["drug"])
         self.assertEqual(protein_df["entity_type"].tolist(), ["enzyme"])
         self.assertEqual(
             result.data.valid_entities_df["entity_id"].tolist(), ["D1", "E1"]
