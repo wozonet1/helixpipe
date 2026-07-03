@@ -82,6 +82,8 @@ Component 内部推荐使用靠近业务语义的薄辅助函数生成 summary�
 
 `Step` 表示一个用户可理解的审计问题或编译动作。它编排一个或多个 component，生成业务产物和 `AuditStepSummary`。
 
+Step 的边界应由局部主要关注点（local aspect / audit question）决定，而不是由代码文件、函数长度或临时实现方便性决定。一个 step 可以包含多个 component，只要这些 component 共同回答同一个 aspect；如果连续动作回答的是不同 aspect，就应拆成不同 step。
+
 典型 step 包括：
 
 - `validate_entities`
@@ -89,11 +91,15 @@ Component 内部推荐使用靠近业务语义的薄辅助函数生成 summary�
 
 Step 的第一性质是编排器，而不是新的事实来源。它可以理解自己编排的 component result，并生成面向用户的 overview projection，但不应重新实现 component 内部逻辑。
 
+例如，实体 ID / 结构验证和 molecule property filtering 是不同 component：前者关注实体是否现实存在、身份和结构是否可信，后者关注实体是否符合当前编译策略的理化性质准入条件。它们可以属于同一个 entity eligibility / `validate_entities` step，因为它们共同回答候选 entity 是否可以进入 physical graph 这一 aspect。
+
 Step 不应被当作无上下文 utility。跨场景复用时，应优先复用 component / capability；如果需要复用一组 step 级编排，应新增或调整 pipeline，而不是让 step 脱离所属 pipeline family、data layer 和 audit 坐标。
 
 ##### **5. Pipeline 是 run-level 或 pipeline-family 编排器**
 
 `Pipeline` 串联多个 step，负责 run-level context、artifact lifecycle、`AuditTrail` 追加点和可选 diagnostics 调度。
+
+Pipeline 的边界与 step 同构，也应由 primary concern 切换决定；只是 pipeline 层的 primary concern 通常是 awareness layer / constraint layer 的显性化重心和产物生命周期，例如 record-grounded physical graph compilation、graph-aware augmentation / diagnostics，或 experiment-aware fold view construction。`biology-aware`、`graph-aware` 和 `experiment-aware` 并不是在不同 pipeline 中互斥出现，而是从数据处理开始就潜在存在，并在相应 pipeline family 中成为主导 concern。
 
 Pipeline 可以管理流程顺序和产物传递，但不应长期承载某个 step 内部的 component 细节。若某段 pipeline 逻辑开始需要自己的输入、输出、component summaries 或 overview projection，应优先提升为独立 step。
 

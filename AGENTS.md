@@ -13,6 +13,9 @@ OMX operating manuals into this file.
 - If the user says "记录一下" and then asks a follow-up question, record only
   the settled point before the question. Treat the follow-up question as a
   discussion request, not as permission to edit more files.
+- When a design discussion stabilizes into an accepted boundary, record the
+  full explanation in the owning ADR / glossary / project doc, then add a short
+  pointer to `docs/decision_map.md`. Do not duplicate long rationale there.
 - Prefer small, reviewable changes. Avoid unrelated directory churn.
 - During the current agile design phase, write new docstrings and local code
   comments in Chinese by default so the maintainer can review intent quickly.

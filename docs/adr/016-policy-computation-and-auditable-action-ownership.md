@@ -82,8 +82,8 @@ Processor 是 source-facing orchestrator。当前 processor 内部直接执行�
 例如：
 
 ```text
-molecule_filtering_policy.py
-molecule_filterer.py
+molecule_property_filtering/policy.py
+molecule_property_filtering/filterer.py
 ```
 
 或在同一个 step family 下：
@@ -144,7 +144,7 @@ task_graph_split/
 #### **当前落点 (Current Application)**
 
 - `split_records` 的 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 是级联 policy-action chain。它们各自拥有 policy computation 和 execution，而不是一个主 policy 加多个纯 executor。
-- molecule filtering 后续应向完整 action/component 收敛。`molecule_filtering_policy.py` 不应长期作为自由复用 helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享 action stem。
+- molecule filtering 后续应向完整 action/component 收敛。`molecule_property_filtering/policy.py` 不应作为自由复用 helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享 action stem。
 - 通用 criteria evaluator 可以作为 capability 独立存在，因为它只做机械规则比较，不解释 `FilteringConfig`、source policy 或 audit ownership。
 
 #### **关联文档**

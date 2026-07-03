@@ -27,9 +27,22 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 
 ## 待检查文件
 
-- [ ] [src/helixpipe/data_processing/services/molecule_filtering_policy.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/molecule_filtering_policy.py)
-  - 新增 molecule filtering policy helper：把 `FilteringConfig` 翻译成 row-level
-    criteria，并处理 source-aware relaxation。
+- [ ] [docs/decision_map.md](/e/zhucj/helixpipe_all/audit-view/docs/decision_map.md)
+  - 新增稳定设计决策索引，作为未来 agent 的轻量导航图。
+- [ ] [AGENTS.md](/e/zhucj/helixpipe_all/audit-view/AGENTS.md)
+  - 增加稳定设计结论应补入 `docs/decision_map.md` 的协作规则。
+- [ ] [docs/glossary.md](/e/zhucj/helixpipe_all/audit-view/docs/glossary.md)
+  - 补充 step / pipeline 作为 concern-bounded orchestrator 的同构关系，以及
+    awareness 主导重心切换的表述。
+- [ ] [docs/adr/012-component-step-pipeline-boundaries.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/012-component-step-pipeline-boundaries.md)
+  - 补充 step 由 aspect / audit question 划分、pipeline 由 awareness concern
+    显性化重心划分的设计原则。
+- [ ] [src/helixpipe/data_processing/services/components/molecule_property_filtering/](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/molecule_property_filtering/)
+  - 新增 molecule property filtering component family：把 `FilteringConfig` 翻译成
+    row-level criteria，并生成独立 component summary。
+- [ ] [src/helixpipe/pipelines/compilation/validate_entities_step.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/pipelines/compilation/validate_entities_step.py)
+  - `validate_entities` step 从 physical graph pipeline 拆出，编排 molecule
+    validation、molecule property filtering 与 protein validation 三个 component。
 - [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/molecular_properties.py)
   - capability 不再读取 `FilteringConfig`；新增 `FilterEvaluationResult` 与
     `evaluate_filter_criteria(...)`，记录每行失败 criteria。

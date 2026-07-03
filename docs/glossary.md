@@ -29,9 +29,11 @@ Capability -> Component -> Step -> Pipeline
 
 `Step` 和 `Pipeline` 的第一性质是编排器。它们也会产生 `AuditStepSummary` 或管理 `AuditTrail`，但通常不应成为新的事实来源；step summary 更像 component summaries 面向用户的 overview projection，pipeline 则负责 run-level 生命周期和顺序。
 
+Step 和 pipeline 的边界都应由主要关注点（primary concern）的切换决定，而不是由代码文件、函数长度或临时实现方便性决定。二者是同构的编排层：pipeline 围绕 awareness layer / constraint layer 的显性化重心组织产物生命周期，step 围绕更局部的 local aspect / audit question 组织 component。某个 concern 在其他位置并不会消失；它只是没有成为当前编排单元的主导方面。
+
 `physical_graph`、`augmented_graph`、`task_graph`、`feature` 等不再作为通用架构层级里的 `stage` 概念使用。它们应按语境理解为 data layer、artifact layer、diagnostics target 或 pipeline family，不等于单一固定流程。不同项目、输入来源或实验协议可以在同一 data layer / artifact layer 下定义不同 pipeline。
 
-Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 pipeline family、data layer、audit 坐标和 overview projection。
+Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。一个 step 的边界应来自它回答的 local aspect / audit question，例如实体完整性、实体准入严谨性、关系归一化、fold view 可见性或 leakage policy，而不是来自连续代码片段是否刚好相邻。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 pipeline family、data layer、audit 坐标和 overview projection。
 
 `Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditComponentSummary`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
 
@@ -304,6 +306,11 @@ normalization_params
 `biology-aware`、`graph-aware` 和 `experiment-aware` 不是三个互斥阶段，
 而是 HelixPipe 从一开始就同时携带的三层约束。Pipeline 的阶段化不是把
 三者分配给不同阶段，而是按依赖顺序逐步把它们落实为可检查、可审计的产物。
+
+因此，pipeline 边界不表示某个 awareness layer 从无到有，而表示当前产物生命周期的
+primary concern 发生切换：record-grounded factual validity、graph construction /
+diagnostics、protocol-conditioned fold/view materialization 等 concern 会在不同
+pipeline family 中成为主导方面。
 
 `biology-aware` 是基础约束：record、entity 和 relation 首先必须在生物语义、
 化学语义或数据源语义上可信，否则后续图结构和实验协议都会建立在错误对象上。

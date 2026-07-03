@@ -183,11 +183,11 @@
 
 内容：
 
-- 审查 `molecule_filtering_policy.py` 的边界：它可以理解 `FilteringConfig`，但不是
-  capability。
+- 审查 `components/molecule_property_filtering/policy.py` 的边界：它可以理解
+  `FilteringConfig`，但不是 capability。
 - 审查 `molecular_properties.py` 的边界：它只机械评价 criteria，不理解 source policy。
-- 审查 `entity_validation.py` 的边界：component 负责 source-aware policy 组合和 audit
-  语义解释。
+- 审查 `components/molecule_property_filtering/filterer.py` 的边界：filter component
+  负责 source-aware policy 组合和 audit 语义解释。
 - 审查测试是否覆盖 failed criteria、source filtering config 自动发现、processor
   criteria 构造入口。
 
