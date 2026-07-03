@@ -10,6 +10,10 @@ OMX operating manuals into this file.
 - For design-heavy work, explain the semantic boundary first: who owns the
   concept, why the boundary exists, and whether the object is a capability,
   component, step, pipeline, diagnostics layer, exporter, or core object.
+- For design-heavy or boundary-sensitive code changes, stop after inspection
+  and a concrete change proposal; wait for the maintainer's explicit approval
+  before editing implementation files. Routine read-only inspection and
+  non-code handoff notes may proceed.
 - If the user says "记录一下" and then asks a follow-up question, record only
   the settled point before the question. Treat the follow-up question as a
   discussion request, not as permission to edit more files.

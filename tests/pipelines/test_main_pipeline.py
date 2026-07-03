@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
 from helixpipe.diagnostics import AuditComponentSummary
-from helixpipe.pipelines.compilation.validate_entities_step import (
+from helixpipe.pipelines.compilation.physical_graph.validate_entities_step import (
     ValidateEntitiesData,
     ValidateEntitiesStepResult,
     build_validate_entities_audit_summary,
@@ -137,13 +137,13 @@ class TestMainPipeline(unittest.TestCase):
         self.assertEqual(summary.metadata["view_kind"], "entity_validation_overview")
 
     @patch(
-        "helixpipe.pipelines.compilation.validate_entities_step.ProteinEntityValidator"
+        "helixpipe.pipelines.compilation.physical_graph.validate_entities_step.ProteinEntityValidator"
     )
     @patch(
-        "helixpipe.pipelines.compilation.validate_entities_step.MoleculePropertyFilterer"
+        "helixpipe.pipelines.compilation.physical_graph.validate_entities_step.MoleculePropertyFilterer"
     )
     @patch(
-        "helixpipe.pipelines.compilation.validate_entities_step.MoleculeEntityValidator"
+        "helixpipe.pipelines.compilation.physical_graph.validate_entities_step.MoleculeEntityValidator"
     )
     def test_validate_entities_step_dispatches_by_node_ontology_category(
         self, mock_molecule_cls, mock_property_filter_cls, mock_protein_cls
@@ -242,10 +242,10 @@ class TestMainPipeline(unittest.TestCase):
                     run_validate_entities_step(enriched_df, cast(AppConfig, cfg))
 
     # 使用 @patch 装饰器来模拟所有外部和耗时的调用
-    @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.compilation.physical_graph.pipeline.StructureProvider")
     @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.run_validate_entities_step"
+        "helixpipe.pipelines.compilation.physical_graph.pipeline.run_validate_entities_step"
     )
     def test_end_to_end_pipeline_with_brenda(
         self,
@@ -435,10 +435,10 @@ class TestMainPipeline(unittest.TestCase):
 
         print("\n✅ End-to-End Main Pipeline test passed successfully!")
 
-    @patch("helixpipe.pipelines.compilation.physical_graph_pipeline.StructureProvider")
+    @patch("helixpipe.pipelines.compilation.physical_graph.pipeline.StructureProvider")
     @patch("helixpipe.pipelines.compilation.feature_pipeline.extract_features")
     @patch(
-        "helixpipe.pipelines.compilation.physical_graph_pipeline.run_validate_entities_step"
+        "helixpipe.pipelines.compilation.physical_graph.pipeline.run_validate_entities_step"
     )
     def test_ppi_pipeline_smoke(
         self,

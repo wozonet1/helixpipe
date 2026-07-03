@@ -1,12 +1,15 @@
-from helixpipe.diagnostics import AuditPipelineContext, AuditStepContext
+"""Compatibility re-export for physical graph audit helpers."""
 
-PHYSICAL_GRAPH_DATA_LAYER = "relation_record"
-VALIDATE_ENTITIES_STEP = "validate_entities"
+from .physical_graph.audit import (
+    PHYSICAL_GRAPH_DATA_LAYER,
+    VALIDATE_ENTITIES_STEP,
+    physical_graph_audit_context,
+    validate_entities_audit_context,
+)
 
-
-def physical_graph_audit_context() -> AuditPipelineContext:
-    return AuditPipelineContext(data_layer=PHYSICAL_GRAPH_DATA_LAYER)
-
-
-def validate_entities_audit_context() -> AuditStepContext:
-    return physical_graph_audit_context().for_step(VALIDATE_ENTITIES_STEP)
+__all__ = [
+    "PHYSICAL_GRAPH_DATA_LAYER",
+    "VALIDATE_ENTITIES_STEP",
+    "physical_graph_audit_context",
+    "validate_entities_audit_context",
+]

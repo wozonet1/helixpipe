@@ -40,7 +40,7 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
 - [ ] [src/helixpipe/data_processing/services/components/molecule_property_filtering/](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/molecule_property_filtering/)
   - 新增 molecule property filtering component family：把 `FilteringConfig` 翻译成
     row-level criteria，并生成独立 component summary。
-- [ ] [src/helixpipe/pipelines/compilation/validate_entities_step.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/pipelines/compilation/validate_entities_step.py)
+- [ ] [src/helixpipe/pipelines/compilation/physical_graph/validate_entities_step.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/pipelines/compilation/physical_graph/validate_entities_step.py)
   - `validate_entities` step 从 physical graph pipeline 拆出，编排 molecule
     validation、molecule property filtering 与 protein validation 三个 component。
 - [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/molecular_properties.py)

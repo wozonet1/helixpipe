@@ -125,7 +125,9 @@ Exporter 可以记录 export manifest、schema version、file list 或 artifact 
 **负面影响/权衡：**
 
 - 新增对象时需要先判断它属于哪一层，短期会增加设计审查成本。
-- 部分旧文件名仍保留历史语义，例如 `entity_validator.py`、`filter.py`、`purifiers.py` 作为兼容 re-export；迁移期间需要同时维护新路径和兼容入口。
+- 第一阶段已经移除 `entity_validator.py`、`id_validation_service.py`、
+  `purifiers.py` 等旧兼容入口；后续调用方需要直接使用 `components/` 与
+  `capabilities/` 路径。
 - 不要求所有 component 继承统一 base class，因此需要通过文档、测试和 result 字段契约维持一致性。
 
 #### **关联文档**

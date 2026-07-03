@@ -1,4 +1,4 @@
-# src/helixpipe/data_processing/services/purifiers.py
+# src/helixpipe/data_processing/services/capabilities/structure_validation.py
 
 import logging
 import re

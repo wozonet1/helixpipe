@@ -81,13 +81,12 @@ data_processing/services/
 │       ├── partitioner.py
 │       ├── label_splitter.py
 │       └── background_leakage.py
-├── purifiers.py              # 兼容 re-export
-├── id_validation_service.py  # 兼容 re-export
-└── entity_validator.py       # 兼容 re-export
 ```
 
 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 已迁入
-`services/components/task_graph_split/`。core objects 仍保留在 `services/` 外层；
+`services/components/task_graph_split/`。entity validation / structure validation /
+ID validation 的旧兼容 re-export 已移除，新代码应直接使用 `components/` 与
+`capabilities/` 路径。core objects 仍保留在 `services/` 外层；
 不要在 drive-by 目录整理中移动 `IDMapper`、`InteractionStore`、`SelectorExecutor`
 或 `StructureProvider`。
 

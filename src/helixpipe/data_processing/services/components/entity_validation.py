@@ -1,4 +1,4 @@
-# src/helixpipe/data_processing/services/entity_validator.py
+# src/helixpipe/data_processing/services/components/entity_validation.py
 
 import logging
 from dataclasses import dataclass
