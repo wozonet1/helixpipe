@@ -97,6 +97,40 @@ scientific evidence moat
 这些问题成本高、不容易包装成单个模型模块，也不保证短期跑分最好看。但它们对生物医学
 异构图学习的可信评估非常重要。
 
+## Long-Term Paradigm Anchor
+
+HelixPipe 的长期判断不是“某个具体 GNN 架构会一直流行”，而是：
+
+```text
+异构关系结构会长期作为生物医学机器学习的实验对象、证据组织方式和计算资源存在。
+```
+
+drug、protein、disease、pathway、assay、文献、结构、序列和实验来源并不是单表样本，
+也不只是可以被压缩成 embedding 的孤立对象。它们天然通过不同类型的关系和证据相互绑定。
+异构图提供的是这类多实体、多关系、多来源、多模态证据的结构层。
+
+因此，HelixPipe 关注的 split、leakage、edge role、entity / relation eligibility、
+provenance、fold visibility 和 task view legality，不是某个 GCN/GAT 实现的附属细节。
+只要模型真实利用图结构，这些指标就仍然是实验合法性和结果解释的基础约束。
+
+未来模型形态可能从 message passing GNN 演化为 Graph Transformer、GraphRAG、多模态
+graph foundation model，或 foundation model + graph adapter 的混合系统。即使如此，只要
+图结构参与检索、编码、message passing、结构位置编码、augmentation 或训练上下文构造，
+框架仍然需要回答：
+
+- 哪些关系是 label，哪些关系是 context / retrieval / augmentation evidence？
+- 当前 fold 中哪些 node / edge / modality 对模型可见？
+- 结构编码、相似性边、预训练 embedding 或多模态属性是否跨 split 泄漏？
+- isolated node、degree distribution、component structure 和 relation-type distribution
+  是否改变了当前任务的训练条件？
+- 同一批底层 facts 如何被投影成合法的 physical、augmented、task 或 export view？
+
+换句话说，HelixPipe 抓住的不是“追一个模型热点”，而是：
+
+```text
+关系型数据成为学习对象之后，数据语义和实验合法性必须被显式编译、审计和投影。
+```
+
 ## Relation To AI4Bio And Foundation Models
 
 如果更多大模型或 AI4Science 组进入生物信息、DTI 或药物发现领域，它们更可能默认采用

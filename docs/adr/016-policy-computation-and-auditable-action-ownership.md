@@ -39,7 +39,45 @@ config / context
 - `execution` 消费 policy artifact，并实际决定 record / entity / edge / view 的保留、丢弃、切分、遮蔽、采样或 materialization。
 - `AuditComponentSummary` 仍由完整 component/action 产生，而不是由 policy computation 单独产生。
 
-policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或结构化 audit event。
+policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或 `AuditFact.event.detail`。
+
+#### **Audit event 声明属于 component/action**
+
+当 auditable action 的 event 语义稳定后，component 可以在内部声明自己可能产生的
+`AuditEventSpec`，例如：
+
+```text
+event_type,
+event_code,
+condition_codes,
+detail_fields,
+description
+```
+
+这些声明应是 component-scoped，而不是全局 event ontology。`event_type` 可以是跨
+component 查询的少数通用动词，例如 `dropped`、`blocked`、`assigned` 或 `resolved`；
+`event_code` 和 `condition_codes` 默认只在所属 component/action 内有稳定统计语义。
+
+推荐形态是 component 显式提供声明，central registry 自动收集：
+
+```text
+MoleculePropertyFilterer.audit_events() -> list[AuditEventSpec]
+register_audit_event_specs([MoleculePropertyFilterer, ...])
+```
+
+registry 可以从 component class 或 component name 自动补足 ownership，不要求每条
+`AuditEventSpec` 手写绑定 component。这样既保留静态可追踪性，也避免 import side
+effect 式的隐式注册。registry 的职责是验证、索引、文档生成和 view API 辅助；它不替
+component 解释 event 的业务语义。
+
+用户自定义的 event grouping / family 不属于 v0 event 基础结构。若某个用户希望把同一
+component 内的多个 `condition_code` 合并为一个便于展示或统计的类别，应在 projection /
+view 层显式配置，而不是把 `event_family` 固化进每条 event。
+
+原因是 event spec 的目标不是替用户预设一套中层分类学，而是让 component 精确声明自己
+会产生哪些稳定事件。若用户需要跨 event code 或跨 component 做 grouping，这通常属于
+特殊分析、展示补偿，或提示当前 action 边界可能需要重新审查。Registry 可以帮助发现和
+校验 component-scoped events，但不应把这些补偿性 grouping 提升成核心 event 字段。
 
 #### **Policy 与 executor 的复用规则**
 
@@ -82,8 +120,8 @@ Processor 是 source-facing orchestrator。当前 processor 内部直接执行�
 例如：
 
 ```text
-molecule_property_filtering/policy.py
-molecule_property_filtering/filterer.py
+molecule_property_filtering/molecule_property_filterer_policy.py
+molecule_property_filtering/molecule_property_filterer.py
 ```
 
 或在同一个 step family 下：
@@ -144,7 +182,10 @@ task_graph_split/
 #### **当前落点 (Current Application)**
 
 - `split_records` 的 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 是级联 policy-action chain。它们各自拥有 policy computation 和 execution，而不是一个主 policy 加多个纯 executor。
-- molecule filtering 后续应向完整 action/component 收敛。`molecule_property_filtering/policy.py` 不应作为自由复用 helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享 action stem。
+- molecule filtering 后续应向完整 action/component 收敛。
+  `molecule_property_filtering/molecule_property_filterer_policy.py` 不应作为自由复用
+  helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享
+  action stem。
 - 通用 criteria evaluator 可以作为 capability 独立存在，因为它只做机械规则比较，不解释 `FilteringConfig`、source policy 或 audit ownership。
 
 #### **关联文档**

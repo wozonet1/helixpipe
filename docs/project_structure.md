@@ -237,7 +237,9 @@ helixpipe/pipelines/
 - 会追加 audit step 的 compilation pipeline 接收可选 `audit_trail` 参数；如果未传入，说明该 pipeline 被 standalone 调用，可以用 `ensure_audit_trail(...)` 创建本地 trail 并返回。
 - pipeline 可以追加 `AuditStepSummary`，但 component/service 不应持有 `AuditTrail`。
 - pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。context 只自动填充公共坐标字段，不替代 component 的业务判断。
-- `AuditStepSummary`、`AuditComponentSummary`、`DropEvent`、view metadata 和 result 字段契约的语义规则以 `docs/glossary.md` 为准；本文件只说明代码放置和所有权。
+- `AuditStepSummary`、`AuditComponentSummary`、`AuditFact`、`DropEvent`、
+  view metadata 和 result 字段契约的语义规则以 `docs/glossary.md` 为准；
+  跨 ADR 反复出现的边界原则以 `docs/design_principles.md` 为准；本文件只说明代码放置和所有权。
 - `data_processing/services/` 是可复用数据处理能力层，也是 audit component 的主要落点；但并非所有 service 都是 component。`InteractionStore`、`IDMapper`、`SelectorExecutor` 这类基础对象通常是 component dependency，不默认生成 component summary。
 - component/service 文件优先使用名词命名，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`；pipeline step 使用动词式命名，例如 `split_records`。当一个 step 需要多个语义 component 时，由 step 显式编排它们的 result 和上下文传递。
 - 具体 step builder 应靠近拥有该语义的 pipeline step，例如 `pipelines/compilation/task_graph/split_records_step.py` 可以知道 fold、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 `leaky_background_edge`。
@@ -253,7 +255,7 @@ helixpipe/pipelines/
 ```text
 helixpipe/diagnostics/
 ├── context.py                # DiagnosticContext：统一持有图、配置、IDMapper 等上下文
-├── audit.py                  # AuditTrail / AuditStepSummary / DropEvent：过程审计和丢弃原因汇总
+├── audit.py                  # AuditTrail / AuditStepSummary / DropEvent；未来承载 AuditFact 事实层
 ├── metrics.py                # 可组合的图指标函数
 ├── packs.py                  # DiagnosticPack：按 target/level 组合 metrics
 ├── report.py                 # MetricResult / DiagnosticReport 等结构化结果
@@ -289,9 +291,15 @@ audit 的命名应避免和 diagnostics target 混淆：
 
 如果某个 step 内没有多个独立责任来源，就保留一个 component 即可。不要把连续的子流程强行塞进 `component_summaries`；例如 task graph 阶段中的 split、negative sampling、train graph build 和 export 通常应是不同 `pipeline_step`，而不是一个 `build_task_graph` step 下的多个 component。
 
-主数据流不应长期携带 dropped records。Component 或 step 可以在自身内部产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后调用 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；复杂 component 也可以通过统一模板 / 工厂函数生成组件级 summary 来保留靠近该组件业务条件的 metadata。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。diagnostics 和未来 view API 可以消费 `AuditTrail` / summary / metadata 结构，而不是直接读取临时 DataFrame。
+主数据流不应长期携带 dropped records。Component 或 step 可以在自身内部产生临时 rejected side table 并填写稳定机器码形式的 `drop_reason`，随后调用 audit collector 聚合为 `drop_reason_counts`、samples 和可选 dump 路径；复杂 component 也可以通过统一模板 / 工厂函数生成组件级 summary 来保留靠近该组件业务条件的 metadata。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。diagnostics 和未来 view API 可以消费 `AuditTrail` / summary / metadata 结构；当 `AuditFact` 落地后，应优先消费事实层和其 projection，而不是直接读取临时 DataFrame。
 
-长期来看，audit 内部也应遵循 SSOT 与分层原则。`AuditEvent` / `DropEvent` / `ChangeEvent` 是事实层；`drop_reason_counts`、`output_group_counts`、`dropped_group_counts` 等是常用 materialized views；Markdown/JSON/report 是展示层。当前第一版先保留预聚合字段以降低接入成本，暂不引入独立 `AuditView` 或声明式 audit query。
+长期来看，audit 内部也应遵循 SSOT 与分层原则。`AuditFact` 是细颗粒度事实层；
+`drop_reason_counts`、`output_group_counts`、`dropped_group_counts`、
+`DropEvent` 等是常用 materialized views / aggregate projections；Markdown/JSON/report
+是展示层。当前第一版先保留预聚合字段以降低接入成本，暂不引入独立 `AuditView`
+或声明式 audit query。`AuditFact` 的 subject 应复用 / 扩展 selector-shaped record
+descriptor 来描述 entity record 或 relation record；`data_layer` 是 audit context 中的
+主导 awareness 坐标，不表示事实层直接转向 graph edge / artifact 本体。
 
 报告展示层短期应保持克制。可以由 renderer 临时提取少量关键字段形成轻量 overview，但不要过早固化复杂的 report-level executive summary 模型；正式 summary 应等 `AuditTrail`、packs 和 warning metrics 的信息来源稳定后再设计。
 

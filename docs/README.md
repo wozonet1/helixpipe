@@ -10,6 +10,7 @@
 - `current_week_plan.md`：当前一周的执行计划，包含任务量、优先级和验收标准。
 - `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
+- `design_principles.md`：跨 ADR 的设计原则，用于解释 HelixPipe 为什么强调语义边界、薄 projection 和 component/action ownership。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
 - `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。
 - `baseline_export_principles.md`：外部 baseline 适配原则，固定 HelixPipe 与 NASNet-DTI、DrugBAN 等模型仓库之间的职责边界。
@@ -37,3 +38,4 @@
 1. 当前一周执行以 `current_week_plan.md` 为准，长期方向以 `roadmap.md` 和 `known_issues.md` 为准。
 2. 历史归档只用于理解上下文，不应直接作为当前任务列表。
 3. 如果发现术语冲突，优先更新 `glossary.md`；如果发现架构边界变化，优先更新 `project_structure.md` 或新增 ADR。
+4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `design_principles.md`，再从具体 ADR 指回该原则。

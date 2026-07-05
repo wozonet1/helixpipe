@@ -183,11 +183,15 @@
 
 内容：
 
-- 审查 `components/molecule_property_filtering/policy.py` 的边界：它可以理解
+- 审查 `components/molecule_property_filtering/molecule_property_filterer_policy.py`
+  的边界：它可以理解
   `FilteringConfig`，但不是 capability。
-- 审查 `molecular_properties.py` 的边界：它只机械评价 criteria，不理解 source policy。
-- 审查 `components/molecule_property_filtering/filterer.py` 的边界：filter component
-  负责 source-aware policy 组合和 audit 语义解释。
+- 审查 `molecular_properties.py` 的边界：它只计算 property facts，不理解
+  source policy 或 criteria schema。
+- 审查 `criteria_evaluator.py` 的边界：它只机械评价 field / operator / value，
+  不理解 molecule property schema。
+- 审查 `components/molecule_property_filtering/molecule_property_filterer.py`
+  的边界：filter component 负责 source-aware policy 组合和 audit 语义解释。
 - 审查测试是否覆盖 failed criteria、source filtering config 自动发现、processor
   criteria 构造入口。
 
@@ -204,15 +208,21 @@
 
 内容：
 
-- 设计 `AuditComponentSummary` 中 drop reason / metadata / sample records 的落点。
+- 设计 `AuditComponentSummary` 中 drop reason / sample records 的短期落点，同时把
+  failed criteria 视为未来 `AuditFact.event.detail` 的结构化证据。
+- 对 molecule property filtering 先使用 component-scoped event 语义：
+  `event_type=dropped`、`event_code=molecule_property_criteria_failed`、
+  `condition_code=<criterion_code>`。
 - 避免把大量 record 明细塞进顶层 summary。
 - 保留足够 sample，使 review 和未来 view API 能解释具体失败条件。
+- 不把 failed criteria 作为自由 metadata 黑箱；未稳定字段才进入 `AuditFact.metadata`
+  或当前 summary metadata。
 
 验收：
 
 - `validate_entities` 的 molecule filtering drop reason 可审计。
 - sample 策略与现有 component summary 机制一致。
-- 不引入新的全局 event 表。
+- 不引入新的全局 event ontology 或 event 表；event code 保持 component-scoped。
 
 ### P1. 从真实查询提炼 view helper
 

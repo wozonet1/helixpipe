@@ -44,8 +44,11 @@ env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_proc
   - `validate_entities` step 从 physical graph pipeline 拆出，编排 molecule
     validation、molecule property filtering 与 protein validation 三个 component。
 - [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/molecular_properties.py)
-  - capability 不再读取 `FilteringConfig`；新增 `FilterEvaluationResult` 与
-    `evaluate_filter_criteria(...)`，记录每行失败 criteria。
+  - capability 不再读取 `FilteringConfig`；分子属性计算只产生 property facts，
+    criteria 机械评价下沉到通用 `criteria_evaluator.py`。
+- [ ] [src/helixpipe/data_processing/services/capabilities/criteria_evaluator.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/criteria_evaluator.py)
+  - 新增 `CriteriaEvaluationResult` 与 `evaluate_criteria(...)`，只理解
+    field / operator / value，不理解 molecule property schema。
 - [ ] [src/helixpipe/data_processing/services/components/entity_validation.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/entity_validation.py)
   - entity validation component 负责 source filtering config 自动发现、criteria
     构建与语义层调用。

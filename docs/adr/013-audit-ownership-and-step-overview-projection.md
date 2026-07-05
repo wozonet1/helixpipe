@@ -12,7 +12,9 @@ HelixPipe 的 data-centric 目标要求系统不仅产出训练数据，还能�
 
 1. `AuditTrail` 是 run-level 容器，不能被 component 私自持有。
 2. `AuditPipelineContext` / `AuditStepContext` / `AuditComponentContext` 只是坐标 helper，不能变成运行状态容器。
-3. Component summary 是责任来源事实，step summary 是用户视角 overview。
+3. Component summary 是当前最小责任来源接口，step summary 是用户视角 overview。
+   长期 view API 不应把 summary 当作唯一事实层，而应以更细颗粒度的
+   `AuditFact` / evidence layer 作为可查询底座。
 4. Step summary 的顶层 count 不应机械求和 component 中间流量。
 5. Diagnostics 可以消费 audit，但不应把 diagnostics run metadata 混入 data-change audit。
 
@@ -20,7 +22,8 @@ HelixPipe 的 data-centric 目标要求系统不仅产出训练数据，还能�
 
 #### **决策 (Decision)**
 
-HelixPipe 将采用 `AuditTrail -> AuditStepSummary -> AuditComponentSummary` 的分层审计模型。
+HelixPipe 将采用 `AuditTrail -> AuditStepSummary -> AuditComponentSummary` 的分层审计模型，
+并把未来 `AuditFact` 事实层作为 view API 的底层演化方向。
 
 ##### **1. AuditTrail 由 run orchestrator 或 pipeline 拥有**
 
@@ -47,9 +50,9 @@ data_layer -> pipeline_step -> component
 
 Pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。Context 的职责到此为止。
 
-##### **3. Component summary 是责任来源事实**
+##### **3. Component summary 是当前最小责任来源接口**
 
-`AuditComponentSummary` 记录一个 component 作为责任来源的事实，例如：
+`AuditComponentSummary` 记录一个 component 作为责任来源的默认汇总，例如：
 
 - input / output / dropped count
 - drop reason counts
@@ -63,9 +66,68 @@ Component summary 的生成责任属于 component 内部。无论采用哪种方
 Component 内部可以采用两种生成方式：
 
 - collector-derived：component 在内部整理 input/output/rejected side table，并调用 `AuditComponentContext` / `AuditCollector` 统一计算 counts、samples 和 group summary。
-- component-authored：复杂 component 在内部通过统一模板 / factory 生成 summary，用于保留靠近该组件业务条件的 metadata。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 typed event 让这些字段更直接地暴露给顶层用户。
+- component-authored：复杂 component 在内部通过统一模板 / factory 生成 summary，用于保留靠近该组件业务条件的 metadata。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 `AuditFact` 让这些字段更直接地暴露给顶层用户。
 
-Component summary 的顶层 schema 应稳定；audit 扩展性来自受控 `metadata`、`DropEvent` 和未来 event 层，而不是随意新增顶层字段。
+Component summary 的顶层 schema 应稳定；audit 扩展性来自受控
+`metadata`、`DropEvent` 和未来 `AuditFact` 层，而不是随意新增顶层字段。
+
+##### **3.1. AuditFact 是未来 view API 的细颗粒度事实底座**
+
+`AuditFact` 指 component 对某个可定位 subject 产生的可查询语义事实。它不是
+runtime log，也不等同于当前 `DropEvent`。`DropEvent` 仍表示聚合后的 dropped-record
+projection；`AuditFact` 则用于承载更细颗粒度的 record-level 证据，使未来 view API
+可以通过统一查询机制进行过滤、分组、下钻和投影。
+
+建议的最小字段方向如下：
+
+```text
+context,
+subject_selector,
+event,
+metadata
+```
+
+其中：
+
+- `context` 复用现有 audit context 的坐标语义，包含 `data_layer`、
+  `pipeline_step`、`component` 和必要时的 `fold_id`。它仍然只是不可变坐标 helper，
+  不持有 `AuditTrail`，不负责生命周期。`data_layer` 表示当前 awareness /
+  pipeline concern 的主导语境，不意味着 audit fact 自身看见 graph edge 或 artifact。
+- `subject_selector` 是 selector-shaped record descriptor，用于描述这条 fact 作用于
+  哪个 entity record 或 relation record。v0 不引入独立 `AuditSubject` schema，也不把
+  artifact、view 或 step 提前提升为 subject。若现有 selector 无法定位 raw record id、
+  source-local id、canonical id 或 normalized record，应演化 selector，而不是在 audit
+  内另起 subject 字段体系。
+- `event` 描述 component 对 subject 发生了什么动作或非默认命运变化。它包含
+  `event_type`、`event_code`、可选 `condition_code` 和 `detail`。`event_type` 是少数
+  可跨 component 查询的通用动词；`event_code` / `condition_code` 是 component-local
+  机器码，常规查询应绑定 `pipeline_step` / `component` 使用，不应假设跨 component
+  同名 code 具有统一统计意义。`detail` 是 component 承诺的稳定结构化证据，例如
+  failed criteria、observed values、thresholds、resolved target、split role 或
+  leakage rule。
+- `metadata` 是 `AuditFact` 的兜底扩展面，用于尚未稳定成公共 event detail 的
+  component-local 或过渡信息。`event` 自身不再另设 metadata。
+
+这条边界的第一性原则是：底层事实应足够丰富，中层 summary 应保持薄 projection，
+上层自由度应主要来自框架级 view API，而不是每个 step / pipeline 自行发明厚重的
+中层结构。
+
+因此，未来 `fact_selector` 应被理解为：
+
+```text
+context selector + subject selector + event selector
+```
+
+其中 subject selector 复用 / 扩展 HelixPipe 已有 selector 语言，event selector 默认
+服务 component 内部或 component-scoped 查询。跨 step / component 的聚合应优先使用
+`event_type`、context、subject selector 或显式 projection grouping，而不是把
+`event_code` 当作全局 ontology。
+
+这一限制不是临时省略，而是 HelixPipe 的边界设计原则：理想情况下，step、component
+和 event code 的拆分应让跨 step / component 的 `event_code` 聚合天然缺少统计意义。
+如果用户仍然需要这种聚合，应先判断它是特殊分析、projection 层显式 grouping，还是现有
+component 边界没有把真实语义拆清楚。View API 可以提供补偿机制，但不应把这种补偿反向
+写进基础事实模型。
 
 ##### **4. Step summary 是用户视角 overview projection**
 
@@ -112,24 +174,29 @@ Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健�
 
 #### **非目标 (Non-Goals)**
 
-本 ADR 不要求立即实现完整 `AuditView` / query API、全局 event log、声明式 audit projection DSL 或统一 result base class。
+本 ADR 不要求立即实现完整 `AuditView` / query API、`AuditFact` store、
+声明式 audit projection DSL、全局 event ontology 或统一 result base class。
 
-当前策略是先让真实 step 的 overview projection 稳定，等至少两个以上 step 出现不同 projection 需求后，再考虑抽正式查询层。
+当前策略是先让真实 step 的 overview projection 稳定，同时避免把细颗粒度事实
+永久压进 summary 顶层 schema。等 `validate_entities`、`split_records` 等真实
+step 的查询需求稳定后，再抽正式 `AuditFact` 存储与 view API。
 
 #### **后果 (Consequences)**
 
 **正面影响：**
 
-- 审计所有权清晰：run orchestrator 管 trail，step 管 overview，component 管责任事实。
+- 审计所有权清晰：run orchestrator 管 trail，step 管 overview，component 管当前责任来源接口和未来细颗粒度 facts。
 - Sequential component 的中间流量不会污染用户层 step count。
 - Diagnostics 与 audit 分离，减少报告层和编译层互相写状态。
-- 未来可以基于 `data_layer`、`pipeline_step`、`component` 和 view metadata 做结构化查询。
+- 未来可以基于 `AuditFact` 的 context、subject selector、event type、
+  component-scoped event code / condition code 和 detail 做结构化查询。
 
 **负面影响/权衡：**
 
 - 每个复杂 step 可能需要一个靠近业务语义的 summary builder。
 - Step overview count 与 component count 不一定相等，文档和测试必须明确这种差异是设计行为。
-- 暂不引入完整 query DSL，意味着短期内部分 projection 逻辑会保留在具体 step builder 中。
+- 暂不引入完整 query DSL，意味着短期内部分 projection 逻辑会保留在具体 step
+  builder 中；但这些 builder 不应成为长期事实层。
 
 #### **关联文档**
 

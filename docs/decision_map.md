@@ -7,6 +7,7 @@
 ## How to Use This File
 
 - 先读 `docs/current_week_plan.md` 理解当前执行主线。
+- 再读 `docs/design_principles.md` 理解跨 ADR 的设计原则。
 - 再读本文件定位已经接受的设计决策，避免重复讨论已经稳定的边界。
 - 需要完整论证时，转到 `Owned by` 指向的 ADR、glossary 或 project doc。
 - 不要把未稳定的想法、临时 review 备注或停车场问题直接写进本文件。
@@ -48,12 +49,19 @@
 - **Why it matters:** 避免把 physical graph、augmented graph、task graph 误解为互相隔离的阶段；后续实验视图不能回写全局事实有效性。
 - **Status:** accepted
 
-### D06. AuditTrail -> AuditStepSummary -> AuditComponentSummary 是审计主轴
+### D06. AuditTrail -> AuditStepSummary -> AuditComponentSummary 是当前审计主轴
 
-- **Decision:** Component summary 是责任来源事实；step summary 是用户视角 overview projection；pipeline 拥有 `AuditTrail` append 点；audit context 只是坐标 helper。
+- **Decision:** Component summary 是当前最小责任来源接口；step summary 是用户视角 overview projection；pipeline 拥有 `AuditTrail` append 点；audit context 只是坐标 helper。
 - **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
 - **Why it matters:** view API 和 diagnostics 应读取稳定 summary / metadata，而不是依赖各阶段临时 DataFrame。
 - **Status:** accepted
+
+### D06a. `AuditFact` 是未来 audit-view 的细颗粒度事实底座
+
+- **Decision:** 未来 view API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；`AuditStepSummary` / `AuditComponentSummary` / counts / samples 是 projection，不应长期承担全部语义自由度。当前 `DropEvent` 仍是聚合 dropped-record event，不是 record-level fact。
+- **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
+- **Why it matters:** 保持底层事实丰富、中层 summary 薄、上层查询自由度由框架 view API 提供，避免每个 step / pipeline 发明不可迁移的厚重中层结构。
+- **Status:** accepted; implementation deferred
 
 ### D07. Step warnings 只兜底编排 / dispatch / contract 异常
 
@@ -96,6 +104,20 @@
 - **Owned by:** `docs/current_week_plan.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
 - **Why it matters:** 让 drop reason 能追溯到具体条件，同时维持 capability / component 的边界。
 - **Status:** accepted; implementation in progress
+
+### D13. 异构图学习是 HelixPipe 的长期范式锚点
+
+- **Decision:** HelixPipe 的长期价值不依赖某个具体 GNN 架构，而依赖更基础的范式：异构关系结构作为机器学习实验对象、证据组织方式和计算资源。只要模型真实利用图结构，无论是 message passing GNN、Graph Transformer、GraphRAG、多模态 graph foundation model 还是 foundation model + graph adapter，都仍然需要可审计的 split、leakage、edge role、provenance、entity / relation eligibility 和 task view legality。
+- **Owned by:** `docs/research_positioning.md`, `docs/adr/015-data-centric-graph-view-semantics.md`
+- **Why it matters:** 防止 HelixPipe 被误解为普通包装工具或短期 GNN 训练框架；graph view / audit / diagnostics 的指标来自关系型学习的结构性约束，因此具有长期有效性。
+- **Status:** accepted
+
+### D14. `AuditFact` 使用 context + subject selector + component-local event
+
+- **Decision:** 未来 `AuditFact` 的核心结构是 `context + subject_selector + event + metadata`。`context` 复用 audit context 坐标；`subject_selector` 复用 / 扩展现有 selector 来描述 entity record 或 relation record；`event_type` 可跨 component 查询，但 `event_code` / `condition_code` 默认是 component-local；结构化证据进入 `event.detail`，未稳定信息才进入 `AuditFact.metadata`。
+- **Owned by:** `docs/glossary.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
+- **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；View API 的自由度应来自 context selector、subject selector、event selector 和 projection。
+- **Status:** accepted; implementation deferred
 
 ## Maintenance Rule
 

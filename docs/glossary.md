@@ -51,7 +51,10 @@ config / context
 
 `Policy computation` / 策略计算指把静态配置、运行上下文、source、fold、ontology、protocol 或用户声明式设置，编译成本轮实际采用的 policy artifact。常见 artifact 包括 criteria table、rule specs、selector、mask、scope、visibility plan、negative sampling plan、repair plan 或 export plan。
 
-策略计算本身通常不改变数据命运，因此默认不是独立 component，也不单独生成 `AuditComponentSummary`。但它决定后续执行动作如何解释和处理数据，因此它的 artifact 或摘要应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或结构化 audit event。
+策略计算本身通常不改变数据命运，因此默认不是独立 component，也不单独生成
+`AuditComponentSummary`。但它决定后续执行动作如何解释和处理数据，因此它的
+artifact 或摘要应按需进入所属 component 的 `metadata`、sample evidence、未来
+view material 或 `AuditFact` evidence。
 
 `Policy computation` 和 `execution` 可以在代码文件上拆开，但不应被理解为两个可独立跨动作复用的语义对象。真正应复用的是二者组成的最小语义动作：
 
@@ -662,7 +665,7 @@ warnings,
 optional rejected_dump_path
 ```
 
-`AuditStepSummary` 是 diagnostics/report 面向用户展示的主要 audit 单元。它可以包含多个 `AuditComponentSummary`，用于展开查看每个 processor、validator、resolver 或 splitter 的具体贡献。
+`AuditStepSummary` 是 diagnostics/report 面向用户展示的主要 audit projection。它可以包含多个 `AuditComponentSummary`，用于展开查看每个 processor、validator、resolver 或 splitter 的具体贡献。
 
 主数据流和审计流应该分离：主流程只把 kept/output data 传给下一阶段；被丢弃的数据进入 audit summary、可选 samples 或可选 full dump，不应长期污染主图对象。
 
@@ -724,11 +727,11 @@ metadata
 Component 内部可以采用两种生成方式：
 
 - collector-derived：简单组件在内部整理 input/output/rejected side table，并调用 `AuditComponentContext` / `AuditCollector` 根据 `drop_reason`、`group_by` 等统一计算 counts、samples 和 group summary。
-- component-authored：复杂组件在内部通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留靠近该组件业务条件的 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 typed event 让这些字段更直接地暴露给顶层用户。
+- component-authored：复杂组件在内部通过统一模板 / 工厂函数生成 `AuditComponentSummary`，用于保留靠近该组件业务条件的 metadata，例如负采样候选池大小、碰撞次数、重试上限是否触发、外部 API cache hit 等。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 `AuditFact` 让这些字段更直接地暴露给顶层用户。
 
 无论哪种生成方式，组件级 summary 都必须遵守统一顶层字段；业务专属信息应放入 `metadata`，而不是新增不稳定顶层字段。
 
-因此，audit 的扩展性不应来自“谁都能扩展 summary 顶层 schema”，而应来自受控的 `metadata` 与结构化事件语义。模板函数负责保护公共契约；component/step 负责决定哪些业务事实需要进入 metadata、`DropEvent` 或未来的 audit event。
+因此，audit 的扩展性不应来自“谁都能扩展 summary 顶层 schema”，而应来自受控的 `metadata`、`DropEvent` 与未来 `AuditFact` 事实层。模板函数负责保护公共契约；component/step 负责决定哪些业务事实需要进入 metadata、聚合 drop projection 或未来的细颗粒度 fact。
 
 不建议把 `operation` 作为必需字段。组件的动作语义通常可以从 `pipeline_step` 和 `component` 中获得；若某个组件确实需要额外描述动作类型，可放入 `metadata`。
 
@@ -802,6 +805,62 @@ Diagnostics 应消费 `AuditTrail` 或其中的 summary 结构，而不是直接
 
 诊断流程通常消费 `AuditTrail`，不向其中追加 data-change audit step。diagnostics 自身的运行信息属于 diagnostics report metadata，而不是数据编译 audit。
 
+## AuditFact
+
+`AuditFact` 指未来 audit-view 的细颗粒度事实单元。它表示某个 component 对某个
+可定位 subject 产生的一条可查询语义事实，而不是运行日志或简单统计事件。它服务于
+record 命运解释：v0 的 subject 应收敛为 entity record 或 relation record，而不是把
+graph artifact、step 或 view 都提前升格为 subject。
+
+建议字段包括：
+
+```text
+context,
+subject_selector,
+event,
+metadata
+```
+
+`context` 复用 `AuditPipelineContext`、`AuditStepContext` 或
+`AuditComponentContext` 这样的不可变坐标 helper。它承载 `data_layer`、
+`pipeline_step`、`component` 和可选的 `fold_id` 等坐标；不另设一套平行的
+`AuditCoordinate`。`data_layer` 表示当前 step 中哪一种 awareness / pipeline
+concern 占主导，不表示 audit fact 自己看见了 graph edge 或 artifact。
+
+`subject_selector` 是 selector-shaped record descriptor，用于描述这条 fact 作用于
+哪个 entity record 或 relation record。短期可以复用现有 `EntitySelectorConfig` /
+`InteractionSelectorConfig`；长期应把 selector 从 store-facing config 逐步演化为
+全框架泛用的 `SubjectSelector`，支持 raw record id、source-local id、canonical id
+和 normalized record 的全流程定位。如果 selector 不够精确，应扩展 selector，而不是
+另起一套 `AuditSubject` schema。
+
+`event` 描述 component 对该 subject 发生了什么动作或非默认命运变化。建议结构为：
+
+```text
+event_type,
+event_code,
+condition_code,
+detail
+```
+
+`event_type` 是少数跨 component 可联合查询的通用动词，例如 `dropped`、`blocked`、
+`masked`、`assigned`、`resolved`、`created`、`updated` 或 `warned`。`event_code`
+和 `condition_code` 是 component-local 的稳定机器码；常规查询应绑定
+`pipeline_step` / `component` 使用，不应假设跨 component 的同名 event code 具有
+统一统计语义。`detail` 是 component 承诺的稳定结构化描述，例如 failed criteria、
+observed values、thresholds、resolved target、split role 或 leakage rule。
+`event` 自身不再另设兜底 metadata；尚未稳定、component-local 或临时信息放在
+`AuditFact.metadata`。
+
+`AuditFact` 的目标不是取代 `AuditStepSummary` / `AuditComponentSummary`，而是成为
+它们背后的 richer factual base。Summary、counts、sample records、tables 和报告
+应逐步被理解为基于 `AuditFact` 的 projection / materialized view。这样 view API
+可以提供灵活查询，而不需要每个 step / pipeline 自行发明厚重、不可迁移的中层结构。
+
+当前代码中的 `DropEvent` 不是 `AuditFact`。`DropEvent` 是由 `drop_reason_counts`
+派生的 legacy aggregate projection；它适合表达某个 component 因某个 reason 丢弃了
+多少条 record，不承诺保存每条 record 的完整证据，也不应作为未来事实层继续扩展。
+
 ## DropReasonSpec / DropEvent
 
 `drop_reason` 应使用稳定机器码，而不是自然语言，例如：
@@ -826,7 +885,9 @@ owner
 
 `AuditCollector` 本身不应理解某个 reason 的业务含义。它只负责聚合 `drop_reason_counts`，并可对未注册 reason 给出 warning。具体 reason 的自然语言解释、严重程度和建议可以由 registry、模板或用户插件提供。
 
-`DropEvent` 指聚合后的结构化丢弃/过滤事件，比纯字符串 `drop_reason` 更适合长期扩展。
+`DropEvent` 指聚合后的结构化丢弃/过滤 projection。它比纯字符串 `drop_reason` 更适合
+当前 JSON/report 输出，但长期不应继续扩展为事实层；未来应逐步由 `AuditFact` +
+projection 生成。
 
 推荐字段包括：
 
@@ -852,14 +913,18 @@ metadata = {threshold: 0.8}
 
 对用户展示时，`DropEvent` 可以渲染成自然语言、Markdown 表格或 JSON；内部统计时应优先使用稳定的 `reason_code` 和 `component`。
 
-长期来看，audit 也应遵循 HelixPipe 一贯的 SSOT 与分层原则：event 是事实层，counts / tables 是 materialized views，report 是展示层。
+长期来看，audit 也应遵循 HelixPipe 一贯的 SSOT 与分层原则：`AuditFact` 是事实层，
+`DropEvent`、counts / tables / summaries 是 materialized views，report 是展示层。
 
-复杂业务语义应优先沉淀到事件层，而不是让 summary 传递契约无限膨胀。`metadata` 用于记录局部上下文，例如阈值、采样策略、fold、候选池大小或 cache 状态；`DropEvent` / audit event 用于记录可聚合的事实，例如原因码、数量、责任 component 和可解释消息。
+复杂业务语义应优先沉淀到 `AuditFact.event.detail` 层，而不是让 summary 传递契约
+无限膨胀。`AuditFact.metadata` 用于记录尚未稳定成公共 event detail 的局部上下文，
+例如临时调试字段、cache 状态或 component-local 过渡信息；`DropEvent` 用于记录聚合后
+的 dropped-record projection，例如原因码、数量、责任 component 和可解释消息。
 
 当前第一版中的 `drop_reason_counts`、`output_group_counts` 和 `dropped_group_counts` 可以理解为常用 audit views 的预计算结果，而不是最终的唯一事实来源。未来当 audit 明细足够丰富时，可以逐步演化为：
 
 ```text
-AuditEvent / DropEvent / ChangeEvent
+AuditFact
   -> AuditView / query API
   -> counts, tables, renderer, exporter
 ```
@@ -884,7 +949,9 @@ DiagnosticPack
 
 `RelationRecord` 不需要默认拥有独立 diagnostic pack。它的主要职责是通过 audit 解释数据编译过程；如果未来某个项目确实希望对 raw relation records 做 profiling，可以作为显式 opt-in metric，而不是框架默认对称阶段。
 
-长期目标是让用户能在外部注册自己的 processor、validator、filter、normalizer 和 diagnostic pack，并让这些组件提供结构化的 `drop_reason` / `DropEvent` 模板。这样用户可以不改核心代码，也能掌控自己的数据清洗逻辑和诊断解释。
+长期目标是让用户能在外部注册自己的 processor、validator、filter、normalizer 和
+diagnostic pack，并让这些组件提供 component-scoped 的 `AuditEventSpec` 声明。这样用户
+可以不改核心代码，也能掌控自己的数据清洗逻辑、事件描述和诊断解释。
 
 ## DiagnosticReport
 

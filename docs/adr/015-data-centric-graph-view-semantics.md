@@ -20,6 +20,14 @@ HelixPipe 的近期设计已经从“把数据处理成模型输入”推进到�
 
 我们将采用 **data-centric graph view semantics** 作为 HelixPipe 后续图资产、诊断、修复和实验视图设计的边界规则。
 
+这条决策的长期范式锚点不是某个具体 GNN 架构，而是“异构关系结构作为学习实验对象和
+计算资源”这一更稳定的事实。Message passing GNN 是当前最自然的消费端，但 Graph
+Transformer、GraphRAG、多模态 graph foundation model 或 foundation model + graph
+adapter 只要真实使用图结构，也仍然需要明确 label edge、context edge、augmentation
+edge、fold visibility、leakage boundary、entity / relation eligibility 和 task view
+legality。因此，本 ADR 的 graph view 分层服务的是关系型学习的结构性约束，而不是某个
+短期模型接口。
+
 ##### **1. 约束层不是互斥阶段**
 
 HelixPipe 的数据主线按依赖关系递进：
