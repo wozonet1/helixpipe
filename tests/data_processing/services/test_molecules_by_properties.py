@@ -3,32 +3,71 @@
 import unittest
 
 import pandas as pd
-from omegaconf import OmegaConf
 
 # 导入我们需要独立测试的函数
+from helixpipe.data_processing.services.capabilities.criteria_evaluator import (
+    CRITERION_FIELD,
+    CRITERION_ID,
+    CRITERION_OPERATOR,
+    CRITERION_ROW_ID,
+    CRITERION_VALUE,
+    OP_GTE,
+    OP_IS_FALSE,
+    OP_LTE,
+    evaluate_criteria,
+)
 from helixpipe.data_processing.services.capabilities.molecular_properties import (
+    COL_IS_PAINS,
+    COL_LOGP,
+    COL_MW,
+)
+from helixpipe.data_processing.services.components.molecule_property_filtering import (
     filter_molecules_by_properties,
 )
-
-# --- 模拟 (Mock) 配置 ---
-# 这个配置与 test_entity_validator 中的完全一致
-MOCK_CONFIG = OmegaConf.create(
-    {
-        "runtime": {"verbose": 0, "cpus": 1},
-        "data_params": {
-            "filtering": {
-                "enabled": True,
-                "apply_pains_filter": True,
-                "molecular_weight": {"min": 100, "max": 200},
-                "logp": {"min": None, "max": 3.0},
-                "h_bond_donors": None,
-                "h_bond_acceptors": None,
-                "qed": None,
-                "sa_score": None,
-            }
-        },
-    }
+from helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer_policy import (
+    CRITERION_IS_PAINS_FALSE,
+    CRITERION_LOGP_MAX,
+    CRITERION_MW_MAX,
+    CRITERION_MW_MIN,
 )
+
+
+def _test_criteria(index):
+    rows = []
+    for row_id in index:
+        rows.extend(
+            [
+                {
+                    CRITERION_ROW_ID: row_id,
+                    CRITERION_ID: CRITERION_MW_MIN,
+                    CRITERION_FIELD: COL_MW,
+                    CRITERION_OPERATOR: OP_GTE,
+                    CRITERION_VALUE: 100.0,
+                },
+                {
+                    CRITERION_ROW_ID: row_id,
+                    CRITERION_ID: CRITERION_MW_MAX,
+                    CRITERION_FIELD: COL_MW,
+                    CRITERION_OPERATOR: OP_LTE,
+                    CRITERION_VALUE: 200.0,
+                },
+                {
+                    CRITERION_ROW_ID: row_id,
+                    CRITERION_ID: CRITERION_LOGP_MAX,
+                    CRITERION_FIELD: COL_LOGP,
+                    CRITERION_OPERATOR: OP_LTE,
+                    CRITERION_VALUE: 3.0,
+                },
+                {
+                    CRITERION_ROW_ID: row_id,
+                    CRITERION_ID: CRITERION_IS_PAINS_FALSE,
+                    CRITERION_FIELD: COL_IS_PAINS,
+                    CRITERION_OPERATOR: OP_IS_FALSE,
+                    CRITERION_VALUE: None,
+                },
+            ]
+        )
+    return pd.DataFrame(rows)
 
 
 class TestFilterService(unittest.TestCase):
@@ -59,9 +98,9 @@ class TestFilterService(unittest.TestCase):
             ],
         )
 
-        # 2. 调用被测函数 (传入 FilteringConfig，而非整个 AppConfig)
+        # 2. 调用被测函数；capability 只接收展开后的 criteria
         result_mask = filter_molecules_by_properties(
-            input_smiles, MOCK_CONFIG.data_params.filtering
+            input_smiles, _test_criteria(input_smiles.index)
         )
 
         # 3. 逐一断言每个用例的结果
@@ -104,6 +143,35 @@ class TestFilterService(unittest.TestCase):
 
         print(
             "  ✅ Test passed: filter_molecules_by_properties behaves exactly as expected."
+        )
+
+    def test_evaluate_criteria_reports_failed_criterion_ids(self):
+        props = pd.DataFrame(
+            {
+                COL_MW: [50.0, 150.0, 150.0],
+                COL_LOGP: [1.0, 4.0, 1.0],
+                COL_IS_PAINS: [False, False, True],
+            },
+            index=["low_mw", "high_logp", "pains"],
+        )
+
+        result = evaluate_criteria(props, _test_criteria(props.index))
+
+        self.assertFalse(result.passed_mask.any())
+        self.assertEqual(
+            result.failed_criteria_counts,
+            {
+                CRITERION_MW_MIN: 1,
+                CRITERION_LOGP_MAX: 1,
+                CRITERION_IS_PAINS_FALSE: 1,
+            },
+        )
+        self.assertEqual(result.failed_criteria_by_row["low_mw"], [CRITERION_MW_MIN])
+        self.assertEqual(
+            result.failed_criteria_by_row["high_logp"], [CRITERION_LOGP_MAX]
+        )
+        self.assertEqual(
+            result.failed_criteria_by_row["pains"], [CRITERION_IS_PAINS_FALSE]
         )
 
 

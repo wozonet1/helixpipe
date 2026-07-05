@@ -181,7 +181,7 @@ class TestMoleculePropertyFiltererSourceAware(unittest.TestCase):
         print("  ✅ Global fallback verified.")
 
     @patch(
-        "helixpipe.data_processing.services.components.molecule_property_filtering.filterer.calculate_molecular_properties"
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
     )
     def test_disabled_filters_skip_property_calculation(self, mock_calc_props):
         """禁用所有分子属性过滤时，不应计算 RDKit properties。"""

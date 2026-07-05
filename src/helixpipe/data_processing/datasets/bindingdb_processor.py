@@ -12,7 +12,9 @@ from tqdm import tqdm
 
 import helixlib as hx
 from helixpipe.configs import BindingdbParams, register_all_schemas
-from helixpipe.data_processing.services import filter_molecules_by_properties
+from helixpipe.data_processing.services.components.molecule_property_filtering import (
+    filter_molecules_by_properties,
+)
 from helixpipe.typing import AppConfig
 from helixpipe.utils import SchemaAccessor, get_path, register_hydra_resolvers
 
@@ -176,10 +178,11 @@ class BindingdbProcessor(BaseProcessor):
 
         smiles_col = "structure_molecule"
         if smiles_col in df_filtered.columns:
+            criteria = self._build_molecule_filtering_criteria(df_filtered.index)
             # 【核心调用】传入 self.config.runtime.cpus
             pass_mask = filter_molecules_by_properties(
                 smiles_series=df_filtered[smiles_col],
-                config=self.filtering_cfg,
+                criteria=criteria,
                 cpus=self.config.runtime.cpus,
             )
 

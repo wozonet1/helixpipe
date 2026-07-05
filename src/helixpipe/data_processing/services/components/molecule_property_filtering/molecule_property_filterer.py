@@ -5,8 +5,12 @@ from typing import Dict, Optional
 import pandas as pd
 
 from helixpipe.configs import AppConfig, FilteringConfig
+from helixpipe.data_processing.services.capabilities.criteria_evaluator import (
+    CRITERION_ROW_ID,
+    CriteriaEvaluationResult,
+    evaluate_criteria,
+)
 from helixpipe.data_processing.services.capabilities.molecular_properties import (
-    apply_dynamic_filter,
     calculate_molecular_properties,
 )
 from helixpipe.diagnostics import (
@@ -15,8 +19,10 @@ from helixpipe.diagnostics import (
     AuditPipelineContext,
 )
 
-from .policy import (
-    build_molecule_filtering_criteria,
+from .molecule_property_filterer_policy import (
+    EVENT_CODE_MOLECULE_PROPERTY_CRITERIA_FAILED,
+    build_molecule_filtering_criteria_frame,
+    compile_molecule_filtering_criteria,
     molecule_filtering_enabled,
     relax_molecule_filtering_criteria,
 )
@@ -35,6 +41,12 @@ class MoleculePropertyFilteringResult:
     audit_summary: AuditComponentSummary
 
 
+@dataclass(frozen=True)
+class _MoleculePropertyFilterEvaluation:
+    valid_mask: pd.Series
+    evaluation_result: CriteriaEvaluationResult
+
+
 class MoleculePropertyFilterer:
     """按当前编译策略过滤已通过基础校验的分子。"""
 
@@ -49,18 +61,21 @@ class MoleculePropertyFilterer:
         ).for_step("validate_entities").for_component("MoleculePropertyFilterer")
 
     def filter(self, entities_df: pd.DataFrame) -> MoleculePropertyFilteringResult:
-        valid_mask = self._filter_entities(entities_df)
+        evaluation = self._filter_entities(entities_df)
         return MoleculePropertyFilteringResult(
-            data=MoleculePropertyFilteringData(valid_mask=valid_mask),
+            data=MoleculePropertyFilteringData(valid_mask=evaluation.valid_mask),
             audit_summary=self._build_audit_summary(
                 entities_df=entities_df,
-                valid_mask=valid_mask,
+                valid_mask=evaluation.valid_mask,
+                evaluation_result=evaluation.evaluation_result,
             ),
         )
 
-    def _filter_entities(self, entities_df: pd.DataFrame) -> pd.Series:
+    def _filter_entities(
+        self, entities_df: pd.DataFrame
+    ) -> _MoleculePropertyFilterEvaluation:
         if entities_df.empty:
-            return pd.Series(dtype=bool)
+            return _empty_filter_evaluation()
 
         source_series = entities_df["source_dataset"]
         if not _requires_molecular_property_filtering(source_series, self._config):
@@ -68,7 +83,10 @@ class MoleculePropertyFilterer:
                 logger.info(
                     "    - No active molecule property filters. Skipping RDKit property calculation."
                 )
-            return pd.Series(True, index=entities_df.index, dtype=bool)
+            return _MoleculePropertyFilterEvaluation(
+                valid_mask=pd.Series(True, index=entities_df.index, dtype=bool),
+                evaluation_result=_empty_criteria_evaluation(entities_df.index),
+            )
 
         props_df = calculate_molecular_properties(
             entities_df["structure"], self._config.runtime.cpus
@@ -90,25 +108,105 @@ class MoleculePropertyFilterer:
             ),
             self._config,
         )
-        final_mask = pd.Series(False, index=entities_df.index, dtype=bool)
-        passed_mask = apply_dynamic_filter(props_df, criteria_df)
-        final_mask.loc[passed_mask[passed_mask].index] = True
-        return final_mask
+        return _evaluate_molecule_property_filter(
+            input_index=entities_df.index,
+            props_df=props_df,
+            criteria_df=criteria_df,
+        )
 
     def _build_audit_summary(
-        self, *, entities_df: pd.DataFrame, valid_mask: pd.Series
+        self,
+        *,
+        entities_df: pd.DataFrame,
+        valid_mask: pd.Series,
+        evaluation_result: CriteriaEvaluationResult,
     ) -> AuditComponentSummary:
         output_df = entities_df.loc[valid_mask].copy()
         rejected_df = entities_df.loc[~valid_mask].copy()
+        failed_criteria_counts = dict(evaluation_result.failed_criteria_counts)
         if not rejected_df.empty:
             rejected_df["drop_reason"] = "failed_molecule_property_filter"
+            rejected_df["failed_criteria"] = rejected_df.index.map(
+                lambda row_id: evaluation_result.failed_criteria_by_row.get(
+                    row_id, ["property_calculation_failed"]
+                )
+            )
+            property_calc_failures = int(
+                rejected_df["failed_criteria"]
+                .apply(lambda criteria: criteria == ["property_calculation_failed"])
+                .sum()
+            )
+            if property_calc_failures:
+                failed_criteria_counts["property_calculation_failed"] = (
+                    property_calc_failures
+                )
         return self._audit_context.collect_filter_result(
             input_df=entities_df,
             output_df=output_df,
             rejected_df=rejected_df,
             group_by=_entity_audit_group_columns(entities_df),
-            metadata={"entity_kind": "molecule", "filter_kind": "property"},
+            metadata={
+                "entity_kind": "molecule",
+                "filter_kind": "property",
+                "event_type": "dropped",
+                "event_code": EVENT_CODE_MOLECULE_PROPERTY_CRITERIA_FAILED,
+                "failed_criteria_counts": failed_criteria_counts,
+            },
         )
+
+
+def filter_molecules_by_properties(
+    smiles_series: pd.Series,
+    criteria: pd.DataFrame,
+    cpus: int = 1,
+) -> pd.Series:
+    """
+    过渡期 helper：为 processor-side action 编排属性计算和通用 criteria evaluator。
+
+    长期 processor 应迁移到完整 component/action；这里暂时复用 component 模块内的
+    编排逻辑，避免 molecular_properties capability 理解 criteria schema。
+    """
+
+    props_df = calculate_molecular_properties(smiles_series, cpus=cpus)
+    return _evaluate_molecule_property_filter(
+        input_index=smiles_series.index,
+        props_df=props_df,
+        criteria_df=criteria,
+    ).valid_mask
+
+
+def _evaluate_molecule_property_filter(
+    *,
+    input_index: pd.Index,
+    props_df: pd.DataFrame,
+    criteria_df: pd.DataFrame,
+) -> _MoleculePropertyFilterEvaluation:
+    criteria_for_props = criteria_df[criteria_df[CRITERION_ROW_ID].isin(props_df.index)]
+    evaluation_result = evaluate_criteria(props_df, criteria_for_props)
+
+    final_mask = pd.Series(False, index=input_index, dtype=bool)
+    passed_mask = evaluation_result.passed_mask
+    final_mask.loc[passed_mask[passed_mask].index] = True
+    return _MoleculePropertyFilterEvaluation(
+        valid_mask=final_mask,
+        evaluation_result=evaluation_result,
+    )
+
+
+def _empty_filter_evaluation() -> _MoleculePropertyFilterEvaluation:
+    empty_index = pd.Index([])
+    return _MoleculePropertyFilterEvaluation(
+        valid_mask=pd.Series(dtype=bool),
+        evaluation_result=_empty_criteria_evaluation(empty_index),
+    )
+
+
+def _empty_criteria_evaluation(index: pd.Index) -> CriteriaEvaluationResult:
+    return CriteriaEvaluationResult(
+        passed_mask=pd.Series(True, index=index, dtype=bool),
+        failed_criteria_by_row={},
+        failed_criteria_counts={},
+    )
 
 
 def _compute_filtering_criteria(
@@ -120,7 +218,7 @@ def _compute_filtering_criteria(
     来源特定配置只允许放宽全局限制；具体语义归属于 molecule property filter action。
     """
     source_configs = _source_filtering_configs(config)
-    criteria = build_molecule_filtering_criteria(
+    criteria = build_molecule_filtering_criteria_frame(
         entities_subset.index, config.data_params.filtering
     )
 
@@ -130,7 +228,7 @@ def _compute_filtering_criteria(
         )
         relax_molecule_filtering_criteria(criteria, src_cfg, mask)
 
-    return criteria
+    return compile_molecule_filtering_criteria(criteria)
 
 
 def _requires_molecular_property_filtering(

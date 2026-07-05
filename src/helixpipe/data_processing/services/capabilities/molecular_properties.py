@@ -12,8 +12,6 @@ from rdkit.Contrib.SA_Score import sascorer  # type: ignore
 # 现在，我们可以直接像导入顶层模块一样导入它
 from tqdm import tqdm
 
-from helixpipe.configs import FilteringConfig
-
 logger = logging.getLogger(__name__)
 # --- 全局初始化 (在模块级别执行一次，避免在每个并行进程中重复加载) ---
 
@@ -34,10 +32,6 @@ COL_QED = "QED"
 COL_SA = "SA_Score"
 COL_IS_PAINS = "is_pains"
 
-# 阈值列名后缀
-SUFFIX_MIN = "_min"
-SUFFIX_MAX = "_max"
-COL_CHECK_PAINS = "check_pains"
 # 让tqdm能和pandas的apply方法优雅地协作
 # 在并行化场景下，我们将主要用tqdm来包裹joblib的调用
 tqdm.pandas()
@@ -140,130 +134,3 @@ def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.Da
     valid_mask = props_df[[COL_MW, COL_LOGP]].notna().all(axis=1)
 
     return props_df[valid_mask].copy()
-
-
-def apply_static_filter(props: pd.DataFrame, config: FilteringConfig) -> pd.Series:
-    """
-    【给 Processor 使用】应用单一的、静态的过滤配置。
-
-    此函数用于 Processor 内部的“机会主义过滤”。它接收计算好的属性 DataFrame
-    和一个静态的 FilteringConfig 对象，返回一个布尔掩码。
-
-    Args:
-        props: 包含分子属性的 DataFrame (必须包含 COL_MW, COL_LOGP 等列)。
-        config: 单个 FilteringConfig 对象 (例如 BindingdbParams.filtering)。
-
-    Returns:
-        pd.Series: 布尔掩码，True 表示保留，False 表示过滤。
-    """
-    # 0. 如果 DataFrame 为空，直接返回空 Series
-    if props.empty:
-        return pd.Series(dtype=bool)
-
-    # 1. 如果配置未启用，全部保留
-    if not config.enabled:
-        return pd.Series(True, index=props.index)
-
-    # 2. 初始化掩码 (默认全部为 True)
-    mask = pd.Series(True, index=props.index)
-
-    # 3. 逐个应用过滤条件
-    #    注意：我们需要检查每个子配置是否存在 (is not None)
-    #    以及子配置中的具体阈值是否存在 (is not None)
-
-    # --- Molecular Weight (Range: min, max) ---
-    if config.molecular_weight:
-        if config.molecular_weight.min is not None:
-            mask &= props[COL_MW] >= config.molecular_weight.min
-        if config.molecular_weight.max is not None:
-            mask &= props[COL_MW] <= config.molecular_weight.max
-
-    # --- LogP (Range: min, max) ---
-    if config.logp:
-        if config.logp.min is not None:
-            mask &= props[COL_LOGP] >= config.logp.min
-        if config.logp.max is not None:
-            mask &= props[COL_LOGP] <= config.logp.max
-
-    # --- H-Bond Donors (Max) ---
-    if config.h_bond_donors and config.h_bond_donors.max is not None:
-        mask &= props[COL_HBD] <= config.h_bond_donors.max
-
-    # --- H-Bond Acceptors (Max) ---
-    if config.h_bond_acceptors and config.h_bond_acceptors.max is not None:
-        mask &= props[COL_HBA] <= config.h_bond_acceptors.max
-
-    # --- QED (Min) ---
-    if config.qed and config.qed.min is not None:
-        mask &= props[COL_QED] >= config.qed.min
-
-    # --- SA Score (Max) ---
-    if config.sa_score and config.sa_score.max is not None:
-        mask &= props[COL_SA] <= config.sa_score.max
-
-    # --- PAINS (Boolean) ---
-    # 逻辑：如果配置要求应用 PAINS 过滤，则剔除那些 is_pains 为 True 的行
-    if config.apply_pains_filter:
-        mask &= ~props[COL_IS_PAINS]
-
-    return mask
-
-
-def apply_dynamic_filter(props: pd.DataFrame, criteria: pd.DataFrame) -> pd.Series:
-    """
-    【给 Validator 使用】应用动态的、每行不同的标准。
-
-    Args:
-        props: 分子属性表 (MW, LogP...)
-        criteria: 标准表 (MW_min, MW_max, check_pains...)，索引必须与 props 对齐
-    """
-    # 向量化比较，极快
-    mask = props[COL_MW].between(
-        criteria[COL_MW + SUFFIX_MIN], criteria[COL_MW + SUFFIX_MAX]
-    )
-    mask &= props[COL_LOGP].between(
-        criteria[COL_LOGP + SUFFIX_MIN], criteria[COL_LOGP + SUFFIX_MAX]
-    )
-    mask &= props[COL_HBD] <= criteria[COL_HBD + SUFFIX_MAX]
-    mask &= props[COL_HBA] <= criteria[COL_HBA + SUFFIX_MAX]
-    mask &= props[COL_QED] >= criteria[COL_QED + SUFFIX_MIN]
-    mask &= props[COL_SA] <= criteria[COL_SA + SUFFIX_MAX]
-
-    # PAINS 逻辑: (是PAINS分子) AND (需要检查) -> 过滤掉
-    # 等价于: 保留 (~是PAINS) OR (~需要检查)
-    mask &= (~props[COL_IS_PAINS]) | (~criteria[COL_CHECK_PAINS])
-
-    return mask
-
-
-# 文件: src/helixpipe/data_processing/services/filter.py
-
-
-def filter_molecules_by_properties(
-    smiles_series: pd.Series,
-    config: FilteringConfig,
-    cpus: int = 1,  # 【修改】新增参数，默认单核，安全第一
-) -> pd.Series:
-    """
-    (Wrapper) 一站式计算并应用静态过滤。
-    用于 Processor 的“机会主义过滤”或快速预处理。
-
-    Args:
-        smiles_series: 包含 SMILES 的 Series
-        config: 静态过滤配置对象
-        cpus: 并行计算的核心数 (由调用者传入，通常来自 runtime 配置)
-    """
-    # 1. 调用计算函数，传入动态的 cpus
-    #    calculate_molecular_properties 内部已经处理了 max(1, cpus)
-    props = calculate_molecular_properties(smiles_series, cpus=cpus)
-
-    # 2. 应用静态过滤
-    mask = apply_static_filter(props, config)
-
-    # 3. 结果对齐 (处理计算失败导致的行丢失)
-    #    创建一个全 False 的掩码，索引与输入对齐
-    final_mask = pd.Series(False, index=smiles_series.index)
-    #    将计算成功且通过过滤的行设为 True
-    final_mask.loc[mask.index] = mask
-
-    return final_mask

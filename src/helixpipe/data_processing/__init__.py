@@ -14,7 +14,6 @@ from .services import (
     LabelGenerator,
     SelectorExecutor,
     StructureProvider,
-    filter_molecules_by_properties,
     validate_and_filter_entities,
 )
 
@@ -27,7 +26,6 @@ __all__ = [
     "StructureProvider",
     "LabelGenerator",
     # 顶层函数
-    "filter_molecules_by_properties",
     "validate_and_filter_entities",
     # 基类
     "BaseProcessor",

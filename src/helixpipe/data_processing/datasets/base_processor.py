@@ -2,12 +2,15 @@
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Callable, cast
+from typing import Any, Callable, Optional, cast
 
 import pandas as pd
 
 import helixlib as hx
 from helixpipe.configs import FilteringConfig
+from helixpipe.data_processing.services.components.molecule_property_filtering import (
+    build_molecule_filtering_criteria,
+)
 from helixpipe.typing import AppConfig
 from helixpipe.utils import get_path
 
@@ -174,6 +177,17 @@ class BaseProcessor(ABC):
             self.schema.source_dataset,
             self.schema.raw_score,
         ]
+
+    def _build_molecule_filtering_criteria(
+        self,
+        index: pd.Index,
+        filtering_cfg: Optional[FilteringConfig] = None,
+    ) -> pd.DataFrame:
+        """把当前 processor 的分子过滤策略展开成 criteria 表。"""
+
+        return build_molecule_filtering_criteria(
+            index, filtering_cfg or self.filtering_cfg
+        )
 
     def _smart_clean_id_column(self, series: pd.Series) -> pd.Series:
         """
