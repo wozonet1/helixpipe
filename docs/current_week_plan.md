@@ -239,6 +239,29 @@
 - 能回答 by step / by component / by reason / warning / sample records。
 - 代码调用形状足够清楚，可以判断是否值得抽正式 API。
 
+### P1. 固定 selector 作为 biological subject language
+
+状态：设计已接受，代码迁移待开始。
+
+内容：
+
+- selector 是全框架 biological subject language，不再长期理解为 store-facing config。
+- 目标命名为 `EntitySelector` / `RelationSelector`，去掉 `Config` 后缀；不额外引入
+  `EntitySubjectSelector` / `RelationSubjectSelector` wrapper。
+- `SubjectSelector` 只是类型含义：`EntitySelector | RelationSelector`。
+- `EntitySelector` v0 保持小而结构化：`auth_ids`、`entity_types`、`categories`、
+  `sources`。`LogicID` 属于 IDMapper / graph / training backend，不进入 selector 核心。
+- `RelationSelector` v0 由 `source`、`target`、`relation_types`、`sources` 和
+  `directed: bool = False` 表达；不以 relation record id、row id 或 graph edge id 为核心身份。
+- `sources` v0 默认 any-match；exact/all source matching 等 operator 后续按真实需求扩展。
+
+验收：
+
+- 文档明确 selector 与 `LogicID` / graph id / row id 的关系：selector 表达 biological
+  subject，backend 负责转换。
+- selector 迁移作为 property/evaluator 收口后的独立代码改动，不混入当前未提交实现 diff。
+- 后续 `AuditFact.subject_selector` 可以直接使用 `EntitySelector | RelationSelector`。
+
 ### P2. 文档 SSOT 轻量整理
 
 状态：待开始。

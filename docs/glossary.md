@@ -828,11 +828,54 @@ metadata
 concern 占主导，不表示 audit fact 自己看见了 graph edge 或 artifact。
 
 `subject_selector` 是 selector-shaped record descriptor，用于描述这条 fact 作用于
-哪个 entity record 或 relation record。短期可以复用现有 `EntitySelectorConfig` /
-`InteractionSelectorConfig`；长期应把 selector 从 store-facing config 逐步演化为
-全框架泛用的 `SubjectSelector`，支持 raw record id、source-local id、canonical id
-和 normalized record 的全流程定位。如果 selector 不够精确，应扩展 selector，而不是
-另起一套 `AuditSubject` schema。
+哪个 entity record 或 relation record。它不应另起 `AuditSubject` wrapper；v0 中
+`SubjectSelector` 应理解为类型安全 union：
+
+```text
+SubjectSelector = EntitySelector | RelationSelector
+```
+
+`EntitySelector` 和 `RelationSelector` 是 HelixPipe 的 biological subject language，
+不应长期保留 `Config` 后缀，也不应从属于 store 或 IDMapper。它们可以被 view API、
+audit、IDMapper、InteractionStore、TaskGraph 和 exporter 共同识别；各 backend 负责把
+selector 编译到自己的内部定位系统。
+
+v0 的 `EntitySelector` 应保持小而结构化，核心字段为：
+
+```text
+auth_ids,
+entity_types,
+categories,
+sources
+```
+
+其中 `auth_ids` 是 selector 的生物学 / 数据原生身份字段；`LogicID` 属于
+IDMapper、图构建和训练视角，不进入 selector 核心。需要互转时，由 IDMapper 负责
+`EntitySelector(auth_ids=...) <-> LogicID` 映射。raw id、source-local id 或更细的
+source reference 暂不进入 v0 顶层字段；若未来确实需要，应作为明确结构化字段补入，而
+不是通过兜底 metadata 扩展。
+
+Selector 不应包含兜底 `metadata` 字段。它是最细颗粒度的 biological subject
+descriptor，表达的是框架应能稳定理解的实体 / 关系事实，而不是 component-local 的
+自定义解释面。如果某类 entity 或 relation 需要额外字段才能被稳定选择，那么该字段应被
+提升为显式结构化 selector 字段；如果某些记录缺少这个字段，应优先视为数据补齐或
+schema 演进问题，而不是允许每个 component 通过自由 metadata 临时扩展 selector 语义。
+
+v0 的 `RelationSelector` 应由 biological relation 本身定义：
+
+```text
+source: EntitySelector,
+target: EntitySelector,
+relation_types,
+sources,
+directed: bool = False
+```
+
+Relation selector 不以 record id 为核心身份。Relation 从 audit / biology-aware 视角看，
+由两端 entity、relation type 和 source / evidence 这类显式字段确定；row id、storage ref
+或 graph edge id 只是后端调试或训练实现细节。`directed=False` 表示 source / target 可以
+按无向关系匹配；`directed=True` 表示 source -> target 顺序有语义。`sources` 默认采用
+any-match 语义，精确 source set 匹配可在未来以显式 operator 扩展。
 
 `event` 描述 component 对该 subject 发生了什么动作或非默认命运变化。建议结构为：
 

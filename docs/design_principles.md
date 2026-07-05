@@ -89,12 +89,19 @@ action，而不是把内部 policy builder 抽出去给多个 executor 共享。
 
 `data_layer` 在 audit context 中表示当前 awareness / pipeline concern 的主导语境，不表示
 `AuditFact` 自己必须看见 graph edge 或 artifact。v0 的 `subject_selector` 应描述 entity
-record 或 relation record。若未来需要 artifact-level diagnostics run metadata，应走
-diagnostics/report metadata 或专门的 projection，而不是把所有东西都升格为 AuditFact subject。
+record 或 relation record，并且直接使用 `EntitySelector | RelationSelector`，不额外套
+subject wrapper。若未来需要 artifact-level diagnostics run metadata，应走 diagnostics/report
+metadata 或专门的 projection，而不是把所有东西都升格为 AuditFact subject。
+
+Selector 也不应有兜底 metadata。它描述的是框架应能稳定理解的 biological subject，而不是
+component-local 扩展面。稳定选择字段应该结构化；缺字段是数据/schema 问题，不是允许各
+component 自由定义 selector metadata 的理由。
 
 ### Common Wrong Move
 
 - 把 relation record、resolved edge、task label edge 都混成 audit subject 的不同本体类别。
+- 为 relation selector 引入以 row id / graph edge id 为核心的身份模型，而不是从两端 entity、relation type 和 source / evidence 解释它。
+- 给 selector 加自由 metadata 字段，导致同一类 entity / relation 的选择语义由不同 component 临时定义。
 - 在 task graph 阶段把 fold-local visibility 决策回写成 physical graph validity。
 - 把 graph artifact metadata 当成 record-level audit fact。
 
@@ -148,4 +155,3 @@ event class。
 
 - `DropEvent` 是 legacy aggregate projection，不是 `AuditFact`。
 - `event_family` 不进入 v0 event；用户 grouping 属于 projection 层。
-

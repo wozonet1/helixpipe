@@ -112,9 +112,9 @@
 - **Why it matters:** 防止 HelixPipe 被误解为普通包装工具或短期 GNN 训练框架；graph view / audit / diagnostics 的指标来自关系型学习的结构性约束，因此具有长期有效性。
 - **Status:** accepted
 
-### D14. `AuditFact` 使用 context + subject selector + component-local event
+### D14. `AuditFact` 使用 context + selector-shaped subject + component-local event
 
-- **Decision:** 未来 `AuditFact` 的核心结构是 `context + subject_selector + event + metadata`。`context` 复用 audit context 坐标；`subject_selector` 复用 / 扩展现有 selector 来描述 entity record 或 relation record；`event_type` 可跨 component 查询，但 `event_code` / `condition_code` 默认是 component-local；结构化证据进入 `event.detail`，未稳定信息才进入 `AuditFact.metadata`。
+- **Decision:** 未来 `AuditFact` 的核心结构是 `context + subject_selector + event + metadata`。`context` 复用 audit context 坐标；`subject_selector` 是 `EntitySelector | RelationSelector`，不另起 `AuditSubject` 或 subject wrapper。Selector 是全框架 biological subject language：entity 以 `auth_ids` 等生物/数据原生字段描述，relation 以 source entity、target entity、relation type、source / evidence 字段描述，`LogicID`、row id 和 graph edge id 是 backend 转换或调试结果。`event_type` 可跨 component 查询，但 `event_code` / `condition_code` 默认是 component-local；结构化证据进入 `event.detail`，未稳定信息才进入 `AuditFact.metadata`。
 - **Owned by:** `docs/glossary.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
 - **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；View API 的自由度应来自 context selector、subject selector、event selector 和 projection。
 - **Status:** accepted; implementation deferred

@@ -94,10 +94,18 @@ metadata
   不持有 `AuditTrail`，不负责生命周期。`data_layer` 表示当前 awareness /
   pipeline concern 的主导语境，不意味着 audit fact 自身看见 graph edge 或 artifact。
 - `subject_selector` 是 selector-shaped record descriptor，用于描述这条 fact 作用于
-  哪个 entity record 或 relation record。v0 不引入独立 `AuditSubject` schema，也不把
-  artifact、view 或 step 提前提升为 subject。若现有 selector 无法定位 raw record id、
-  source-local id、canonical id 或 normalized record，应演化 selector，而不是在 audit
-  内另起 subject 字段体系。
+  哪个 entity record 或 relation record。v0 不引入独立 `AuditSubject` schema，也不额外
+  套 `EntitySubjectSelector` / `RelationSubjectSelector` wrapper；`SubjectSelector`
+  应理解为 `EntitySelector | RelationSelector`。Selector 是 HelixPipe 的 biological
+  subject language，不应长期保留 `Config` 后缀，也不应从属于 store 或 IDMapper。
+  `EntitySelector` 的核心身份字段是 `auth_ids`，`LogicID` 属于 IDMapper / graph /
+  training 后端转换结果。`RelationSelector` 由 source entity、target entity、
+  relation type、source / evidence 等显式 biological fields 描述，不以 row id、record id
+  或 graph edge id 作为核心身份。`RelationSelector.directed: bool = False` 表示默认可以
+  无向匹配；当 source -> target 顺序有语义时显式设为 `True`。
+  Selector 不提供兜底 metadata：它是 subject 的事实性描述语言，不是 component 的扩展面。
+  若某个字段对选择 entity / relation 具有稳定语义，应显式进入 selector schema；若数据中
+  缺少该字段，应优先作为数据补齐或 schema 演进问题处理。
 - `event` 描述 component 对 subject 发生了什么动作或非默认命运变化。它包含
   `event_type`、`event_code`、可选 `condition_code` 和 `detail`。`event_type` 是少数
   可跨 component 查询的通用动词；`event_code` / `condition_code` 是 component-local
@@ -128,6 +136,10 @@ context selector + subject selector + event selector
 如果用户仍然需要这种聚合，应先判断它是特殊分析、projection 层显式 grouping，还是现有
 component 边界没有把真实语义拆清楚。View API 可以提供补偿机制，但不应把这种补偿反向
 写进基础事实模型。
+
+Selector 的落地也应遵循同一原则：selector 先表达 biological subject，再由 IDMapper、
+InteractionStore、TaskGraph 或 exporter 转换到 `LogicID`、store row、mask 或训练 ID。
+不要为了某个后端的定位方便，把 storage id 或 graph id 提前提升为 audit subject 的核心语义。
 
 ##### **4. Step summary 是用户视角 overview projection**
 
