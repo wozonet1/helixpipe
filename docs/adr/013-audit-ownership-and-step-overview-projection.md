@@ -1,8 +1,13 @@
-### **ADR-013: 确立 audit ownership 与 step overview projection 规则**
+### **ADR-013: 确立 audit ownership 与 fact-ledger projection 规则**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受，已按 `AuditLedger` / `AuditFact` 方向修订
 
 **日期：** 2026-07-02
+
+**修订：** 2026-07-06。旧 `AuditTrail` / `AuditStepSummary` /
+`AuditComponentSummary` / `DropEvent` / `AuditCollector` 已从实现主线删除。
+本 ADR 中关于旧 summary 三层模型的描述只保留为迁移背景；当前实现主线以
+`AuditLedger` 和 record-level `AuditFact` 为准。
 
 #### **背景 (Context)**
 
@@ -10,33 +15,39 @@ HelixPipe 的 data-centric 目标要求系统不仅产出训练数据，还能�
 
 早期实现中，audit summary 既可能由 pipeline 直接构造，也可能由 service 局部生成。随着 `validate_entities` 和 `split_records` 被 component / step 化，我们需要稳定以下边界：
 
-1. `AuditTrail` 是 run-level 容器，不能被 component 私自持有。
+1. `AuditLedger` 是 run-level fact 容器，不能被 component 私自持有。
 2. `AuditPipelineContext` / `AuditStepContext` / `AuditComponentContext` 只是坐标 helper，不能变成运行状态容器。
-3. Component summary 是当前最小责任来源接口，step summary 是用户视角 overview。
-   长期 view API 不应把 summary 当作唯一事实层，而应以更细颗粒度的
-   `AuditFact` / evidence layer 作为可查询底座。
-4. Step summary 的顶层 count 不应机械求和 component 中间流量。
+3. `AuditFact` 是当前最小可查询事实单元；component 负责产出 record-level evidence。
+4. Step overview / counts 不应机械求和 component 中间流量；它们是 projection 或临时
+   ledger metadata，不是事实层。
 5. Diagnostics 可以消费 audit，但不应把 diagnostics run metadata 混入 data-change audit。
 
 如果这些边界不明确，audit 会逐渐变成一组临时统计字段，失去解释 data compilation 过程的稳定语义。
 
 #### **决策 (Decision)**
 
-HelixPipe 将采用 `AuditTrail -> AuditStepSummary -> AuditComponentSummary` 的分层审计模型，
-并把未来 `AuditFact` 事实层作为 view API 的底层演化方向。
+HelixPipe 当前实现采用 `AuditLedger -> AuditFact` 的事实账本模型。旧的
+`AuditTrail -> AuditStepSummary -> AuditComponentSummary` 分层审计模型已经删除，
+不作为敏捷期兼容 API 保留。Step overview、counts、samples 和 report-ready tables
+都应由 facts 之外的 query / projection 生成；迁移窗口内可以暂时保留少量
+ledger metadata 承载尚未重做的 overview。
 
-##### **1. AuditTrail 由 run orchestrator 或 pipeline 拥有**
+##### **1. AuditLedger 由 run orchestrator 或 pipeline 拥有**
 
-`AuditTrail` 表示一次 data compilation run 的审计容器。它不是一个新的 pipeline stage，而是多个 `AuditStepSummary` 的集合。
+`AuditLedger` 表示一次 data compilation run 的事实账本。它不是一个新的 pipeline stage，
+而是 append-only 的 `AuditFact` 集合和必要 run metadata。
 
 所有权规则如下：
 
-- run orchestrator，例如 `main_pipeline`，创建或接收 run-level `AuditTrail`。
-- 会追加 data-change audit step 的 compilation pipeline，应接收可选 `audit_trail` 并返回它。
-- standalone pipeline 在没有收到外部 trail 时，可以创建 local trail。
-- component / service 不应持有、缓存或直接管理 `AuditTrail`。
+- run orchestrator，例如 `main_pipeline`，创建或接收 run-level `AuditLedger`。
+- 会追加 data-change facts 的 compilation pipeline，应接收可选 `audit_ledger` 并返回它。
+- standalone pipeline 在没有收到外部 ledger 时，可以创建 local ledger。
+- component / service 不应持有、缓存或直接管理 `AuditLedger`。
 
 这样可以避免 component 在局部隐藏 run-level 副作用，也让审计结果能按 run 统一序列化和查询。
+
+`Trail` 强调沿流程移动的叙事轨迹，容易把审计误导回 summary tree。当前实现直接使用
+`AuditLedger` 表示事实账本语义；旧 `AuditTrail` 不保留为长期别名。
 
 ##### **2. Audit context 只是不可变坐标 helper**
 
@@ -145,6 +156,11 @@ InteractionStore、TaskGraph 或 exporter 转换到 `LogicID`、store row、mask
 
 `AuditStepSummary` 回答的是：“这个用户可理解的 step 整体对数据做了什么？”
 
+这是一种 projection，而不是事实层。目标不是让每个 step / component 在流程内永久
+拥有自己的 summary 语义，而是由流程写入 `AuditFact`。`AuditStepSummary` /
+`AuditComponentSummary` 不应作为目标架构继续扩展；默认展示可以之后由流程外、框架内的
+view 机制从 facts 查询得到。
+
 它可以包含多个 component summaries，但顶层 `input_count`、`output_count` 和 `dropped_count` 不总是 component counts 的简单求和。
 
 当 component 是平行同构来源时，例如多个 processor 同时执行 `load_records`，默认求和通常合理。
@@ -174,6 +190,26 @@ Step summary 可以携带通用 `warnings` 字段，用于记录 step 编排、d
 
 这些 warnings 不是常规业务 drop 通道，不应替代 component summary，也不应自动并入 `drop_reason_counts`。如果某个 warning 长期稳定出现，并且代表可预期的数据处理或筛除逻辑，应优先补上游 validation / processor component，或把该逻辑提升为正式 component。
 
+##### **5.1. View recipe 是流程外 projection 机制，可延后实现**
+
+未来 View API 应区分三层对象：
+
+```text
+AuditView API   = 查询执行框架
+AuditViewRecipe = 可复用、可覆盖的查询定义
+AuditProjection = recipe 执行后的物化结果
+```
+
+`AuditViewRecipe` 可以读取 `AuditLedger` 中的 facts、必要 artifacts 和 context metadata，
+按 context selector、subject selector、event selector、grouping、metrics 和 samples
+生成 `AuditProjection`。它应该是只读、可重放的查询定义，不改变 pipeline 控制流，
+也不追加或修改 audit facts。
+
+但 recipe 不需要在 v0 抢先实现。当前优先级应是先把 `AuditFact` / `AuditLedger`
+做扎实；默认展示可以先由少量硬编码 query helper 或测试辅助函数验证。等 facts 的字段和
+真实查询稳定后，再引入可保存、可覆盖的 built-in recipes。Artifact join 也应推迟到
+facts 查询闭环稳定之后。
+
 ##### **6. Diagnostics 消费 audit，不写入 data-change audit**
 
 Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健康；audit 的职责是解释 data compilation 过程是否按配置发生。
@@ -187,11 +223,13 @@ Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健�
 #### **非目标 (Non-Goals)**
 
 本 ADR 不要求立即实现完整 `AuditView` / query API、`AuditFact` store、
-声明式 audit projection DSL、全局 event ontology 或统一 result base class。
+声明式 audit projection DSL、全局 event ontology、统一 result base class、artifact join，
+或完整 built-in recipe 注册系统。`AuditTrail` / `AuditStepSummary` /
+`AuditComponentSummary` 的迁移可以在 fact layer 落地时一并处理，但它们不作为长期兼容名。
 
 当前策略是先让真实 step 的 overview projection 稳定，同时避免把细颗粒度事实
 永久压进 summary 顶层 schema。等 `validate_entities`、`split_records` 等真实
-step 的查询需求稳定后，再抽正式 `AuditFact` 存储与 view API。
+step 的查询需求稳定后，再抽正式 view recipe 执行层。
 
 #### **后果 (Consequences)**
 
@@ -202,6 +240,9 @@ step 的查询需求稳定后，再抽正式 `AuditFact` 存储与 view API。
 - Diagnostics 与 audit 分离，减少报告层和编译层互相写状态。
 - 未来可以基于 `AuditFact` 的 context、subject selector、event type、
   component-scoped event code / condition code 和 detail 做结构化查询。
+- Summary 的长期身份更清楚：它不是流程内事实层；旧 summary 类型应迁移为 facts 后的
+  query / projection 结果，或直接废除。
+- 默认展示能力未来可以作为 built-in `AuditViewRecipe` 演进，但 v0 不需要先实现 recipe。
 
 **负面影响/权衡：**
 
@@ -209,6 +250,8 @@ step 的查询需求稳定后，再抽正式 `AuditFact` 存储与 view API。
 - Step overview count 与 component count 不一定相等，文档和测试必须明确这种差异是设计行为。
 - 暂不引入完整 query DSL，意味着短期内部分 projection 逻辑会保留在具体 step
   builder 中；但这些 builder 不应成为长期事实层。
+- 旧代码名可能在迁移期间短暂存在；文档和迁移计划需要明确它们是待废除的过渡结构，
+  不是长期兼容层。
 
 #### **关联文档**
 

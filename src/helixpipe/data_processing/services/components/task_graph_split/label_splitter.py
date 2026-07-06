@@ -7,10 +7,9 @@ from typing import Iterator, Optional, Union, cast
 import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 
-from helixpipe.diagnostics import AuditComponentContext, AuditComponentSummary
+from helixpipe.diagnostics import AuditComponentContext
 from helixpipe.typing import AppConfig, AuthID
 
-from ...audit_helpers import audit_group_columns, concat_audit_frames, with_audit_split
 from ...id_mapper import IDMapper
 from ...interaction_store import InteractionStore
 from ...selector_executor import SelectorExecutor
@@ -23,7 +22,6 @@ class EvaluableLabelSplitResult:
     train_labels_store: InteractionStore
     test_store: InteractionStore
     cold_start_entity_ids_auth: set[AuthID]
-    component_summary: AuditComponentSummary
 
 
 class EvaluableLabelSplitter:
@@ -124,10 +122,6 @@ class EvaluableLabelSplitter:
             train_labels_store=train_eval_store,
             test_store=test_store,
             cold_start_entity_ids_auth=cold_start_entity_ids_auth,
-            component_summary=self._build_component_summary(
-                train_label_df=train_eval_store.dataframe,
-                test_label_df=test_store.dataframe,
-            ),
         )
 
     def _prepare_iterator(self) -> None:
@@ -205,24 +199,6 @@ class EvaluableLabelSplitter:
                     shuffle=True,
                 ),
             )
-
-    def _build_component_summary(
-        self, *, train_label_df: pd.DataFrame, test_label_df: pd.DataFrame
-    ) -> AuditComponentSummary:
-        input_df = with_audit_split(self.evaluable_store.dataframe, "evaluable")
-        output_df = concat_audit_frames(
-            with_audit_split(train_label_df, "train_label"),
-            with_audit_split(test_label_df, "test_label"),
-        )
-        rejected_df = pd.DataFrame()
-        return self.audit_context.collect_filter_result(
-            input_df=input_df,
-            output_df=output_df,
-            rejected_df=rejected_df,
-            group_by=audit_group_columns(
-                self.evaluable_store._schema, input_df, output_df
-            ),
-        )
 
     def _from_empty(self) -> InteractionStore:
         return InteractionStore._from_dataframe(pd.DataFrame(), self.config)

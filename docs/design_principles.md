@@ -45,16 +45,26 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 `AuditFact.metadata`。`DropEvent`、counts、samples、tables 和 report 都应逐步被理解为
 facts 的 materialized views。
 
+更进一步说，summary 不应长期作为流程内原生对象定义 audit 语义。Pipeline、step 和
+component 的核心职责是产生领域数据、artifacts 和 record-level `AuditFact`；summary
+应被理解为流程外、框架内的自动化 view recipe / projection 结果，类似 SQL view 或
+materialized query result。这样事实层保持扁平、稳定、可重放，用户和框架通过 View API
+决定如何观察、聚合和展示这些事实。
+
 ### Common Wrong Move
 
 - 为每个 step 在 summary 顶层新增专属字段。
 - 把稳定业务证据塞进自由 metadata，导致 View API 无法可靠查询。
 - 把 report renderer 里的展示需求反向塑造成事实层 schema。
+- 让 component / step 自己拥有不可替换的 summary 语义，而不是只写 facts 并交给
+  View API projection。
 
 ### Current Examples
 
 - Molecule property filtering 的 failed criteria 应成为 event detail，而不是 summary 顶层字段。
 - `drop_reason_counts` 是常用 projection，不是唯一事实来源。
+- 旧 `AuditStepSummary` / `AuditComponentSummary` 是待废除的过渡 projection 结构，
+  不是未来事实层，也不是长期兼容 API。
 
 ---
 

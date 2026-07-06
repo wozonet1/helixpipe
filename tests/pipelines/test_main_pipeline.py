@@ -16,11 +16,10 @@ from omegaconf import OmegaConf
 
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
-from helixpipe.diagnostics import AuditComponentSummary
 from helixpipe.pipelines.compilation.physical_graph.validate_entities_step import (
     ValidateEntitiesData,
     ValidateEntitiesStepResult,
-    build_validate_entities_audit_summary,
+    build_validate_entities_metadata,
     run_validate_entities_step,
 )
 from helixpipe.pipelines.main_pipeline import prepare_physical_graph, process_data
@@ -74,9 +73,9 @@ class TestMainPipeline(unittest.TestCase):
         self.assertIsNone(result.id_mapper)
         self.assertIsNone(result.relation_store)
         self.assertIsNone(result.valid_entities_df)
-        self.assertIsNone(result.audit_trail)
+        self.assertIsNone(result.audit_ledger)
 
-    def test_prepare_physical_graph_can_create_standalone_audit_trail(self):
+    def test_prepare_physical_graph_can_create_standalone_audit_ledger(self):
         cfg = self._get_test_config(
             overrides=[
                 "data_structure=bindingdb",
@@ -90,13 +89,13 @@ class TestMainPipeline(unittest.TestCase):
         result = prepare_physical_graph(cfg, {})
 
         self.assertFalse(result.success)
-        self.assertIsNotNone(result.audit_trail)
+        self.assertIsNotNone(result.audit_ledger)
         self.assertEqual(
-            result.audit_trail.metadata["run_scope"],
+            result.audit_ledger.metadata["run_scope"],
             "standalone_physical_graph_compilation",
         )
 
-    def test_validate_entities_audit_summary_uses_step_overview_counts(self):
+    def test_validate_entities_metadata_uses_step_overview_counts(self):
         enriched_df = pd.DataFrame(
             {
                 "entity_id": [101, 102, "P05067"],
@@ -104,37 +103,15 @@ class TestMainPipeline(unittest.TestCase):
             }
         )
         valid_df = enriched_df[enriched_df["entity_id"].isin([101, "P05067"])]
-        molecule_summary = AuditComponentSummary(
-            data_layer="relation_record",
-            pipeline_step="validate_entities",
-            component="MoleculeEntityValidator",
-            input_count=2,
-            output_count=1,
-            dropped_count=1,
-            drop_reason_counts={"failed_molecule_identity_or_structure": 1},
-        )
-        protein_summary = AuditComponentSummary(
-            data_layer="relation_record",
-            pipeline_step="validate_entities",
-            component="ProteinEntityValidator",
-            input_count=1,
-            output_count=1,
-            dropped_count=0,
-        )
-
-        summary = build_validate_entities_audit_summary(
-            component_summaries=[molecule_summary, protein_summary],
+        metadata = build_validate_entities_metadata(
             enriched_df=enriched_df,
             valid_df=valid_df,
         )
 
-        self.assertEqual(summary.input_count, 3)
-        self.assertEqual(summary.output_count, 2)
-        self.assertEqual(summary.dropped_count, 1)
-        self.assertEqual(summary.data_layer, "relation_record")
-        self.assertEqual(summary.pipeline_step, "validate_entities")
-        self.assertEqual(len(summary.component_summaries), 2)
-        self.assertEqual(summary.metadata["view_kind"], "entity_validation_overview")
+        self.assertEqual(metadata["input_count"], 3)
+        self.assertEqual(metadata["output_count"], 2)
+        self.assertEqual(metadata["dropped_count"], 1)
+        self.assertEqual(metadata["view_kind"], "entity_validation_overview")
 
     @patch(
         "helixpipe.pipelines.compilation.physical_graph.validate_entities_step.ProteinEntityValidator"
@@ -167,29 +144,22 @@ class TestMainPipeline(unittest.TestCase):
             }
         )
 
-        def validation_result(df, component):
+        def validation_result(df):
             return SimpleNamespace(
                 data=SimpleNamespace(
                     valid_mask=pd.Series(True, index=df.index, dtype=bool)
                 ),
-                audit_summary=AuditComponentSummary(
-                    data_layer="relation_record",
-                    pipeline_step="validate_entities",
-                    component=component,
-                    input_count=len(df),
-                    output_count=len(df),
-                    dropped_count=0,
-                ),
+                audit_facts=(),
             )
 
         mock_molecule_cls.return_value.validate.side_effect = lambda df: (
-            validation_result(df, "MoleculeEntityValidator")
+            validation_result(df)
         )
         mock_property_filter_cls.return_value.filter.side_effect = lambda df: (
-            validation_result(df, "MoleculePropertyFilterer")
+            validation_result(df)
         )
         mock_protein_cls.return_value.validate.side_effect = lambda df: (
-            validation_result(df, "ProteinEntityValidator")
+            validation_result(df)
         )
 
         result = run_validate_entities_step(enriched_df, cast(AppConfig, cfg))
@@ -203,11 +173,11 @@ class TestMainPipeline(unittest.TestCase):
         self.assertEqual(
             result.data.valid_entities_df["entity_id"].tolist(), ["D1", "E1"]
         )
-        self.assertEqual(result.audit_summary.input_count, 3)
-        self.assertEqual(result.audit_summary.output_count, 2)
-        self.assertEqual(result.audit_summary.dropped_count, 1)
-        self.assertEqual(len(result.audit_summary.warnings), 1)
-        warning = result.audit_summary.warnings[0]
+        self.assertEqual(result.metadata["input_count"], 3)
+        self.assertEqual(result.metadata["output_count"], 2)
+        self.assertEqual(result.metadata["dropped_count"], 1)
+        self.assertEqual(len(result.warnings), 1)
+        warning = result.warnings[0]
         self.assertEqual(warning.code, "unrouted_entity_type")
         self.assertEqual(warning.owner, "validate_entities")
         self.assertEqual(warning.count, 1)
@@ -323,8 +293,7 @@ class TestMainPipeline(unittest.TestCase):
             )
             return ValidateEntitiesStepResult(
                 data=ValidateEntitiesData(valid_entities_df=validated_df),
-                audit_summary=build_validate_entities_audit_summary(
-                    component_summaries=[],
+                metadata=build_validate_entities_metadata(
                     enriched_df=enriched_entities_df,
                     valid_df=validated_df,
                 ),
@@ -333,12 +302,8 @@ class TestMainPipeline(unittest.TestCase):
         mock_validate_entities_step.side_effect = smart_validation_mock
         # a. 模拟主入口的调用流程
         processor_outputs = load_datasets(cfg)
-        audit_trail = process_data(cfg, processor_outputs)
-        self.assertTrue(
-            audit_trail.steps_for(
-                data_layer="relation_record", pipeline_step="validate_entities"
-            )
-        )
+        audit_ledger = process_data(cfg, processor_outputs)
+        self.assertIn("validate_entities", audit_ledger.metadata["step_overviews"])
 
         # --- 3. 验证最终产出物 (以 fold_1 为例) ---
         print("\n--- Verifying pipeline outputs for Fold 1 ---")
@@ -478,8 +443,7 @@ class TestMainPipeline(unittest.TestCase):
             validated_df = enriched_entities_df[valid_mask].copy()
             return ValidateEntitiesStepResult(
                 data=ValidateEntitiesData(valid_entities_df=validated_df),
-                audit_summary=build_validate_entities_audit_summary(
-                    component_summaries=[],
+                metadata=build_validate_entities_metadata(
                     enriched_df=enriched_entities_df,
                     valid_df=validated_df,
                 ),

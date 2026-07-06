@@ -20,7 +20,7 @@ from helixpipe.data_processing.services.graph_context import (
     convert_quintuples_to_local,
     slice_embeddings,
 )
-from helixpipe.diagnostics import AuditPipelineContext, AuditTrail, ensure_audit_trail
+from helixpipe.diagnostics import AuditLedger, AuditPipelineContext
 from helixpipe.typing import AppConfig
 from helixpipe.utils import get_path
 
@@ -35,8 +35,8 @@ def _stage7_split_and_build_graphs(
     pure_interaction_store: InteractionStore,
     molecule_embeddings: torch.Tensor,
     protein_embeddings: torch.Tensor,
-    audit_trail: Optional[AuditTrail] = None,
-) -> AuditTrail:
+    audit_ledger: Optional[AuditLedger] = None,
+) -> AuditLedger:
     """
     【V11 - 最终集成版】
     负责数据采样、划分、图构建和标签生成的总指挥。
@@ -46,14 +46,23 @@ def _stage7_split_and_build_graphs(
         "--- [Pipeline Stage 7] Orchestrating Sampling, Splitting, and Graph/Label Generation... ---"
     )
     stage7_rng = np.random.default_rng(config.runtime.seed)
-    audit_trail = ensure_audit_trail(
-        audit_trail,
-        metadata={
-            "run_scope": "standalone_task_graph_pipeline",
-            "data_layer": "task_graph",
-            "seed": config.runtime.seed,
-        },
-    )
+    if audit_ledger is None:
+        audit_ledger = AuditLedger(
+            metadata={
+                "run_scope": "standalone_task_graph_pipeline",
+                "data_layer": "task_graph",
+                "seed": config.runtime.seed,
+            },
+        )
+    else:
+        audit_ledger.metadata.setdefault(
+            "task_graph",
+            {
+                "run_scope": "task_graph_pipeline",
+                "data_layer": "task_graph",
+                "seed": config.runtime.seed,
+            },
+        )
 
     # 1. 在所有下游任务开始前，一次性实例化 SelectorExecutor
     executor = SelectorExecutor(id_mapper, verbose=config.runtime.verbose > 1)
@@ -66,7 +75,7 @@ def _stage7_split_and_build_graphs(
         logger.warning(
             "Sampling resulted in an empty dataset. Halting downstream tasks."
         )
-        return audit_trail
+        return audit_ledger
 
     audit_context = AuditPipelineContext(data_layer="task_graph")
     split_step = SplitRecordsStep(
@@ -101,7 +110,10 @@ def _stage7_split_and_build_graphs(
         test_store = fold_data.test_store
         cold_start_entity_ids_logic = fold_data.cold_start_entity_ids_logic
 
-        audit_trail.add_step(split_step_result.audit_summary)
+        if split_step_result.metadata:
+            audit_ledger.metadata.setdefault("step_overviews", {})[
+                f"split_records:{fold_context.view_id}"
+            ] = split_step_result.metadata
 
         logger.info(
             f"\n{'=' * 30} PROCESSING FOLD {fold_context.fold_idx} / {fold_context.fold_count} {'=' * 30}"
@@ -192,4 +204,4 @@ def _stage7_split_and_build_graphs(
             f"--> Graph for Fold {fold_context.fold_idx} saved to '{graph_output_path.name}' with {len(global_graph_df)} edges."
         )
 
-    return audit_trail
+    return audit_ledger

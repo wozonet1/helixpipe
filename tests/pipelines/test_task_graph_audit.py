@@ -7,79 +7,14 @@ from helixpipe.data_processing.services.components.task_graph_split import (
     EvaluableLabelSplitResult,
     TaskRecordPartitionResult,
 )
-from helixpipe.diagnostics import AuditComponentSummary
 from helixpipe.pipelines.compilation.task_graph import split_records_step
 from helixpipe.pipelines.compilation.task_graph.split_records_step import (
     FoldContext,
     SplitRecordsData,
     SplitRecordsStep,
-    build_split_records_audit_summary,
+    build_split_records_metadata,
     build_split_records_step_result,
 )
-
-
-def _evaluable_component_summary() -> AuditComponentSummary:
-    return AuditComponentSummary(
-        data_layer="task_graph",
-        pipeline_step="split_records",
-        component="EvaluableLabelSplitter",
-        input_count=2,
-        output_count=2,
-        dropped_count=0,
-        output_group_counts={
-            "split": {
-                "train_label": 2,
-            }
-        },
-    )
-
-
-def _partition_component_summary() -> AuditComponentSummary:
-    return AuditComponentSummary(
-        data_layer="task_graph",
-        pipeline_step="split_records",
-        component="TaskRecordPartitioner",
-        input_count=5,
-        output_count=5,
-        dropped_count=0,
-        output_group_counts={
-            "split": {
-                "evaluable": 2,
-                "background": 3,
-            }
-        },
-    )
-
-
-def _background_component_summary() -> AuditComponentSummary:
-    return AuditComponentSummary(
-        data_layer="task_graph",
-        pipeline_step="split_records",
-        component="BackgroundLeakageFilter",
-        input_count=3,
-        output_count=2,
-        dropped_count=1,
-        drop_reason_counts={"leaky_background_edge": 1},
-        output_group_counts={
-            "split": {
-                "train_graph_background": 2,
-            }
-        },
-        dropped_group_counts={
-            "split": {"dropped_background": {"leaky_background_edge": 1}}
-        },
-        metadata={
-            "strictness": "strict",
-        },
-    )
-
-
-def _component_summaries() -> list[AuditComponentSummary]:
-    return [
-        _partition_component_summary(),
-        _evaluable_component_summary(),
-        _background_component_summary(),
-    ]
 
 
 class _FakeStore:
@@ -95,22 +30,20 @@ def _evaluable_result() -> EvaluableLabelSplitResult:
         train_labels_store=_FakeStore(),
         test_store=_FakeStore(),
         cold_start_entity_ids_auth={"d1"},
-        component_summary=_evaluable_component_summary(),
     )
 
 
 def _background_result() -> BackgroundLeakageFilterResult:
     return BackgroundLeakageFilterResult(
         train_graph_background_store=_FakeStore(size=2),
-        component_summary=_background_component_summary(),
+        dropped_count=1,
     )
 
 
 def _partition_result() -> TaskRecordPartitionResult:
     return TaskRecordPartitionResult(
-        evaluable_store=_FakeStore(),
-        background_store=_FakeStore(),
-        component_summary=_partition_component_summary(),
+        evaluable_store=_FakeStore(size=2),
+        background_store=_FakeStore(size=3),
     )
 
 
@@ -123,9 +56,8 @@ def _fold_data() -> SplitRecordsData:
     )
 
 
-def test_build_split_records_audit_summary_records_fold_view_metadata():
-    summary = build_split_records_audit_summary(
-        component_summaries=_component_summaries(),
+def test_build_split_records_metadata_records_fold_view_metadata():
+    metadata = build_split_records_metadata(
         fold_context=FoldContext(fold_idx=1, fold_count=5),
         input_count=5,
         output_count=4,
@@ -133,39 +65,16 @@ def test_build_split_records_audit_summary_records_fold_view_metadata():
         split_protocol="cold",
     )
 
-    assert summary.data_layer == "task_graph"
-    assert summary.pipeline_step == "split_records"
-    assert summary.input_count == 5
-    assert summary.output_count == 4
-    assert summary.dropped_count == 1
-    assert summary.drop_reason_counts == {"leaky_background_edge": 1}
-    assert summary.metadata == {
+    assert metadata == {
         "view_kind": "fold",
         "view_id": "fold_1",
         "fold_idx": 1,
         "fold_count": 5,
         "split_protocol": "cold",
+        "input_count": 5,
+        "output_count": 4,
+        "dropped_count": 1,
     }
-    assert summary.component_summaries[0].metadata == {}
-    assert summary.component_summaries[1].metadata == {}
-    assert summary.component_summaries[2].metadata == {
-        "strictness": "strict",
-    }
-    assert summary.output_group_counts["split"] == {
-        "evaluable": 2,
-        "background": 3,
-        "train_label": 2,
-        "train_graph_background": 2,
-    }
-    assert summary.dropped_group_counts["split"] == {
-        "dropped_background": {"leaky_background_edge": 1}
-    }
-    assert len(summary.component_summaries) == 3
-    assert [component.component for component in summary.component_summaries] == [
-        "TaskRecordPartitioner",
-        "EvaluableLabelSplitter",
-        "BackgroundLeakageFilter",
-    ]
 
 
 def test_build_split_records_step_result_uses_component_results(monkeypatch):
@@ -191,12 +100,11 @@ def test_build_split_records_step_result_uses_component_results(monkeypatch):
 
     assert result.data.train_graph_store is train_graph_store
     assert result.data.cold_start_entity_ids_logic == {7}
-    assert result.audit_summary.metadata["view_id"] == "fold_1"
-    assert result.audit_summary.metadata["fold_count"] == 5
-    assert result.audit_summary.input_count == 5
-    assert result.audit_summary.output_count == 4
-    assert result.audit_summary.dropped_count == 1
-    assert result.audit_summary.component_summaries == _component_summaries()
+    assert result.metadata["view_id"] == "fold_1"
+    assert result.metadata["fold_count"] == 5
+    assert result.metadata["input_count"] == 5
+    assert result.metadata["output_count"] == 4
+    assert result.metadata["dropped_count"] == 1
 
 
 def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatch):
@@ -283,9 +191,9 @@ def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatc
     assert FakeEvaluableLabelSplitter.init_count == 1
     assert FakeBackgroundLeakageFilter.init_count == 1
     assert result.data.train_graph_store is train_graph_store
-    assert result.audit_summary.metadata["view_id"] == "fold_1"
-    assert result.audit_summary.input_count == 5
-    assert result.audit_summary.output_count == 4
+    assert result.metadata["view_id"] == "fold_1"
+    assert result.metadata["input_count"] == 5
+    assert result.metadata["output_count"] == 4
 
     with pytest.raises(RuntimeError, match="out of order"):
         step.run(FoldContext(fold_idx=1, fold_count=1))

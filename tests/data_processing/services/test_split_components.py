@@ -4,22 +4,11 @@ from helixpipe.data_processing.services.components.task_graph_split import (
     EvaluableLabelSplitter,
     TaskRecordPartitioner,
 )
-from helixpipe.diagnostics import AuditComponentSummary, AuditPipelineContext
+from helixpipe.diagnostics import AuditPipelineContext
 
 _SPLIT_STEP_CONTEXT = AuditPipelineContext(data_layer="task_graph").for_step(
     "split_records"
 )
-
-
-def _component_summary(component: str) -> AuditComponentSummary:
-    return AuditComponentSummary(
-        data_layer="task_graph",
-        pipeline_step="split_records",
-        component=component,
-        input_count=0,
-        output_count=0,
-        dropped_count=0,
-    )
 
 
 def test_task_record_partitioner_owns_default_evaluation_scope(monkeypatch):
@@ -42,12 +31,6 @@ def test_task_record_partitioner_owns_default_evaluation_scope(monkeypatch):
         def difference(self, other):
             captured["background_input"] = other
             return SimpleNamespace(dataframe=None, name="background")
-
-    monkeypatch.setattr(
-        TaskRecordPartitioner,
-        "_build_component_summary",
-        lambda self, **kwargs: _component_summary("TaskRecordPartitioner"),
-    )
 
     result = TaskRecordPartitioner(
         config=config,

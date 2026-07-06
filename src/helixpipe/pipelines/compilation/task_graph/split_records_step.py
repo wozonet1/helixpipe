@@ -17,10 +17,8 @@ from helixpipe.data_processing.services.components.task_graph_split import (
     TaskRecordPartitionResult,
 )
 from helixpipe.diagnostics import (
-    AuditComponentSummary,
     AuditPipelineContext,
     AuditStepContext,
-    AuditStepSummary,
 )
 from helixpipe.typing import (
     AppConfig,
@@ -49,7 +47,7 @@ class SplitRecordsData:
 @dataclass(frozen=True)
 class SplitRecordsStepResult:
     data: SplitRecordsData
-    audit_summary: AuditStepSummary
+    metadata: dict[str, Any] | None = None
 
 
 class SplitRecordsStep:
@@ -158,44 +156,33 @@ def build_split_records_step_result(
             test_store=evaluable_result.test_store,
             cold_start_entity_ids_logic=cold_start_entity_ids_logic,
         ),
-        audit_summary=build_split_records_audit_summary(
-            component_summaries=[
-                partition_result.component_summary,
-                evaluable_result.component_summary,
-                background_result.component_summary,
-            ],
+        metadata=build_split_records_metadata(
             fold_context=fold_context,
-            audit_context=audit_context,
-            input_count=partition_result.component_summary.input_count,
+            input_count=len(partition_result.evaluable_store)
+            + len(partition_result.background_store),
             output_count=(
                 len(evaluable_result.train_labels_store)
                 + len(evaluable_result.test_store)
                 + len(background_result.train_graph_background_store)
             ),
-            dropped_count=background_result.component_summary.dropped_count,
+            dropped_count=background_result.dropped_count,
             split_protocol=split_protocol,
             random_seed=random_seed,
         ),
     )
 
 
-def build_split_records_audit_summary(
+def build_split_records_metadata(
     *,
-    component_summaries: list[AuditComponentSummary],
     fold_context: FoldContext,
     split_protocol: str,
-    audit_context: Optional[AuditStepContext] = None,
     input_count: Optional[int] = None,
     output_count: Optional[int] = None,
     dropped_count: Optional[int] = None,
     random_seed: Optional[int] = None,
     metadata: Optional[dict[str, Any]] = None,
-) -> AuditStepSummary:
-    """Build the fold-scoped audit summary for task graph splitting.
-
-    Top-level counts are a step overview projection. Component summaries keep
-    the internal flow counts, which may include sequential intermediate views.
-    """
+) -> dict[str, Any]:
+    """构造 split_records 的临时 fold overview metadata。"""
 
     summary_metadata = {
         "view_kind": "fold",
@@ -209,13 +196,11 @@ def build_split_records_audit_summary(
     if metadata:
         summary_metadata.update(metadata)
 
-    context = audit_context or AuditPipelineContext(data_layer="task_graph").for_step(
-        "split_records"
+    summary_metadata.update(
+        {
+            "input_count": input_count,
+            "output_count": output_count,
+            "dropped_count": dropped_count,
+        }
     )
-    return context.from_components(
-        component_summaries=component_summaries,
-        input_count=input_count,
-        output_count=output_count,
-        dropped_count=dropped_count,
-        metadata=summary_metadata,
-    )
+    return summary_metadata

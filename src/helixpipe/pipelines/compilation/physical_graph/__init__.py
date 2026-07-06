@@ -15,7 +15,7 @@ from .pipeline import (
 from .validate_entities_step import (
     ValidateEntitiesData,
     ValidateEntitiesStepResult,
-    build_validate_entities_audit_summary,
+    build_validate_entities_metadata,
     run_validate_entities_step,
 )
 
@@ -27,7 +27,7 @@ __all__ = [
     "VALIDATE_ENTITIES_STEP",
     "_stage3_enrich_entities",
     "_stage4_validate_entities",
-    "build_validate_entities_audit_summary",
+    "build_validate_entities_metadata",
     "physical_graph_audit_context",
     "prepare_physical_graph",
     "run_validate_entities_step",

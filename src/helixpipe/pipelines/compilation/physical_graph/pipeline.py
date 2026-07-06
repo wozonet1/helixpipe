@@ -10,8 +10,7 @@ from helixpipe.data_processing import (
     StructureProvider,
 )
 from helixpipe.diagnostics import (
-    AuditTrail,
-    ensure_audit_trail,
+    AuditLedger,
 )
 from helixpipe.typing import AppConfig, ProcessorOutputs
 from helixpipe.utils import get_path
@@ -27,21 +26,21 @@ class PhysicalGraphPrepareResult:
     id_mapper: Optional[IDMapper] = None
     relation_store: Optional[InteractionStore] = None
     valid_entities_df: Optional[pd.DataFrame] = None
-    audit_trail: Optional[AuditTrail] = None
+    audit_ledger: Optional[AuditLedger] = None
     message: Optional[str] = None
 
 
 def prepare_physical_graph(
     config: AppConfig,
     processor_outputs: ProcessorOutputs,
-    audit_trail: Optional[AuditTrail] = None,
+    audit_ledger: Optional[AuditLedger] = None,
 ) -> PhysicalGraphPrepareResult:
     """
     【核心编排器: Stage 1 ~ Stage 5】
     执行数据聚合、中心化校验和最终物理底图的过滤。
     执行完毕后，自动触发快照落盘。
     """
-    audit_trail = _resolve_physical_graph_audit_trail(config, audit_trail)
+    audit_ledger = _resolve_physical_graph_audit_ledger(config, audit_ledger)
     provider = StructureProvider(config, proxies=None)
 
     # === STAGE 1: 数据聚合 (Aggregation) ===
@@ -56,7 +55,7 @@ def prepare_physical_graph(
         message = "No entities found after aggregation. Halting pipeline."
         logger.warning("\n⚠️  %s", message)
         return PhysicalGraphPrepareResult(
-            success=False, audit_trail=audit_trail, message=message
+            success=False, audit_ledger=audit_ledger, message=message
         )
 
     # === STAGE 3: 实体丰富化 ===
@@ -65,15 +64,19 @@ def prepare_physical_graph(
     # === STAGE 4: 中心化校验 ===
     validate_result = run_validate_entities_step(enriched_entities_df, config)
     valid_entities_df = validate_result.data.valid_entities_df
-    if audit_trail is not None:
-        audit_trail.add_step(validate_result.audit_summary)
+    if audit_ledger is not None:
+        audit_ledger.extend_facts(validate_result.audit_facts)
+        if validate_result.metadata:
+            audit_ledger.metadata.setdefault("step_overviews", {})[
+                "validate_entities"
+            ] = validate_result.metadata
     if valid_entities_df.empty:
         message = "No entities passed validation. Halting pipeline."
         logger.warning("\n⚠️  %s", message)
         return PhysicalGraphPrepareResult(
             success=False,
             valid_entities_df=valid_entities_df,
-            audit_trail=audit_trail,
+            audit_ledger=audit_ledger,
             message=message,
         )
 
@@ -97,7 +100,7 @@ def prepare_physical_graph(
             id_mapper=id_mapper,
             relation_store=pure_interaction_store,
             valid_entities_df=valid_entities_df,
-            audit_trail=audit_trail,
+            audit_ledger=audit_ledger,
             message=message,
         )
 
@@ -113,18 +116,18 @@ def prepare_physical_graph(
         id_mapper=id_mapper,
         relation_store=pure_interaction_store,
         valid_entities_df=valid_entities_df,
-        audit_trail=audit_trail,
+        audit_ledger=audit_ledger,
     )
 
 
-def _resolve_physical_graph_audit_trail(
-    config: AppConfig, audit_trail: Optional[AuditTrail]
-) -> Optional[AuditTrail]:
-    if audit_trail is not None:
-        return audit_trail
+def _resolve_physical_graph_audit_ledger(
+    config: AppConfig, audit_ledger: Optional[AuditLedger]
+) -> Optional[AuditLedger]:
+    if audit_ledger is not None:
+        return audit_ledger
     if not config.diagnostics.create_standalone_physical_graph_audit:
         return None
-    return ensure_audit_trail(
+    return AuditLedger(
         metadata={
             "run_scope": "standalone_physical_graph_compilation",
             "data_structure": config.data_structure.name,

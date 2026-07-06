@@ -19,15 +19,15 @@ Capability -> Component -> Step -> Pipeline
 
 `Capability` / 基础能力指可复用的函数、算法、外部库适配或轻量服务。它提供底层能力，但不直接代表用户可理解的审计责任来源，因此默认不生成 audit summary。例：SMILES canonicalization、molecular property calculation、UniProt accession format check。
 
-`Component` / 业务组件指面向一个审计责任来源的业务处理单元。它调用 capability，消费或产生 core object / DataFrame / 领域数据，并从这一层开始承担审计职责：需要时应返回 `data` 和 `AuditComponentSummary`。例：`MoleculeEntityValidator`、`ProteinEntityValidator`、`BackgroundLeakageFilter`。
+`Component` / 业务组件指面向一个审计责任来源的业务处理单元。它调用 capability，消费或产生 core object / DataFrame / 领域数据，并从这一层开始承担审计职责：需要时应返回 `data` 和 record-level `AuditFact`。例：`MoleculeEntityValidator`、`ProteinEntityValidator`、`BackgroundLeakageFilter`。
 
-`Step` / 流程步骤指一个用户可理解的审计问题或编译动作。它编排一个或多个 component，生成 `StepResult` / `AuditStepSummary`。例：`validate_entities`、`split_records`。
+`Step` / 流程步骤指一个用户可理解的审计问题或编译动作。它编排一个或多个 component，生成 `StepResult`，并把 component facts 交给 run-level `AuditLedger`。例：`validate_entities`、`split_records`。
 
-`Pipeline` / 流程指串联多个 step 的高阶编排层。它负责 run-level context、`AuditTrail` 生命周期、产物落盘和可选 diagnostics 调度；不应长期承载某个 step 内部的 component 细节。
+`Pipeline` / 流程指串联多个 step 的高阶编排层。它负责 run-level context、`AuditLedger` 生命周期、产物落盘和可选 diagnostics 调度；不应长期承载某个 step 内部的 component 细节。
 
 `Component` 的第一性质是 audit responsibility unit，而不是普通代码复用单元。判断一个对象是否是 component，优先看它是否处在 record / entity / graph / task compilation 的研究对象生命周期内，是否会读入、过滤、改写、归一化、采样、切分或解释一批研究对象，以及用户是否需要知道它保留了什么、丢弃了什么、为什么。
 
-`Step` 和 `Pipeline` 的第一性质是编排器。它们也会产生 `AuditStepSummary` 或管理 `AuditTrail`，但通常不应成为新的事实来源；step summary 更像 component summaries 面向用户的 overview projection，pipeline 则负责 run-level 生命周期和顺序。
+`Step` 和 `Pipeline` 的第一性质是编排器。它们可以产生临时 overview metadata 或管理 `AuditLedger`，但不应成为新的事实来源；事实来源应是 component-authored `AuditFact`，overview 则由 query / projection 生成。
 
 Step 和 pipeline 的边界都应由主要关注点（primary concern）的切换决定，而不是由代码文件、函数长度或临时实现方便性决定。二者是同构的编排层：pipeline 围绕 awareness layer / constraint layer 的显性化重心组织产物生命周期，step 围绕更局部的 local aspect / audit question 组织 component。某个 concern 在其他位置并不会消失；它只是没有成为当前编排单元的主导方面。
 
@@ -35,7 +35,7 @@ Step 和 pipeline 的边界都应由主要关注点（primary concern）的切�
 
 Step 是 pipeline 的局部编排单元，不应被当作无上下文的通用函数。一个 step 的边界应来自它回答的 local aspect / audit question，例如实体完整性、实体准入严谨性、关系归一化、fold view 可见性或 leakage policy，而不是来自连续代码片段是否刚好相邻。跨场景复用时，优先复用 component / capability；如果需要复用一组 step 级编排，应优先新增或调整 pipeline，而不是让 step 脱离所属 pipeline family、data layer、audit 坐标和 overview projection。
 
-`Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditComponentSummary`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
+`Exporter` 默认不是 data compilation component。进入 exporter 前，record、graph、task split、负采样、fold identity 和 node mapping 应已经确定；exporter 只把既定训练/导出产物翻译成外部格式。它可以产出 export manifest、schema version、file list 或 artifact metadata，但通常不应追加 data-change `AuditFact`。如果需要解释某条 record 为什么没有进入训练集，应回到 filter、resolver、split 或 sampling audit。
 
 ## Policy Computation and Action Ownership
 
@@ -642,6 +642,9 @@ quality rule / check 不需要单独形成一套平行注册系统。它可以�
 
 ## AuditStepSummary
 
+状态：已从当前实现主线删除。以下内容仅保留为旧 summary 模型的历史背景；新代码不应
+继续依赖或重新导出 `AuditStepSummary`。
+
 `AuditStepSummary` 指一个 pipeline step 的审计汇总。它回答的是：“这个流程步骤整体对数据做了什么？”
 
 这里需要区分两个层级：
@@ -665,7 +668,9 @@ warnings,
 optional rejected_dump_path
 ```
 
-`AuditStepSummary` 是 diagnostics/report 面向用户展示的主要 audit projection。它可以包含多个 `AuditComponentSummary`，用于展开查看每个 processor、validator、resolver 或 splitter 的具体贡献。
+`AuditStepSummary` 是当前代码中的 step-level 过渡结构。目标架构不再把它作为流程内
+事实层或长期兼容 API；它应被 `AuditLedger` 中的 `AuditFact` 和后续 View API
+projection 取代。
 
 主数据流和审计流应该分离：主流程只把 kept/output data 传给下一阶段；被丢弃的数据进入 audit summary、可选 samples 或可选 full dump，不应长期污染主图对象。
 
@@ -703,6 +708,9 @@ metadata.fold_count = 5
 
 ## AuditComponentSummary
 
+状态：已从当前实现主线删除。以下内容仅保留为旧 component summary 模型的历史背景；
+新 component 应优先产出 record-level `AuditFact`。
+
 `AuditComponentSummary` 指 `AuditStepSummary` 下的组件级审计记录。
 
 它也应携带上级上下文，便于树状展示或扁平化成表：
@@ -722,7 +730,9 @@ metadata
 
 `component` 表示具体执行者，例如 `BindingDBProcessor`、`EntityValidator`、`EdgeResolver` 或用户注册的自定义组件。它不等同于 `pipeline_step`：一个 step 可以包含多个 component。
 
-`AuditComponentSummary` 是组件级审计事实的标准接口，但它不要求所有组件用同一种方式生成。生成责任属于 component 内部；无论采用哪种方式，component 都应通过 component result 的 `audit_summary` 字段把 summary 返回给 step。Step 只消费 result，不替 component 生成 summary。
+`AuditComponentSummary` 是当前代码中的组件级过渡结构。它不应作为长期兼容 API 继续扩展。
+component 的目标职责应收敛为产出业务 data / artifacts 和 record-level `AuditFact`；
+component-level counts、samples 或 overview 应由后续 query / projection 得到。
 
 Component 内部可以采用两种生成方式：
 
@@ -767,22 +777,25 @@ export_task_artifacts
 
 ```text
 data
-audit_summary
+audit_facts
 ```
 
 `data` 保存业务产物，形状由当前 component 或 step 自己定义。例如 entity validator component 的 `data` 可以是 valid mask 或 valid indices；task split step 的 `data` 可以是 train graph store、train labels store、test store 和 cold-start context。
 
-`audit_summary` 保存标准审计产物。component result 的 `audit_summary` 应是 `AuditComponentSummary`；step result 的 `audit_summary` 应是 `AuditStepSummary`。
+`audit_facts` 保存 component-authored record-level facts。step result 可以携带临时
+overview `metadata` 或 `warnings`，但不应重新引入 summary 作为事实层。
 
 这个契约的目的不是提前抽象复杂泛型，而是让上层 pipeline 能稳定地区分业务流和审计流：
 
 - 上层从 `data` 取得继续编译所需的业务对象。
-- 上层从 `audit_summary` 取得可追加到 `AuditTrail` 或可被 step builder 聚合的审计对象。
+- 上层从 `audit_facts` 取得可追加到 `AuditLedger` 的审计事实。
 - audit 不应污染业务主数据；rejected side table、`drop_reason` 和 samples 可以在 component/step 内部临时存在，用于生成 summary 后从主路径移除。
 
 若 result 还需要携带 fold、view、seed 或生命周期上下文，可以额外添加明确命名的 context 字段，例如 `fold_context`。这些上下文不应替代 `data` / `audit_summary` 两个主字段。
 
 ## AuditTrail
+
+状态：已从当前实现主线删除，并被 `AuditLedger` 取代。以下内容仅保留为旧模型背景。
 
 `AuditTrail` 指一次 pipeline run 的审计容器。
 
@@ -804,6 +817,19 @@ Diagnostics 应消费 `AuditTrail` 或其中的 summary 结构，而不是直接
 `AuditPipelineContext`、`AuditStepContext` 和 `AuditComponentContext` 是不可变的 audit 坐标模板，用于减少重复手写 `data_layer`、`pipeline_step` 和 `component`。它们只表达观测坐标，不持有 `AuditTrail`，不负责生命周期，也不应变成可变全局 context。
 
 诊断流程通常消费 `AuditTrail`，不向其中追加 data-change audit step。diagnostics 自身的运行信息属于 diagnostics report metadata，而不是数据编译 audit。
+
+长期命名上，`AuditTrail` 更适合演进或重命名为 `AuditLedger`。`Trail` 容易暗示
+按流程路径组织的叙事轨迹，而未来底层更接近 append-only 的事实账本：
+
+```text
+AuditLedger
+  facts: list[AuditFact]
+  run_metadata
+```
+
+`AuditLedger` 的职责是保存一次运行产生的扁平 facts 和必要 run metadata，而不是保存
+某个固定展示顺序的 summary tree。后续实现应直接迁移到 `AuditLedger` 语义，不需要把
+`AuditTrail` 保留为长期兼容名。
 
 ## AuditFact
 
@@ -844,8 +870,8 @@ v0 的 `EntitySelector` 应保持小而结构化，核心字段为：
 
 ```text
 auth_ids,
-entity_types,
-categories,
+node_types,
+node_categories,
 sources
 ```
 
@@ -904,7 +930,47 @@ observed values、thresholds、resolved target、split role 或 leakage rule。
 派生的 legacy aggregate projection；它适合表达某个 component 因某个 reason 丢弃了
 多少条 record，不承诺保存每条 record 的完整证据，也不应作为未来事实层继续扩展。
 
+## AuditView API / AuditViewRecipe / AuditProjection
+
+`AuditView API` 指读取 `AuditLedger` / `AuditTrail`、artifacts 和必要 context metadata
+的查询执行框架。它是能力层，负责让用户或默认脚本按 context、subject selector、
+event selector、artifact reference 和聚合规则查看 audit facts。
+
+`AuditViewRecipe` 指一份可保存、可复用、可覆盖的 view 查询定义，类似 SQL 脚本或
+view definition。它描述“要怎么看”，而不是自己保存事实。Recipe 属于 facts 之外的
+projection 层，不需要在 `AuditFact` / `AuditLedger` v0 中抢先实现。典型 recipe 可以声明：
+
+```text
+name,
+context_selector,
+subject_selector,
+event_selector,
+group_by,
+metrics,
+samples,
+future artifact joins
+```
+
+`AuditProjection` 指 recipe 或 query helper 执行后的物化结果，类似查询结果表或
+materialized view。它可以是 counts、table、sample records、chart-ready data 或
+report block。旧的 `AuditStepSummary`、`AuditComponentSummary`、`DropEvent` 和
+`drop_reason_counts` 都应逐步迁移为 projection 结果，或在 fact layer 足够后直接废除，
+而不是作为底层事实层保留。
+
+三者关系是：
+
+```text
+AuditView API executes AuditViewRecipe -> AuditProjection
+```
+
+因此，summary 这个词应逐步退出现代设计语义。新设计应优先使用 `AuditLedger`、
+`AuditFact`、`AuditProjection` 和必要时的 `AuditViewRecipe` 这组名称。Artifact join
+推迟到基本 facts 查询闭环稳定之后。
+
 ## DropReasonSpec / DropEvent
+
+状态：已从当前实现主线删除。drop reason 应作为 `AuditFact.event_code`、
+`condition_code` 或 `event.detail` 中的稳定字段表达；聚合展示由 projection 生成。
 
 `drop_reason` 应使用稳定机器码，而不是自然语言，例如：
 

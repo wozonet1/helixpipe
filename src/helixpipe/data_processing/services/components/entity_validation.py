@@ -22,9 +22,11 @@ from helixpipe.data_processing.services.components.molecule_property_filtering i
 )
 from helixpipe.diagnostics import (
     AuditComponentContext,
-    AuditComponentSummary,
+    AuditEvent,
+    AuditFact,
     AuditPipelineContext,
 )
+from helixpipe.domain import entity_selector_from_row
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +39,7 @@ class EntityValidationData:
 @dataclass(frozen=True)
 class EntityValidationComponentResult:
     data: EntityValidationData
-    audit_summary: AuditComponentSummary
+    audit_facts: tuple[AuditFact, ...] = ()
 
 
 # ==============================================================================
@@ -89,25 +91,21 @@ class MoleculeEntityValidator:
         )
         return EntityValidationComponentResult(
             data=EntityValidationData(valid_mask=valid_mask),
-            audit_summary=self._build_audit_summary(
+            audit_facts=self._build_audit_facts(
                 entities_df=entities_df,
                 valid_mask=valid_mask,
             ),
         )
 
-    def _build_audit_summary(
+    def _build_audit_facts(
         self, *, entities_df: pd.DataFrame, valid_mask: pd.Series
-    ) -> AuditComponentSummary:
-        output_df = entities_df.loc[valid_mask].copy()
-        rejected_df = entities_df.loc[~valid_mask].copy()
-        if not rejected_df.empty:
-            rejected_df["drop_reason"] = "failed_molecule_identity_or_structure"
-        return self._audit_context.collect_filter_result(
-            input_df=entities_df,
-            output_df=output_df,
-            rejected_df=rejected_df,
-            group_by=_entity_audit_group_columns(entities_df),
-            metadata={"entity_kind": "molecule"},
+    ) -> tuple[AuditFact, ...]:
+        return _build_entity_validation_facts(
+            audit_context=self._audit_context,
+            config=self._config,
+            rejected_df=entities_df.loc[~valid_mask],
+            event_code="failed_molecule_identity_or_structure",
+            condition_code="failed_molecule_identity_or_structure",
         )
 
 
@@ -201,34 +199,44 @@ class ProteinEntityValidator:
         )
         return EntityValidationComponentResult(
             data=EntityValidationData(valid_mask=valid_mask),
-            audit_summary=self._build_audit_summary(
+            audit_facts=self._build_audit_facts(
                 entities_df=entities_df,
                 valid_mask=valid_mask,
             ),
         )
 
-    def _build_audit_summary(
+    def _build_audit_facts(
         self, *, entities_df: pd.DataFrame, valid_mask: pd.Series
-    ) -> AuditComponentSummary:
-        output_df = entities_df.loc[valid_mask].copy()
-        rejected_df = entities_df.loc[~valid_mask].copy()
-        if not rejected_df.empty:
-            rejected_df["drop_reason"] = "failed_protein_validation"
-        return self._audit_context.collect_filter_result(
-            input_df=entities_df,
-            output_df=output_df,
-            rejected_df=rejected_df,
-            group_by=_entity_audit_group_columns(entities_df),
-            metadata={"entity_kind": "protein"},
+    ) -> tuple[AuditFact, ...]:
+        return _build_entity_validation_facts(
+            audit_context=self._audit_context,
+            config=self._config,
+            rejected_df=entities_df.loc[~valid_mask],
+            event_code="failed_protein_validation",
+            condition_code="failed_protein_validation",
         )
 
 
-def _entity_audit_group_columns(entities_df: pd.DataFrame) -> list[str]:
-    return [
-        column
-        for column in ["entity_type", "source_dataset"]
-        if column in entities_df.columns
-    ]
+def _build_entity_validation_facts(
+    *,
+    audit_context: AuditComponentContext,
+    config: AppConfig,
+    rejected_df: pd.DataFrame,
+    event_code: str,
+    condition_code: str,
+) -> tuple[AuditFact, ...]:
+    return tuple(
+        audit_context.make_fact(
+            subject_selector=entity_selector_from_row(row, config.knowledge_graph),
+            event=AuditEvent(
+                event_type="dropped",
+                event_code=event_code,
+                condition_code=condition_code,
+                detail={"drop_reason": event_code},
+            ),
+        )
+        for _, row in rejected_df.iterrows()
+    )
 
 
 # ==============================================================================

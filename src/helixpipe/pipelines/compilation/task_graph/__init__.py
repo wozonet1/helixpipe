@@ -4,7 +4,7 @@ from .split_records_step import (
     SplitRecordsData,
     SplitRecordsStep,
     SplitRecordsStepResult,
-    build_split_records_audit_summary,
+    build_split_records_metadata,
     build_split_records_step_result,
 )
 
@@ -14,6 +14,6 @@ __all__ = [
     "SplitRecordsStep",
     "SplitRecordsStepResult",
     "_stage7_split_and_build_graphs",
-    "build_split_records_audit_summary",
+    "build_split_records_metadata",
     "build_split_records_step_result",
 ]

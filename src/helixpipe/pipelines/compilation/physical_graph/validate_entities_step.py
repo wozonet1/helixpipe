@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Optional
 
@@ -13,9 +15,8 @@ from helixpipe.data_processing.services.components.molecule_property_filtering i
     MoleculePropertyFilterer,
 )
 from helixpipe.diagnostics import (
-    AuditComponentSummary,
+    AuditFact,
     AuditStepContext,
-    AuditStepSummary,
     AuditWarning,
 )
 from helixpipe.typing import AppConfig
@@ -31,7 +32,9 @@ class ValidateEntitiesData:
 @dataclass(frozen=True)
 class ValidateEntitiesStepResult:
     data: ValidateEntitiesData
-    audit_summary: AuditStepSummary
+    audit_facts: tuple[AuditFact, ...] = ()
+    warnings: tuple[AuditWarning, ...] = ()
+    metadata: dict[str, object] | None = None
 
 
 def run_validate_entities_step(
@@ -43,7 +46,7 @@ def run_validate_entities_step(
 
     context = audit_context or validate_entities_audit_context()
     validated_indices: list = []
-    component_summaries: list[AuditComponentSummary] = []
+    audit_facts: list[AuditFact] = []
 
     molecule_types = node_types_by_category(config.knowledge_graph, "molecule")
     molecule_mask = enriched_df["entity_type"].isin(molecule_types)
@@ -84,7 +87,7 @@ def run_validate_entities_step(
     )
     molecule_df = enriched_df[molecule_mask]
     molecule_valid_mask = molecule_result.data.valid_mask
-    component_summaries.append(molecule_result.audit_summary)
+    audit_facts.extend(molecule_result.audit_facts)
 
     molecule_property_result = MoleculePropertyFilterer(
         config=config,
@@ -94,7 +97,7 @@ def run_validate_entities_step(
     validated_indices.extend(
         molecule_property_mask[molecule_property_mask].index.tolist()
     )
-    component_summaries.append(molecule_property_result.audit_summary)
+    audit_facts.extend(molecule_property_result.audit_facts)
 
     protein_result = _run_entity_validator(
         validator=ProteinEntityValidator(
@@ -105,16 +108,16 @@ def run_validate_entities_step(
     )
     protein_valid_mask = protein_result.data.valid_mask
     validated_indices.extend(protein_valid_mask[protein_valid_mask].index.tolist())
-    component_summaries.append(protein_result.audit_summary)
+    audit_facts.extend(protein_result.audit_facts)
 
     valid_df = enriched_df.loc[validated_indices].copy()
     return ValidateEntitiesStepResult(
         data=ValidateEntitiesData(valid_entities_df=valid_df),
-        audit_summary=build_validate_entities_audit_summary(
-            component_summaries=component_summaries,
+        audit_facts=tuple(audit_facts),
+        warnings=tuple(warnings),
+        metadata=build_validate_entities_metadata(
             enriched_df=enriched_df,
             valid_df=valid_df,
-            audit_context=context,
             warnings=warnings,
         ),
     )
@@ -147,29 +150,23 @@ def _require_dti_entity_categories(
         )
 
 
-def build_validate_entities_audit_summary(
+def build_validate_entities_metadata(
     *,
-    component_summaries: list[AuditComponentSummary],
     enriched_df: pd.DataFrame,
     valid_df: pd.DataFrame,
-    audit_context: Optional[AuditStepContext] = None,
     warnings: Optional[list[AuditWarning]] = None,
-) -> AuditStepSummary:
-    """构造 validate_entities 的用户视角 overview projection。"""
+) -> dict[str, object]:
+    """构造 validate_entities 的临时 overview metadata。"""
 
-    context = audit_context or validate_entities_audit_context()
-    return context.from_components(
-        component_summaries=component_summaries,
-        input_count=len(enriched_df),
-        output_count=len(valid_df),
-        dropped_count=max(len(enriched_df) - len(valid_df), 0),
-        warnings=warnings,
-        metadata={
-            "view_kind": "entity_validation_overview",
-            "entity_type_counts": _value_counts(enriched_df, "entity_type"),
-            "valid_entity_type_counts": _value_counts(valid_df, "entity_type"),
-        },
-    )
+    return {
+        "view_kind": "entity_validation_overview",
+        "input_count": len(enriched_df),
+        "output_count": len(valid_df),
+        "dropped_count": max(len(enriched_df) - len(valid_df), 0),
+        "entity_type_counts": _value_counts(enriched_df, "entity_type"),
+        "valid_entity_type_counts": _value_counts(valid_df, "entity_type"),
+        "warnings": [warning.to_dict() for warning in warnings or []],
+    }
 
 
 def _value_counts(dataframe: pd.DataFrame, column: str) -> dict[str, int]:

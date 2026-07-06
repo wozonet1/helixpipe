@@ -148,14 +148,17 @@ class TestMoleculePropertyFiltererSourceAware(unittest.TestCase):
         self.assertIn(
             105, passed_ids, "ID 105 should pass because BRENDA filtering is disabled."
         )
-        self.assertEqual(result.audit_summary.component, "MoleculePropertyFilterer")
-        self.assertEqual(result.audit_summary.input_count, 5)
-        self.assertEqual(result.audit_summary.output_count, 4)
-        self.assertEqual(result.audit_summary.dropped_count, 1)
-        self.assertEqual(
-            result.audit_summary.drop_reason_counts,
-            {"failed_molecule_property_filter": 1},
-        )
+        self.assertEqual(len(result.audit_facts), 1)
+        fact = result.audit_facts[0]
+        self.assertEqual(fact.context.component, "MoleculePropertyFilterer")
+        self.assertEqual(fact.subject_selector.auth_ids, ("102",))
+        self.assertEqual(fact.subject_selector.node_types, ("drug",))
+        self.assertEqual(fact.subject_selector.node_categories, ("molecule",))
+        self.assertEqual(fact.subject_selector.sources, ("other",))
+        self.assertEqual(fact.event.event_type, "dropped")
+        self.assertEqual(fact.event.event_code, "molecule_property_criteria_failed")
+        self.assertEqual(fact.event.condition_code, "MW_above_max")
+        self.assertEqual(fact.event.detail["failed_criteria"], ["MW_above_max"])
 
         print("  ✅ All source-aware logic verified.")
 
@@ -275,11 +278,11 @@ class TestMoleculeEntityValidatorIdentity(unittest.TestCase):
         result = MoleculeEntityValidator(config=cfg).validate(df)
 
         self.assertEqual(_passed_ids(df, result), {101})
-        self.assertEqual(result.audit_summary.component, "MoleculeEntityValidator")
-        self.assertEqual(
-            result.audit_summary.drop_reason_counts,
-            {"failed_molecule_identity_or_structure": 1},
-        )
+        self.assertEqual(len(result.audit_facts), 1)
+        fact = result.audit_facts[0]
+        self.assertEqual(fact.context.component, "MoleculeEntityValidator")
+        self.assertEqual(fact.subject_selector.auth_ids, ("102",))
+        self.assertEqual(fact.event.event_code, "failed_molecule_identity_or_structure")
 
 
 class TestProteinEntityValidatorLayeredValidation(unittest.TestCase):
@@ -322,10 +325,7 @@ class TestProteinEntityValidatorLayeredValidation(unittest.TestCase):
         result = ProteinEntityValidator(config=cfg).validate(df)
         passed = _passed_ids(df, result)
         self.assertEqual(passed, {"P05067", "P99999"})  # 两个都应通过
-        self.assertEqual(result.audit_summary.component, "ProteinEntityValidator")
-        self.assertEqual(result.audit_summary.input_count, 2)
-        self.assertEqual(result.audit_summary.output_count, 2)
-        self.assertEqual(result.audit_summary.dropped_count, 0)
+        self.assertEqual(result.audit_facts, ())
         # 白名单不应被调用（因为没有非 STRING 蛋白）
         mock_whitelist.assert_not_called()
 
@@ -366,9 +366,12 @@ class TestProteinEntityValidatorLayeredValidation(unittest.TestCase):
         result = ProteinEntityValidator(config=cfg).validate(df)
         passed = _passed_ids(df, result)
         self.assertEqual(passed, {"P05067"})  # 只有白名单中的通过
+        self.assertEqual(len(result.audit_facts), 1)
         self.assertEqual(
-            result.audit_summary.drop_reason_counts,
-            {"failed_protein_validation": 1},
+            result.audit_facts[0].context.component, "ProteinEntityValidator"
+        )
+        self.assertEqual(
+            result.audit_facts[0].event.event_code, "failed_protein_validation"
         )
 
     @patch(

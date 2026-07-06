@@ -1,6 +1,6 @@
 import logging
 
-from helixpipe.diagnostics import AuditTrail, ensure_audit_trail
+from helixpipe.diagnostics import AuditLedger
 from helixpipe.typing import AppConfig, ProcessorOutputs
 
 from .compilation import (
@@ -19,7 +19,7 @@ from .diagnostics import (
 logger = logging.getLogger(__name__)
 
 
-def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> AuditTrail:
+def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> AuditLedger:
     """
     【V5 - 最终完整编排版】数据处理的总编排器。
     """
@@ -27,7 +27,7 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> Audi
         raise ValueError(
             "Cannot process data: Input processor_outputs dictionary is empty."
         )
-    audit_trail = ensure_audit_trail(
+    audit_ledger = AuditLedger(
         metadata={
             "run_scope": "main_data_compilation",
             "data_structure": config.data_structure.name,
@@ -39,7 +39,7 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> Audi
 
     # === STAGE 1 ~ 5: 物理底图构建 & 落盘 ===
     prepare_result = prepare_physical_graph(
-        config, processor_outputs, audit_trail=audit_trail
+        config, processor_outputs, audit_ledger=audit_ledger
     )
     if not prepare_result.success:
         raise RuntimeError(f"Cannot continue data processing: {prepare_result.message}")
@@ -70,19 +70,19 @@ def process_data(config: AppConfig, processor_outputs: ProcessorOutputs) -> Audi
     )
 
     # === STAGE 7: 最终产物生成 (图 & 标签) ===
-    audit_trail = _stage7_split_and_build_graphs(
+    audit_ledger = _stage7_split_and_build_graphs(
         config=config,
         id_mapper=id_mapper,
         pure_interaction_store=pure_interaction_store,
         molecule_embeddings=molecule_embeddings,
         protein_embeddings=protein_embeddings,
-        audit_trail=audit_trail,
+        audit_ledger=audit_ledger,
     )
 
     logger.info(
         "\n✅ All data processing stages (up to dispatching) completed successfully!"
     )
-    return audit_trail
+    return audit_ledger
 
 
 __all__ = [

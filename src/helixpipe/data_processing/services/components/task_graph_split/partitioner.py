@@ -2,12 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import pandas as pd
-
-from helixpipe.diagnostics import AuditComponentContext, AuditComponentSummary
+from helixpipe.diagnostics import AuditComponentContext
 from helixpipe.typing import AppConfig, EntitySelectorConfig, InteractionSelectorConfig
 
-from ...audit_helpers import audit_group_columns, concat_audit_frames, with_audit_split
 from ...id_mapper import IDMapper
 from ...interaction_store import InteractionStore
 
@@ -16,7 +13,6 @@ from ...interaction_store import InteractionStore
 class TaskRecordPartitionResult:
     evaluable_store: InteractionStore
     background_store: InteractionStore
-    component_summary: AuditComponentSummary
 
 
 class TaskRecordPartitioner:
@@ -46,29 +42,6 @@ class TaskRecordPartitioner:
         return TaskRecordPartitionResult(
             evaluable_store=evaluable_store,
             background_store=background_store,
-            component_summary=self._build_component_summary(
-                evaluable_df=evaluable_store.dataframe,
-                background_df=background_store.dataframe,
-            ),
-        )
-
-    def _build_component_summary(
-        self,
-        *,
-        evaluable_df: pd.DataFrame,
-        background_df: pd.DataFrame,
-    ) -> AuditComponentSummary:
-        input_df = with_audit_split(self.store.dataframe, "sampled_record")
-        output_df = concat_audit_frames(
-            with_audit_split(evaluable_df, "evaluable"),
-            with_audit_split(background_df, "background"),
-        )
-        rejected_df = pd.DataFrame()
-        return self.audit_context.collect_filter_result(
-            input_df=input_df,
-            output_df=output_df,
-            rejected_df=rejected_df,
-            group_by=audit_group_columns(self.store._schema, input_df, output_df),
         )
 
     def _ensure_evaluation_scope(self) -> None:

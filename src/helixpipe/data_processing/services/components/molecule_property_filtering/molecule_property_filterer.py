@@ -15,9 +15,11 @@ from helixpipe.data_processing.services.capabilities.molecular_properties import
 )
 from helixpipe.diagnostics import (
     AuditComponentContext,
-    AuditComponentSummary,
+    AuditEvent,
+    AuditFact,
     AuditPipelineContext,
 )
+from helixpipe.domain import entity_selector_from_row
 
 from .molecule_property_filterer_policy import (
     EVENT_CODE_MOLECULE_PROPERTY_CRITERIA_FAILED,
@@ -38,7 +40,7 @@ class MoleculePropertyFilteringData:
 @dataclass(frozen=True)
 class MoleculePropertyFilteringResult:
     data: MoleculePropertyFilteringData
-    audit_summary: AuditComponentSummary
+    audit_facts: tuple[AuditFact, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class MoleculePropertyFilterer:
         evaluation = self._filter_entities(entities_df)
         return MoleculePropertyFilteringResult(
             data=MoleculePropertyFilteringData(valid_mask=evaluation.valid_mask),
-            audit_summary=self._build_audit_summary(
+            audit_facts=self._build_audit_facts(
                 entities_df=entities_df,
                 valid_mask=evaluation.valid_mask,
                 evaluation_result=evaluation.evaluation_result,
@@ -114,45 +116,39 @@ class MoleculePropertyFilterer:
             criteria_df=criteria_df,
         )
 
-    def _build_audit_summary(
+    def _build_audit_facts(
         self,
         *,
         entities_df: pd.DataFrame,
         valid_mask: pd.Series,
         evaluation_result: CriteriaEvaluationResult,
-    ) -> AuditComponentSummary:
-        output_df = entities_df.loc[valid_mask].copy()
-        rejected_df = entities_df.loc[~valid_mask].copy()
-        failed_criteria_counts = dict(evaluation_result.failed_criteria_counts)
-        if not rejected_df.empty:
-            rejected_df["drop_reason"] = "failed_molecule_property_filter"
-            rejected_df["failed_criteria"] = rejected_df.index.map(
-                lambda row_id: evaluation_result.failed_criteria_by_row.get(
-                    row_id, ["property_calculation_failed"]
+    ) -> tuple[AuditFact, ...]:
+        facts: list[AuditFact] = []
+        rejected_df = entities_df.loc[~valid_mask]
+        for row_id, row in rejected_df.iterrows():
+            failed_criteria = evaluation_result.failed_criteria_by_row.get(
+                row_id, ["property_calculation_failed"]
+            )
+            if not failed_criteria:
+                failed_criteria = ["property_calculation_failed"]
+            condition_code = _record_condition_code(failed_criteria)
+            facts.append(
+                self._audit_context.make_fact(
+                    subject_selector=entity_selector_from_row(
+                        row, self._config.knowledge_graph
+                    ),
+                    event=AuditEvent(
+                        event_type="dropped",
+                        event_code=EVENT_CODE_MOLECULE_PROPERTY_CRITERIA_FAILED,
+                        condition_code=condition_code,
+                        detail={
+                            "drop_reason": "failed_molecule_property_filter",
+                            "failed_criteria": list(failed_criteria),
+                        },
+                    ),
                 )
             )
-            property_calc_failures = int(
-                rejected_df["failed_criteria"]
-                .apply(lambda criteria: criteria == ["property_calculation_failed"])
-                .sum()
-            )
-            if property_calc_failures:
-                failed_criteria_counts["property_calculation_failed"] = (
-                    property_calc_failures
-                )
-        return self._audit_context.collect_filter_result(
-            input_df=entities_df,
-            output_df=output_df,
-            rejected_df=rejected_df,
-            group_by=_entity_audit_group_columns(entities_df),
-            metadata={
-                "entity_kind": "molecule",
-                "filter_kind": "property",
-                "event_type": "dropped",
-                "event_code": EVENT_CODE_MOLECULE_PROPERTY_CRITERIA_FAILED,
-                "failed_criteria_counts": failed_criteria_counts,
-            },
-        )
+        return tuple(facts)
 
 
 def filter_molecules_by_properties(
@@ -256,6 +252,12 @@ def _source_mentions(sources: object, source_name: str) -> bool:
     return False
 
 
+def _record_condition_code(failed_criteria: list[str]) -> str:
+    if len(failed_criteria) == 1:
+        return failed_criteria[0]
+    return "multiple_molecule_property_criteria_failed"
+
+
 def _source_filtering_configs(config: AppConfig) -> Dict[str, FilteringConfig]:
     data_params = config.data_params
     items = (
@@ -274,11 +276,3 @@ def _source_filtering_configs(config: AppConfig) -> Dict[str, FilteringConfig]:
         if filtering_cfg is not None:
             source_configs[str(source_name)] = filtering_cfg
     return source_configs
-
-
-def _entity_audit_group_columns(entities_df: pd.DataFrame) -> list[str]:
-    return [
-        column
-        for column in ["entity_type", "source_dataset"]
-        if column in entities_df.columns
-    ]

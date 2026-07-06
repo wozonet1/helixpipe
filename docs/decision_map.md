@@ -49,23 +49,30 @@
 - **Why it matters:** 避免把 physical graph、augmented graph、task graph 误解为互相隔离的阶段；后续实验视图不能回写全局事实有效性。
 - **Status:** accepted
 
-### D06. AuditTrail -> AuditStepSummary -> AuditComponentSummary 是当前审计主轴
+### D06. AuditLedger / AuditFact 是当前审计主轴
 
-- **Decision:** Component summary 是当前最小责任来源接口；step summary 是用户视角 overview projection；pipeline 拥有 `AuditTrail` append 点；audit context 只是坐标 helper。
+- **Decision:** 旧的 `AuditTrail` / `AuditStepSummary` / `AuditComponentSummary` / `DropEvent` / `AuditCollector` 已从实现主线删除。当前实现以 `AuditLedger` 保存 run-level facts，以 `AuditFact` 表达 component-authored record-level evidence；audit context 仍只是坐标 helper。
 - **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
-- **Why it matters:** view API 和 diagnostics 应读取稳定 summary / metadata，而不是依赖各阶段临时 DataFrame。
+- **Why it matters:** 迁移窗口内不为旧 summary API 保留兼容壳，避免审计模型继续双轨；overview/counts/samples 应由 ledger query / projection 生成。
 - **Status:** accepted
 
 ### D06a. `AuditFact` 是未来 audit-view 的细颗粒度事实底座
 
-- **Decision:** 未来 view API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；`AuditStepSummary` / `AuditComponentSummary` / counts / samples 是 projection，不应长期承担全部语义自由度。当前 `DropEvent` 仍是聚合 dropped-record event，不是 record-level fact。
+- **Decision:** View API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；counts / samples / overview 是 projection，不承担事实层职责。`DropEvent` 已删除，不再作为中间事件模型保留。
 - **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
 - **Why it matters:** 保持底层事实丰富、中层 summary 薄、上层查询自由度由框架 view API 提供，避免每个 step / pipeline 发明不可迁移的厚重中层结构。
-- **Status:** accepted; implementation deferred
+- **Status:** accepted; implementation started
+
+### D06b. Summary 是 View API 的 projection，不是流程内事实层
+
+- **Decision:** `AuditLedger` 保存 append-only facts 和 run metadata；summary / count / sample / temporary overview metadata 都是 projection，不作为长期 API。`AuditViewRecipe` 是可保存、可复用、可覆盖的查询定义，但 v0 先推迟 recipe 和 artifact join，优先把 facts 做扎实。
+- **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`, `docs/design_principles.md`
+- **Why it matters:** Pipeline / step / component 应专注于产生领域数据、artifacts 和 `AuditFact`；用户自由度最终来自框架级 view / projection，而不是每个流程单元自己发明厚重 summary schema。
+- **Status:** accepted; implementation started
 
 ### D07. Step warnings 只兜底编排 / dispatch / contract 异常
 
-- **Decision:** `AuditStepSummary.warnings` 用于 step 编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况，不替代 component summary，也不自动并入业务 drop reason。
+- **Decision:** `AuditWarning` 用于 step 编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况，不替代 record-level facts，也不自动并入业务 drop reason。
 - **Owned by:** `docs/current_week_plan.md`, `docs/glossary.md`, `docs/review_ledger.md`
 - **Why it matters:** 未知 entity type 等问题不应伪装成 component drop；常规业务丢弃仍由 component 解释。
 - **Status:** accepted
@@ -95,7 +102,7 @@
 
 - **Decision:** 当前 `validate_entities` step 不只是狭义 ID validate，而是 physical graph 前的 entity eligibility / 准入严谨性 aspect。Molecule identity / structure validation 与 molecule property filtering 应拆成不同 component，但可同属这个 step。
 - **Owned by:** `docs/adr/012-component-step-pipeline-boundaries.md`, `docs/current_week_plan.md`, `docs/review_ledger.md`
-- **Why it matters:** 后续拆分 `MoleculeEntityValidator` 与 `MoleculePropertyFilterer` 时，应保留 step-level overview projection，同时让 component responsibility 更清楚。
+- **Why it matters:** 后续拆分 `MoleculeEntityValidator` 与 `MoleculePropertyFilterer` 时，过渡期仍需能呈现 step-level overview，但目标事实来源应迁移到 component-authored facts，同时让 component responsibility 更清楚。
 - **Status:** accepted; implementation in progress
 
 ### D12. Molecule filtering 应收敛为完整 component/action

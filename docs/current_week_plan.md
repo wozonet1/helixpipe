@@ -12,10 +12,13 @@
 - 工作区：`/e/zhucj/helixpipe_all/audit-view`
 - 当前主线：从 entity validation component 化，推进到最小 audit-view API 的需求成型。
 - 近期基线：
-  - `split_records` 已经用 component summary + step overview projection 表达 fold 视图。
-  - `validate_entities` 已经成为 physical graph 编译中的 auditable DTI step。
-  - `AuditStepSummary.warnings` 已作为 step 编排 / dispatch / contract 问题的通用兜底字段。
-  - molecule filtering 正在拆成 policy helper、criteria evaluator、component audit 三层。
+  - 旧 `AuditTrail` / `AuditStepSummary` / `AuditComponentSummary` / `DropEvent`
+    / `AuditCollector` 已从实现主线删除，不再作为敏捷期兼容 API 保留。
+  - `AuditLedger` 是当前 run-level fact container；`AuditFact` 是 component-authored
+    record-level evidence。
+  - `validate_entities` 已切到 facts / metadata 过渡形态。
+  - `split_records` 的旧 summary audit 已拆除，下一步重做 fold-scoped facts。
+  - molecule filtering 已拆成 policy helper、criteria evaluator、record-level facts 三层。
 
 ---
 
@@ -27,13 +30,18 @@
 > records 在数据编译过程中为什么被保留、丢弃、遮蔽或警告，并能把 component-level
 > facts 投影成 step-level view。
 
+其中 v0 实现优先落在 `validate_entities` / `MoleculePropertyFilterer` 的 facts 闭环；
+`split_records` 的旧 summary 路径已清掉，下一步直接补 fold-scoped facts。
+
 这意味着接下来一周的重点不是铺开更多 pipeline，而是把一个可审计 view 的最小闭环打实：
 
-- component summary 是事实来源。
-- step summary 是面向用户的 overview projection。
+- `AuditFact` 是目标事实来源；summary API 不再作为实现主线存在。
+- step overview 暂时可作为 ledger metadata，但长期应由 facts 之外的 query / projection
+  生成。
 - warning 是 step 编排 / dispatch / contract 异常，不是常规 drop 通道。
 - capability 可以返回机械计算证据，但不掌握业务语义，也不是 audit 基本单元。
-- view API 应从真实查询需求中长出来，暂不抽完整 DSL。
+- view API 应从真实查询需求中长出来，暂不抽完整 DSL；recipe 也不急于实现，
+  先把 facts 和最小 query helper 做实。
 
 ---
 
@@ -41,18 +49,19 @@
 
 ### 1. Task graph split audit 样板
 
-状态：已完成。
+状态：旧 summary 样板已清理；待以 facts 重做。
 
 结论：
 
-- `split_records` 已经把 task graph split 语义拆到 component 层。
-- step-level count 不再机械求和 component 中间流量，而是表达 fold view 的 overview。
-- component summaries 保留 partition、label split、background leakage filter 的责任细节。
+- `split_records` 的 component / step 结构仍然成立。
+- 旧 component summary / step summary 不再作为实现主线。
+- 下一步应补 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、
+  `BackgroundLeakageFilter` 的 fold-scoped facts。
 
 后续价值：
 
 - 它是第一个 step overview projection 样板。
-- 后续 view API 需要支持用户从 step overview 下钻到 component facts。
+- 后续 view API 需要支持用户从 fold overview 下钻到 component facts。
 
 ### 2. Entity validation component 化
 
@@ -64,12 +73,12 @@
   的两个内部 validator 是可接受的。
 - `validate_entities` step 读取 graph ontology category，而不是维护手写 entity type 名单。
 - 缺少 molecule 或 protein category 应 fail fast。
-- 未知 entity type 通过 `AuditStepSummary.warnings` 记录为 contract / dispatch warning，
+- 未知 entity type 通过 `AuditWarning` 记录为 contract / dispatch warning，
   不伪装成 component drop。
 
 后续价值：
 
-- 它是第二个真实 step，可用来验证 component summary、step warning、drop reason
+- 它是第二个真实 step，可用来验证 record-level facts、step warning、event code
   和 view 查询之间的边界。
 
 ### 3. Audit ownership 与语义边界
@@ -79,8 +88,8 @@
 结论：
 
 - component 是最小 audit 责任单元。
-- step 是本地 pipeline orchestrator，并产出默认 overview projection。
-- pipeline 拥有 `AuditTrail` append 点。
+- step 是本地 pipeline orchestrator，并可产出临时 overview metadata。
+- pipeline 拥有 `AuditLedger` 生命周期和 fact append 点。
 - audit context 只是坐标 helper，不持有运行状态。
 - graph-view 语义已经在 ADR 中明确：task graph 不回写 physical facts，protocol /
   fold-conditioned visibility 应通过 task view / mask / reason 表达。
@@ -134,7 +143,8 @@
 
 内容：
 
-- 从 `validate_entities` 和 `split_records` 两个 step 反推查询需求。
+- 从 `validate_entities` / `MoleculePropertyFilterer` 先反推 facts 和最小查询需求；
+  `split_records` 用作设计兼容性检查，不在 v0 同步接入。
 - 不先做完整声明式 DSL。
 - 优先支持少量明确查询：
   - by step
@@ -143,34 +153,44 @@
   - warnings
   - sample records
   - step overview counts
-- 明确 view API 读取的是 audit summaries / warning / metadata，而不是重新执行 pipeline。
+- 明确 view API 读取的是 `AuditLedger` / audit facts 和必要 run/context metadata，
+  而不是重新执行 pipeline。
+- 明确 summary 是待废除的过渡结构；v0 可以先用硬编码 query helper 验证 facts，
+  不急于引入 `AuditViewRecipe` 或 artifact join。
 
 验收：
 
 - 能写出一个小的 API 草案或 helper 轮廓。
-- 每个查询都能对应到现有真实 summary 字段。
+- 每个查询都能对应到目标 `AuditFact` 字段，必要时说明它目前如何从旧 summary
+  过渡迁移。
 - 没有为了单个 step 设计不可迁移的特殊结构。
+- 能区分 `AuditFact`、`AuditLedger`、最小 query helper、未来 `AuditViewRecipe`。
 
-### M3. 做出最小 Audit View 原型
+### M3. 做出最小 AuditFact / AuditLedger 原型
 
 任务量：M-L
 
+状态：进行中。已新增 `AuditFact` / `AuditLedger` 最小结构和查询 helper，
+`MoleculePropertyFilterer` 已能产出 record-level dropped facts；recipe registry、
+artifact join 和 `split_records` fact emitter 仍推迟。
+
 内容：
 
-- 提供一个轻量查询层，用于从 audit trail / step summary / component summary 中取出：
-  - step overview
-  - component facts
+- 提供一个轻量 facts 层和 query helper，用于从 `AuditLedger` 中取出：
+  - component-scoped facts
   - drop reason counts
   - warning records
   - sample records
-- 先服务本地 diagnostics / review，不急着做用户界面或 dashboard。
-- 让 `validate_entities` 与 `split_records` 都能通过同一套 view 方式解释。
+- 先服务本地 diagnostics / review，不急着做用户界面、dashboard、recipe registry
+  或 artifact join。
+- 先让 `MoleculePropertyFilterer` 能写入 record-level facts；`split_records` 暂作为
+  设计兼容对象。
 
 验收：
 
-- 至少两个真实 step 能被同一套 view 查询解释。
+- 至少一个真实 component 能写入并查询 record-level facts。
 - view API 不改变 pipeline 执行语义。
-- view API 不替代 component summary，也不把 warning 当作常规 drop。
+- facts / query helper 不依赖旧 summary 作为事实来源，也不把 warning 当作常规 drop。
 - 目标测试通过。
 
 ---
@@ -204,7 +224,8 @@
 
 ### P1. 将 failed criteria 接入 component audit
 
-状态：待开始。
+状态：进行中。`MoleculePropertyFilterer` 已将 failed criteria 写入
+`AuditFact.event.detail["failed_criteria"]`，旧 summary metadata 仍作为过渡输出保留。
 
 内容：
 
@@ -226,7 +247,8 @@
 
 ### P1. 从真实查询提炼 view helper
 
-状态：待开始。
+状态：进行中。已在 `AuditLedger` 上提供 `facts_for`、`event_counts`、
+`detail_value_counts` 和 `sample_facts`，暂不引入 `AuditViewRecipe`。
 
 内容：
 
@@ -241,7 +263,9 @@
 
 ### P1. 固定 selector 作为 biological subject language
 
-状态：设计已接受，代码迁移待开始。
+状态：进行中。`EntitySelector` / `RelationSelector` 已开始从 audit 内部类型迁移为
+`domain` 下的跨层 subject selector，并对齐 `node_types` / `node_categories`
+命名；后续仍需让更多 selector 编译路径复用 graph ontology。
 
 内容：
 
@@ -249,7 +273,7 @@
 - 目标命名为 `EntitySelector` / `RelationSelector`，去掉 `Config` 后缀；不额外引入
   `EntitySubjectSelector` / `RelationSubjectSelector` wrapper。
 - `SubjectSelector` 只是类型含义：`EntitySelector | RelationSelector`。
-- `EntitySelector` v0 保持小而结构化：`auth_ids`、`entity_types`、`categories`、
+- `EntitySelector` v0 保持小而结构化：`auth_ids`、`node_types`、`node_categories`、
   `sources`。`LogicID` 属于 IDMapper / graph / training backend，不进入 selector 核心。
 - `RelationSelector` v0 由 `source`、`target`、`relation_types`、`sources` 和
   `directed: bool = False` 表达；不以 relation record id、row id 或 graph edge id 为核心身份。
@@ -259,8 +283,45 @@
 
 - 文档明确 selector 与 `LogicID` / graph id / row id 的关系：selector 表达 biological
   subject，backend 负责转换。
-- selector 迁移作为 property/evaluator 收口后的独立代码改动，不混入当前未提交实现 diff。
+- selector 迁移应保持窄范围：只移动跨层 subject selector 和字段命名，不顺手迁移
+  `SelectorExecutor`、`IDMapper` 或 config selector。
 - 后续 `AuditFact.subject_selector` 可以直接使用 `EntitySelector | RelationSelector`。
+
+### P2. 为 table-backed audit facts 预留轻量接口
+
+状态：待开始。当前判断是，已有抽象主要在定义语义层和责任边界，和未来
+Parquet / DuckDB / SQLite 等 table-backed 存储方向兼容；后续迁移应是执行层替换，
+不是推翻 `AuditFact` / selector / component ownership。
+
+内容：
+
+- 保持 `AuditFact` 的语义核心不变：
+  `context + subject_selector + event + metadata`。
+- 增加稳定的 row serialization 边界，例如 `AuditFact -> AuditFactRow`，避免未来
+  table backend 直接依赖嵌套 dataclass 的 `to_dict()` 形状。
+- 提炼小的 `AuditFactQuery` / fact selector 对象，覆盖：
+  - context selector：`run_id`、`data_layer`、`pipeline_step`、`component`、可选 fold/view。
+  - subject selector：`EntitySelector | RelationSelector`。
+  - event selector：`event_type`、`event_code`、`condition_code`。
+- 将 `AuditLedger` 收敛成 backend protocol：
+  `append_fact`、`extend_facts`、`query_facts`、`count_facts`、`sample_facts`。
+  当前 list-backed 实现可保留为 `InMemoryAuditLedger`；后续再增加 table-backed 实现。
+- 明确 selector 编译由 backend 负责。语义 selector 不以 row id、graph edge id 或 storage
+  id 为核心身份，但 table backend 可以保存这些技术定位键作为 secondary/debug/provenance
+  字段。
+- 为 `event.detail` / `AuditFact.metadata` 逐步增加 component-local field spec，说明哪些
+  detail key 可查询、可 group by、是 list 还是 scalar，避免稳定证据继续流入自由 metadata。
+- 保持 summary / counts / samples 作为 projection；未来可由 SQL view / materialized query
+  result 生成，不继续扩展为第二事实层。
+
+验收：
+
+- 现有 in-memory helper 仍能服务当前 review / diagnostics。
+- 新接口不要求立即引入数据库、SQL DSL、recipe registry 或 artifact join。
+- table-backed 迁移只需要替换 ledger backend / projection backend，不需要重写 component
+  audit ownership 或 selector 语义。
+- 对 `event_code` / `condition_code` 的查询继续默认绑定 step / component，避免把
+  component-local code 误当作全局 ontology。
 
 ### P2. 文档 SSOT 轻量整理
 
