@@ -12,6 +12,24 @@ HelixPipe 不是另一个 GNN 框架、图数据库或通用训练平台。它�
 可信生物医学异构图实验视图的构造、诊断、修复、比较与解释。
 ```
 
+更具体地说，HelixPipe 的长期定位是：
+
+```text
+programmable graph experiment compiler
+  + scientific observability plane
+```
+
+也就是：用户带来自己的 biomedical relation records、外部资源和声明式实验配置；
+HelixPipe 负责编译 canonical identity、typed relation facts、physical graph、
+augmentation candidates、task / fold views 和 model-specific export views，并在这个
+过程中提供科研级下钻、诊断、checkpoint、fold-specific visibility 和 provenance 查询。
+
+HelixPipe 的泛化能力不来自提前内置所有资源，而来自抽象轴的选择。当前 vocabulary
+已经把 identity、relation facts、graph views、protocol visibility、audit evidence 和
+export projection 拆成相对稳定的概念；因此，新的 PPI、GO、pathway、disease-gene、
+protein function 或 gene perturbation 场景应优先通过 domain package / adapter 接入，
+而不是重写 core vocabulary。
+
 它的核心问题不是“如何在给定图上训练一个更强模型”，而是：
 
 ```text
@@ -49,8 +67,14 @@ HelixPipe 不是另一个 GNN 框架、图数据库或通用训练平台。它�
 HelixPipe 处在一个夹层生态位：
 
 ```text
+TDC:
+  therapeutic ML datasets / tasks / splits / evaluators / leaderboards
+
+OpenBioLink:
+  biomedical KG benchmark construction and link prediction evaluation
+
 DGL / PyG:
-  graph learning backend
+  graph learning runtime / backend
 
 Neo4j / graph database:
   graph storage and query backend
@@ -59,8 +83,17 @@ large-scale production ML pipeline:
   feature store, training orchestration, monitoring, A/B testing
 
 HelixPipe:
-  scientific graph experiment semantics layer
+  programmable graph experiment compiler + scientific observability plane
 ```
+
+TDC 降低使用现成 therapeutic ML tasks 和 datasets 的成本。OpenBioLink 提供已构造的
+biomedical KG benchmark 和标准 link prediction evaluation。DGL / PyG 可以训练图模型，
+Neo4j 等图数据库可以存储和查询图。
+
+HelixPipe 的位置不同：它关注用户自有 records / resources 如何被编译成受控 graph
+experiment views，并导出给上述生态消费。TDC dataset 可以成为 HelixPipe 的输入前端；
+OpenBioLink-style triples 可以成为一种导出格式；DGL / PyG graph 可以成为 exporter target。
+它们不是 HelixPipe 的直接替代物。
 
 通用图工具可以训练或存储图，但不会自动定义可信 DTI / 生物医学异构图实验视图。
 大厂 pipeline 可以承载数据流、特征、训练和在线实验，但它们的第一目标通常是线上
@@ -73,7 +106,13 @@ HelixPipe:
 domain semantics moat
 evaluation protocol moat
 scientific evidence moat
+observability and control moat
 ```
+
+这意味着 HelixPipe 的价值不只是“更严谨的数据处理”。它的核心承诺是：用户接入自己的
+数据和资源后，可以原生继承 identity normalization、relation typing、split / leakage
+policy、augmentation visibility、diagnostics、checkpoint 和 exporter projection，而不是为
+每个模型仓库重写一次数据加载和实验协议。
 
 ## Why This Is Rare
 

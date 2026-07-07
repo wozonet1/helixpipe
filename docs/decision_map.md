@@ -126,6 +126,13 @@
 - **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；View API 的自由度应来自 context selector、subject selector、event selector 和 projection。
 - **Status:** accepted; implementation deferred
 
+### D15. HelixPipe 是 programmable graph experiment compiler + observability plane
+
+- **Decision:** HelixPipe 的长期定位不是固定数据集、单模型仓库或普通 KG benchmark，而是面向科研关系数据的可编程图实验编译器，并内置科研级可观测与控制平面。用户自有 records / resources 应被编译为 canonical identity、typed relation facts、physical graph、augmentation candidates、task / fold views 和 model-specific export views；diagnostics、audit facts、checkpoint、fold-specific query、graph view delta 和 resource contribution analysis 属于核心价值。
+- **Owned by:** `docs/adr/017-programmable-graph-experiment-compiler.md`, `docs/research_positioning.md`, `docs/adr/015-data-centric-graph-view-semantics.md`
+- **Why it matters:** 这个定位区分 HelixPipe 与 TDC、OpenBioLink、DGL / PyG 和普通 DTI / KG 模型仓库；DTI 是 reference workload，不是终局边界。后续扩展应围绕 core waist 与 extension surface 收敛，而不是把资源、模型或展示形态硬编码进 core。
+- **Status:** accepted; implementation in progress
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：
