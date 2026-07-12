@@ -104,6 +104,155 @@ HelixPipe 看起来像 dbt、LLVM / MLIR、Nextflow / Snakemake 的领域化混�
 
 扩展层的目标不是绕过 core，而是让用户接入新资源后能够原生继承 identity normalization、relation typing、split / leakage policy、diagnostics、checkpoint 和 exporter projection。
 
+#### **Audit flatness 与 coordinate-derived views**
+
+`AuditFact` / `AuditLedger` 应保持扁平事实层，而不是为每类数据处理动作引入固定的 `EntityValidationAudit`、`RelationNormalizationAudit`、`NegativeSamplingAudit` 等 audit 家族类。
+
+Audit 的稳定核心是：
+
+```text
+AuditFact
+  + AuditPipelineContext / AuditStepContext / AuditComponentContext
+  + subject_selector
+  + event
+  + metadata
+```
+
+其中 context 坐标表达 `data_layer`、`pipeline_step` 和 `component`，view / query / projection 再按这些坐标组织用户想看的解释。例如用户可以查询 `validate_entities` step 的 facts、某个 component 的 dropped records、某个 fold 下 `BackgroundLeakageFilter` 的 blocked edges，或某个 negative sampler 产出的 sample acceptance / rejection evidence。
+
+这种扁平化有三个动机：
+
+- 新 processor、filter、resolver、splitter、sampler 或用户自定义 component 只要产出 `AuditFact`，就能进入同一套 view / query / SQL-backed backend，而不需要注册新的 audit 本体类。
+- 审计类别应是坐标派生的 view，而不是框架预设的固定类型；这样不同 domain package 可以重组 step / component 边界，而不破坏 audit core。
+- audit 负责解释 record / entity / relation / sample 在数据编译过程中的命运；diagnostics 负责观察已经形成的图产物或训练产物，二者不应通过命名互相污染。
+
+#### **Feature provenance 与 user-declared visibility**
+
+预训练 embedding、外部 feature、GO / KG-derived feature 和相似度矩阵也属于模型可见的数据条件。它们可能携带 pretraining corpus、外部知识库、全图结构或下游任务 proxy 信息，因此在 cold-start、temporal split 或 strict leakage protocol 下需要被记录和审查。
+
+HelixPipe 不应试图自动证明某个预训练模型或 embedding 完全没有信息泄漏。ESM、ProtBERT、ChemBERTa、KG embedding、GO embedding 或其他外部表征的语料透明度、时间截断、去重策略和领域风险高度依赖具体科研语境，应由研究者基于领域知识和任务定义判断。
+
+因此，feature visibility 的原则是：
+
+```text
+user-declared, framework-enforced, audit-recorded
+```
+
+也就是说，HelixPipe 的责任是提供浅但结构化的追踪和执行边界：
+
+- 记录 feature / embedding 的 source inputs、feature family、模型或资源版本、生成策略和可选风险说明。
+- 允许用户声明 feature 在不同 protocol / fold / cold-start / temporal setting 下的 visibility policy。
+- 在 task graph / export view 构造时执行用户声明的 feature visibility policy。
+- 在 manifest、diagnostics 或 audit view 中记录本轮模型实际可见的 feature artifacts。
+- 支持 feature-level ablation 和 `user_review_required` 一类风险标记。
+
+HelixPipe 不应内置一套通用规则来断言 ESM 一定安全、GO feature 一定不安全、或某个 external embedding 必须在某类 split 下被遮蔽。框架应把这些科学判断显式化、可复现化，并在用户声明后负责执行和记录。
+
+#### **Future view direction: schema-derived / metapath views**
+
+部分异构图模型和分析并不直接消费完整 task graph，而是消费由图 schema 推导出的派生视图，例如 metapath adjacency、typed subgraph、random-walk corpus、weighted edge list、feature aggregation 或 exporter-only projection。
+
+这里的 metapath 指 schema-level path template，而不是 KEGG / Reactome 这类 biological pathway。例如：
+
+```text
+protein -> GO_term -> protein
+drug -> protein -> GO_term -> protein
+drug -> disease -> gene/protein
+```
+
+这些路径可以在 fold-visible graph view 上生成派生关系，例如 `protein_functional_context`、`drug_functional_target_context` 或 `disease_mediated_target_context`。同一条 metapath 可以有多种 materialization：
+
+- weighted edge list
+- adjacency matrix
+- random-walk corpus
+- typed subgraph
+- feature aggregation
+- exporter-only projection
+
+因此，未来 view API 应允许用户或插件声明 derived relation schema、metapath recipe 和 materialization target。HelixPipe core 的责任是保证这些派生视图在 task / fold visibility 之后生成，并记录 recipe、source view、provenance summary、path count、filter / threshold / top-k 等 materialization policy。具体 materializer 应作为 extension surface 接入，而不是由 exporter 各自偷偷重新解释底层 graph facts。
+
+这个方向不是当前实现要求。短期只需保持 `GraphViewRecipe` / `MetapathRecipe` 的设计空间，避免把 export view 固定为唯一的 full-edge-list 形态。
+
+#### **Future backend direction: DuckDB tabular backend**
+
+HelixPipe 的许多核心对象天然可以投影为表：`AuditFact`、relation records、nodes、resolved edges、task / fold edges、diagnostics tables、graph view snapshots 和 derived view materializations。未来可以优先把 DuckDB 作为本地 tabular graph experiment backend，而不是把它理解为 GNN 训练 backend。
+
+DuckDB 适合的职责包括：
+
+- audit / fact query backend
+- relation record 和 edge table filtering / join / aggregation
+- diagnostics snapshot 与 resource contribution analysis
+- fold-visible graph view 查询
+- join-based metapath / derived view materialization
+- CSV / Parquet / artifact-local reproducible query layer
+
+DuckDB 不应替代 PyG / DGL / torch sparse / GraphBLAS 等训练或大规模图计算后端，也不能替代 metapath policy 控制。高频 GO term、hub nodes 或高阶路径仍可能造成组合爆炸；因此 derived view materialization 仍应由 visibility filter、top-k、threshold、degree cap、information-content filter、lazy recipe 和 cache manifest 控制。
+
+长期接入时应通过 backend protocol 隐藏具体 SQL 实现，例如 `AuditLedgerBackend`、`RelationStoreBackend`、`GraphViewBackend` 或 `DerivedViewBackend`。业务层不应到处手写 DuckDB SQL。MySQL / Postgres 更适合未来多人服务化、权限管理或在线协作场景；当前本地科研编译和 diagnostics 默认更适合 DuckDB 这类零服务依赖的分析型后端。
+
+#### **Task recipes, policy compilation, and relation-role diagnostics**
+
+异构图中的边不应只按 biological relation 解释，也不应默认认为相连节点代表相似性。某些边是 label candidates，某些边是 context，某些边是 augmentation、membership、similarity、evidence 或潜在 shortcut。这个问题与 heterophily / relation-role diagnostics 相关，但不应通过把 `message_passing_default` 或实验角色硬编码进 `edge_ontology` 解决。
+
+HelixPipe 的分层应保持：
+
+```text
+ontology:
+  描述实体和关系是什么
+
+task / policy config:
+  描述本次实验要预测什么、哪些 facts 可见、哪些 facts 被遮蔽
+
+diagnostics:
+  描述这种使用方式产生了什么结构后果和 shortcut / leakage 风险
+```
+
+当前 `evaluation_scope`、background store、cold-start / leakage policy 和 task graph 已经提供了足够的底层表达：用户可以声明本任务要评估的关系集合，其他关系作为背景候选，再由 protocol policy 决定哪些背景 facts 进入模型可见图。
+
+未来更合适的增强不是新增全局 relation-role registry，而是提供 task recipe / preset 作为高阶入口。例如 `dti_cold_target_with_ppi_go`、`ppi_prediction_with_go` 或 `drug_repurposing_with_disease_context` 可以把用户的任务意图编译成显式底层 config：
+
+- `evaluation_scope`
+- `pool_scope`
+- background / leakage policy
+- feature visibility policy
+- metapath / derived-view recipes
+- exporter settings
+- diagnostics checks
+
+底层 config 仍是权威、可审查、可复现的运行输入；recipe 只是更友好的 front-end。Recipe 编译结果应写入 manifest，避免高阶 preset 变成不可追踪的隐式行为。
+
+Relation-role diagnostics 也应作为 task-aware diagnostics preset，而不是 ontology 字段。常见检查可以包括 label-edge leakage、background edge touching held-out entities、PPI hub dominance、GO term degree broadcast、relation-type imbalance、metapath shortcut risk 或 high-degree derived-view explosion。这些检查服务于当前 task / policy，而不是断言某个 edge type 在所有实验中永远扮演同一个角色。
+
+#### **Optional downstream diagnostics targets**
+
+Diagnostics 不应对每个中间数据处理阶段做对称命名。RelationRecord / Entity 编译过程主要由 `AuditFact` 解释；PhysicalGraph 之前不应为了“看起来完整”引入大量 `...Diagnostics` target。
+
+未来更合理的 diagnostics 分层是从已经确定的图产物或训练产物开始，按 target 和 pack 选择性启用：
+
+- `PhysicalGraphDiagnostics`：核心图结构诊断，解释 finalized physical graph 的节点 / 边规模、edge type 分布、degree、hub、isolated nodes、component、score 分布和 source contribution。这里通常是轻量、事实层结构观察。
+- `AugmentedGraphDiagnostics`：可选增强图诊断。当 PPI、GO、similarity、pathway 或 metapath-derived edges 显著改变图结构时，检查增强资源是否造成 edge explosion、hub broadcast、source dominance 或 component 异常连通。
+- `TaskGraphDiagnostics` / fold-view diagnostics：任务感知诊断，观察 split、fold、label visibility、background visibility、cold-start / leakage policy、message passing graph health 和 shortcut 风险。这一层最接近实验协议和模型可见图。
+- `SamplingDiagnostics`：可选训练样本产物诊断。Negative sampling 本身仍是 component / step，并通过 `AuditFact` 记录样本来源、accept / reject reason、evidence 和 policy；采样完成后的 diagnostics 只观察正负样本分布、conflict、false-negative risk、degree / entity coverage 和 source balance。
+- `ContextGraphDiagnostics` / `SubgraphArtifactDiagnostics`：可选模型上下文产物诊断。它观察 sampled subgraph、pair context graph、retrieved context 或 exporter-specific model graph 的 size budget、relation budget、anchor connectivity、hub dominance 和 visibility 合规性。
+
+相应地，动作术语也应与 diagnostics 分开：
+
+```text
+visibility blocking:
+  协议、split、leakage 或 cold-start 下的可见性控制
+
+structural conditioning:
+  在可见图上为消息传播健康度做的结构调整
+
+sample acceptance / resampling:
+  对正负样本生成结果做门禁和重采样
+
+context budgeting:
+  对模型子图或检索上下文的节点、边、关系和 hub 预算做约束
+```
+
+这些动作可以由 component / policy / sampler 执行并产出 audit facts；diagnostics 则观察动作之后的 artifact 是否健康。尤其是 negative sampling 和 model subgraph 阶段，不应通过事后隐式 prune 修补不健康对象，而应通过 recipe / policy 约束生成过程，再由 diagnostics 决定 pass、warning、reject、resample 或 fail。
+
 #### **当前实现状态**
 
 当前代码应理解为 DTI reference implementation，而不是终局边界。
