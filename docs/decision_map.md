@@ -86,8 +86,8 @@
 
 ### D09. `split_records` 是 protocol-aware fold view construction
 
-- **Decision:** `split_records` 不是普通随机切分脚本，而是 task graph / fold view 的局部编排器；partition、label split、background leakage filtering 是同一 fold-view audit question 下的 component chain。
-- **Owned by:** `docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md`, `docs/current_week_plan.md`
+- **Decision:** `split_records` 不是普通随机切分脚本，而是生成各使用阶段 `GraphViewDefinition`、答案集合和 FoldPlan 的统一动作。当前 partition、label split、background leakage filtering 链条属于待迁移实现，不再是未来固定 component 边界。
+- **Owned by:** `docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - **Why it matters:** fold visibility、label role、background leakage 和 evaluation scope 都应可解释，并且不能污染 physical facts。
 - **Status:** accepted
 
@@ -132,6 +132,20 @@
 - **Owned by:** `docs/adr/017-programmable-graph-experiment-compiler.md`, `docs/research_positioning.md`, `docs/adr/015-data-centric-graph-view-semantics.md`
 - **Why it matters:** 这个定位区分 HelixPipe 与 TDC、OpenBioLink、DGL / PyG 和普通 DTI / KG 模型仓库；DTI 是 reference workload，不是终局边界。后续扩展应围绕 core waist 与 extension surface 收敛，而不是把资源、模型或展示形态硬编码进 core。
 - **Status:** accepted; implementation in progress
+
+### D16. 研究子图通过候选、增强感知检查与选择后冻结
+
+- **Decision:** 物理图保留完整可信事实；采样组件可以生成多个封闭候选研究子图，并对每个候选同时检查物理结构和内部增强条件。系统可以在候选报告后暂停，等待用户选择，再冻结正式研究子图。当前条件性增益验证允许选择增强条件较强但结构健康的候选；未选中不等于无效。冻结研究子图是后续 `GraphViewDefinition` 的共同全集；增强关系是否进入某个模型输入由具体 `GraphViewDefinition` 决定，FoldPlan 只组织并约束这些定义。
+- **Owned by:** `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- **Why it matters:** 让规模控制、增强实验条件、用户选择和科研结论范围保持可解释，同时保证无增强 / 有增强实验共享同一基础研究子图。
+- **Status:** accepted; implementation deferred
+
+### D17. AuditView 与算法 View 共享统一语义查询层
+
+- **Decision:** HelixPipe 将以统一的只读语义 View（视图查询）作为审计、图、任务和后端查询边界。`EntitySelector | RelationSelector` 是跨表共享的主体选择语言；View 负责把主体选择、图上下文、实验上下文和只读操作编译为 SQL / 后端查询。长期 View DSL 是由 Registry / Ontology 驱动、有类型并绑定明确查询全集的声明式语言；Selector 支持字段逻辑，View 支持有类型的集合组合。`GraphViewDefinition` 是表示特定全局条件图 View 的不可变核心对象；`FoldPlan` 只以具有明确字段语义的方式命名并约束多个 `GraphViewDefinition`，不要求复制逐行角色状态。AuditView（审计视图）与面向算法的 View 查询不同数据表，但共享同一个 View 核心。Component（组件）持有策略规则、算法、迭代和写入责任；View 不隐式修改数据。物理图、增强图和 fold View 等图状态保持逻辑可区分、可重建，但不绑定具体 DataFrame（内存数据表）、数据库表或 checkpoint（可恢复检查点）形式。
+- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 让 HelixPipe 成为 SQL / 表式后端与图实验语义之间的稳定桥梁，同时避免审计视图、算法查询和不同存储后端各自重复实现主体选择、查询与上下文语义。
+- **Status:** accepted; implementation deferred
 
 ## Maintenance Rule
 

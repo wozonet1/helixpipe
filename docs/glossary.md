@@ -19,7 +19,7 @@ Capability -> Component -> Step -> Pipeline
 
 `Capability` / 基础能力指可复用的函数、算法、外部库适配或轻量服务。它提供底层能力，但不直接代表用户可理解的审计责任来源，因此默认不生成 audit summary。例：SMILES canonicalization、molecular property calculation、UniProt accession format check。
 
-`Component` / 业务组件指面向一个审计责任来源的业务处理单元。它调用 capability，消费或产生 core object / DataFrame / 领域数据，并从这一层开始承担审计职责：需要时应返回 `data` 和 record-level `AuditFact`。例：`MoleculeEntityValidator`、`ProteinEntityValidator`、`BackgroundLeakageFilter`。
+`Component` / 业务组件指面向一个审计责任来源的业务处理单元。它调用 capability，消费或产生 core object / DataFrame / 领域数据，并从这一层开始承担审计职责：需要时应返回 `data` 和 record-level `AuditFact`。例：`MoleculeEntityValidator`、`ProteinEntityValidator`，以及未来统一拥有 fold 角色与可见性分配的动作组件。
 
 `Step` / 流程步骤指一个用户可理解的审计问题或编译动作。它编排一个或多个 component，生成 `StepResult`，并把 component facts 交给 run-level `AuditLedger`。例：`validate_entities`、`split_records`。
 
@@ -66,7 +66,10 @@ policy computation + execution + audit responsibility = auditable action / compo
 
 Processor 是 source-facing orchestrator。当前 processor 内部直接执行的过滤、清洗或转换逻辑，可以被理解为尚未纳入统一 step-component 审计结构的 source-facing action。未来如果这些动作需要进入统一 audit/view 体系，应优先提取或复用完整 component/action，而不是让 processor 直接复用其他 component 内部的 policy builder。
 
-多个 component 可以在同一 step 中串联，每个 component 都可以有自己的 policy computation 和 execution。后一个 component 的 policy computation 可以消费前一个 component 产出的 data、context 或 policy artifact。例如 `split_records` 中：
+多个 component 可以在同一 step 中串联，每个 component 都可以有自己的 policy computation 和 execution。后一个 component 的 policy computation 可以消费前一个 component 产出的 data、context 或 policy artifact。
+
+但不能因为代码当前分成多个连续对象，就自动认定它们是多个长期 component。`split_records`
+当前代码曾采用下面的级联实现：
 
 ```text
 TaskRecordPartitioner
@@ -77,7 +80,9 @@ BackgroundLeakageFilter
   -> 基于 background 子集和 cold-start context 计算 leakage policy 并过滤背景边
 ```
 
-这三个 component 不是“一个主 policy 和两个纯 executor”，而是级联的 policy-action chain；它们共同回答 `split_records` 如何形成 fold view。
+ADR-019 已取代这套未来语义：fold 角色和各使用阶段模型可见性属于一个完整动作，内部可以
+执行多个相互约束的 `GraphViewDefinition` 查询。上面三个对象保留为当前实现背景，不再作为长期 action / fact
+authoring 边界。
 
 当 policy computation 较小时，可以内联在 component 文件中。当它复杂到需要独立测试、会产生可审计/view 化的 policy artifact，或明显拖累 component 可读性时，可以拆成同一 component family 下的单独文件。拆分后应遵守命名约束：
 
@@ -86,7 +91,7 @@ BackgroundLeakageFilter
 <action_stem>.py / <action_stem>_filterer.py / <action_stem>_resolver.py
 ```
 
-同一个动作的 policy 文件和 executor/component 文件应共享明显的 `action_stem`，使读者能一眼看出二者是同一语义动作的两半。不要把 `*_policy.py` 当成自由 helper 到处 import；外部调用方应优先 import 完整 action/component。若同一 step family 下有多个动作，可以把它们放在同一目录中，并用 stem 区分组合，例如：
+同一个动作的 policy 文件和 executor/component 文件应共享明显的 `action_stem`，使读者能一眼看出二者是同一语义动作的两半。不要把 `*_policy.py` 当成自由 helper 到处 import；外部调用方应优先 import 完整 action/component。下面的目录记录当前 split 实现，不再代表未来必须保留三个动作：
 
 ```text
 task_graph_split/
@@ -377,6 +382,18 @@ Physical graph 应满足一个重要不变量：
 
 如果某条 `RelationRecord` 在 edge resolution、ontology routing、valid node filtering 或 score requirement 中失败，它从未成为 finalized physical graph 的一部分；对应 drop audit 应归入 `data_layer = relation_record` 的编译过程。
 
+## Research Subgraph
+
+`Research Subgraph` / 研究子图指从 finalized physical graph 中选出、供一组正式实验共同
+使用的封闭数据范围。它表达“本次研究选择了什么”，不改变未选中物理事实的有效性。
+
+研究子图可以由多个候选经过物理结构和内部增强条件检查后产生。候选报告可以交给用户或
+自动策略选择；确认后生成带稳定身份的冻结研究子图，再进入正式 split。用于比较无增强与
+有增强的实验应共享同一个冻结研究子图。
+
+候选、统计、随机种子和选择依据是正常实验产物。View 负责只读展示和比较；采样 component
+负责生成候选、重新采样、接收选择和冻结。完整语义由 ADR-018 记录。
+
 ## Augmented Graph
 
 `Augmented Graph` 指在 finalized physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
@@ -426,7 +443,10 @@ Augmented graph 不应表达 train / test role、fold、negative label、mask �
 
 当一个步骤改变的是“同一批 graph / relation facts 在某个实验任务中如何被使用”时，应优先归入 task graph，而不是 augmented graph。它的主语是实验视图，例如 train graph、test labels、negative samples、fold assignment、cold-start entity set、evaluation scope、pool scope、mask 和 usage role。
 
-Task graph 不应改变 physical facts 的有效性。它应通过 split、mask、fold、usage role、label、negative sampling 等字段表达“某条边在当前任务中如何被使用”，而不是从 physical graph 中删除事实。
+Task graph 不应改变 physical facts 的有效性。它应通过 FoldPlan 中命名的
+`GraphViewDefinition`、答案集合、
+可见性约束和必要的成员索引表达“某条边在当前任务中如何被使用”，而不是从 physical graph
+中删除事实或强制给全部关系复制逐行角色字段。
 
 Task graph 也不应被理解为只在纯图论节点/边上操作。任务切分可以继续依赖 relation record、entity ontology 和 provenance，例如 `evaluation_scope`、`pool_scope`、`source_dataset`、node category、relation type 和 cold-start entity set。换句话说，task graph 是从 record/entity 事实主轴派生出的实验视图，而不是把前面的生物学语义压扁成拓扑后再操作。
 
@@ -439,6 +459,31 @@ fold view 决定是否可见。
 的全局 augmented graph。对于 CV2 / CV3 / CV4、cold-start 或其他 holdout 协议，增强边
 是否进入训练可见图，应与 split / leakage policy、protocol-conditioned diagnostics 和
 fold-conditioned repair plan 一起决定。
+
+## GraphViewDefinition / 条件图 View 定义
+
+`GraphViewDefinition` / 条件图 View 定义指对固定研究子图或其他基础产物的一次全局、
+有条件、只读访问定义。它描述在某个 fold 和使用阶段中可以读取哪些实体、关系、特征和
+派生资产，但不内嵌实际数据，也不隐式产生新事实。
+
+`GraphViewDefinition` 绑定输入产物、Registry、Ontology 和返回对象类型。Selector 表达
+字段和主体条件；View 再加入图上下文、实验上下文、集合组合和返回内容。View 可以引用其他 View，
+并在类型允许时执行并集、交集和差集。取反必须绑定明确全集。
+
+View 定义保存为不可变查询表达式，再由机械 capability 编译到 SQL、DataFrame 或其他后端。
+执行后得到 `GraphViewResult`；需要持久化时形成 `GraphViewArtifact`。具体语法和 API 尚未
+实现，长期契约由 ADR-019 记录。
+
+## FoldPlan
+
+`FoldPlan` 指外部实验协议展开后，框架内部使用的不可变 fold 计划。它不继续保留模糊的 CV
+preset 或便利布尔开关，而是以具有明确字段语义的 `GraphViewDefinition` 表达各使用阶段的
+模型输入和答案集合，例如 `train_inputs`、`train_targets`、`validation_inputs`、
+`validation_targets`、`test_inputs` 和 `test_targets`。
+
+实体或关系的角色可以由它属于哪些命名 `GraphViewDefinition` 推导，不要求建立一张复制
+全部对象的角色状态表。FoldPlan 还保存输入研究子图身份、fold 身份、来源和跨 View 约束；需要实际数量、重叠、
+样例和约束结果时，通过显式只读报告查询获得。
 
 ## Graph View Snapshot / Delta
 
@@ -704,7 +749,10 @@ metadata.fold_idx = 1
 metadata.fold_count = 5
 ```
 
-这让 `component` 继续表示责任来源，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 或 `NegativeSampler`，而 `AuditTrail` 未来可以基于 view metadata 做 per-fold 和 cross-fold 查询。
+这让 `component` 继续表示真实动作责任来源，而 fold 只是 View 坐标。当前实现中的
+`TaskRecordPartitioner`、`EvaluableLabelSplitter` 和 `BackgroundLeakageFilter` 不再被视为
+未来必须保留的三个责任边界；统一 fold 角色与可见性动作及未来 `NegativeSampler` 才应按
+实际动作边界产生审计解释。
 
 ## AuditComponentSummary
 
@@ -745,7 +793,12 @@ Component 内部可以采用两种生成方式：
 
 不建议把 `operation` 作为必需字段。组件的动作语义通常可以从 `pipeline_step` 和 `component` 中获得；若某个组件确实需要额外描述动作类型，可放入 `metadata`。
 
-`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。它们可以存在先后依赖；例如 task graph 的 `TaskRecordPartitioner` 先把 sampled records 分成 evaluable/background，`EvaluableLabelSplitter` 再产生 cold-start context，`BackgroundLeakageFilter` 再基于该 context 过滤背景边，但三者仍共同回答 `split_records` 这个 step 如何形成 fold 视图。与 component 消费语义绑定的默认配置应靠近对应 component，例如 `evaluation_scope` 由 `TaskRecordPartitioner` 兜底，`pool_scope` 由 `EvaluableLabelSplitter` 兜底。若多个动作分别回答不同审计问题，应拆成多个 step。
+`pipeline_step` 切分审计问题，`component` 切分责任来源。多个 component 放在同一 step 下，
+应当是平行同构，或性质不同但紧密互补、共同回答同一个审计问题。它们可以存在先后依赖，
+但代码顺序本身不能证明 component 边界。`split_records` 的旧三段实现曾分别处理 evaluable /
+background、train / test labels 和 background leakage；ADR-019 已将其未来语义改为一个统一
+fold 角色与可见性动作，内部多个查询由 FoldPlan 约束。若多个动作分别回答不同审计问题，
+仍应拆成多个 step。
 
 `data_processing/services/` 是 component/service 的主要落点，但不是所有 service 都是 audit component。基础结构如 `InteractionStore`、`IDMapper`、`SelectorExecutor` 是 component dependency；直接执行 pipeline 语义动作并生成或参与 `AuditComponentSummary` 的 service 才是 audit component。step 可以依赖并理解自己编排的 component result，但这种依赖应局部停留在 step 内，不向更上层 pipeline 扩散。
 

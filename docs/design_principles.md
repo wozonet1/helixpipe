@@ -87,7 +87,8 @@ action，而不是把内部 policy builder 抽出去给多个 executor 共享。
 ### Current Examples
 
 - Molecule filtering 使用 component 内部 source-aware criteria policy + mechanical evaluator capability。
-- Task graph split 中 partitioner、label splitter 和 background leakage filter 各自拥有自己的 action responsibility。
+- Task graph 中的 fold 角色与可见性分配应由一个完整 action 负责。该 action 内部可以执行
+  多个相互约束的 View 查询，但这些只读查询不需要被拆成多个级联 component。
 
 ---
 
@@ -132,16 +133,26 @@ Step 和 component 可以声明自己的 events、metadata 和 samples，但这�
 projection。View API 可以提供 recipes、helper 和未来 DSL；component 不应通过自定义 summary
 schema 来创造只有自己能解释的中层对象。
 
+框架级查询自由也必须有明确边界。Selector 负责对已登记字段和主体条件表达与、或、非；
+View 负责绑定研究子图、fold、使用阶段和返回类型，并执行有类型的并集、交集与差集。
+Registry（注册表）和 Ontology（本体系统）提供字段、类型、值域和层级语义，但取反仍然必须
+绑定明确的数据全集。普通用户应优先通过模板、preset 和报告使用这些能力，高级用户才需要
+直接编写 DSL（声明式查询语言）。
+
 ### Common Wrong Move
 
 - 每个 step 自己发明一套 query/report 字段。
 - 让普通用户直接面对底层 selector DSL，而没有 recipes。
 - 把用户自定义 grouping 固化进基础 event 结构，而不是作为 projection 层配置。
+- 允许没有基础研究子图或 Registry / Ontology 版本的全局取反查询。
+- 让外部 preset 或便利布尔开关一直流入 component，由不同调用方各自解释。
 
 ### Current Examples
 
 - `fact_selector = context selector + subject selector + event selector`。
 - 普通用户入口应是 dropped records、warnings、leakage blocks、fold assignments 等 recipes。
+- ADR-019: `GraphViewDefinition` 是绑定明确全集的全局有条件读定义；Selector 字段逻辑和
+  View 集合组合共享统一的后端编译边界。
 
 ---
 
@@ -165,3 +176,65 @@ event class。
 
 - `DropEvent` 是 legacy aggregate projection，不是 `AuditFact`。
 - `event_family` 不进入 v0 event；用户 grouping 属于 projection 层。
+
+---
+
+## 7. Logical Semantics Before Physical Materialization / 逻辑语义先于物理储存
+
+**Rule:** 先定义领域对象的身份、范围、来源和可见性，再决定它以表、索引、差异记录还是
+checkpoint 的形式储存或执行。
+
+### What It Means In HelixPipe
+
+Physical Graph、Augmented Graph、研究子图、fold View、GraphViewDefinition 和 FoldPlan
+首先是逻辑上可区分、可重建的实验产物。它们不要求分别对应固定的 Python class、DataFrame 或数据库
+表，也不因为采用虚拟查询、完整物化或基础 checkpoint 加差异记录而改变上层语义。
+
+GraphViewDefinition 可以在需要时执行，也可以为了性能保存结果；FoldPlan 可以包含确定性
+查询定义或引用已经物化的成员索引。无论选择哪种后端形式，系统都必须保留输入产物身份、生成规则、
+Registry / Ontology 版本和必要的来源链路，使同一实验语义能够被重放和比较。
+
+### Common Wrong Move
+
+- 因为当前使用 DataFrame，就把图状态身份等同于某个内存变量或列布局。
+- 因为某个 View 被物化成表，就把它重新解释为新的全局物理事实。
+- 通过删除物理图数据表达 fold 局部不可见、采样未选中或模型阶段差异。
+- 让不同后端自行猜测关系身份、取反全集或 View 组合语义。
+
+### Current Examples
+
+- ADR-015: Physical Graph 保存共享事实底座，task / fold 局部决定不回写全局有效性。
+- ADR-019: View 定义与后端执行分离；图状态逻辑身份不绑定表、DataFrame 或 checkpoint 形式。
+
+---
+
+## 8. Convenience Declarations Compile Into Immutable Plans / 便利声明必须编译为不可变计划
+
+**Rule:** 用户可以使用模板、preset、YAML 和便利开关，但框架执行前必须把它们展开为
+不可变、可检查、可解释和可重放的核心计划。
+
+### What It Means In HelixPipe
+
+外部实验协议是面向用户的声明接口，不是内部 component 长期共同解释的隐式配置。CV preset、
+默认 pipeline 和少量布尔开关应先经过规范化、冲突检查和 dry-run（只预览、不提交），再生成
+明确的 GraphViewDefinition 与 FoldPlan。后续 component 消费展开后的计划，不重新解释
+CV 名称或原始 YAML。
+
+不可变不表示计划之间不能演进。用户确认预览、选择候选研究子图或派生下一阶段 View 时，
+框架应生成新的计划或 View，并保留来源关系，而不是原地修改旧对象。静态打印解释规则；需要
+实际数量、重叠、样例和约束结果时，应显式执行只读报告查询。
+
+### Common Wrong Move
+
+- 只把 `cv2 = true` 一直传到 exporter 或训练组件，而不展开它的实体和背景可见性语义。
+- 让同一个可变 context 从训练阶段原地变成验证或测试阶段，导致旧状态不可重放。
+- dry-run 只回显用户输入，不展示模板、默认值和 Ontology 展开后的实际计划。
+- 让 component 同时解释用户 YAML、执行 View 查询并自行决定未声明的实验规则。
+
+### Current Examples
+
+- ADR-019: 外部实验协议通过 dry-run 生成不可变 GraphViewDefinition 与 FoldPlan；FoldPlan
+  只命名并约束这些全局条件读定义。
+- ADR-018: 候选研究子图报告可以先交给用户选择；确认后生成新的冻结研究子图，而不原地
+  修改物理图或候选 View。
+- GraphViewDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。

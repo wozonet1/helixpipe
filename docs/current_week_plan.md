@@ -1,8 +1,29 @@
 # HelixPipe 当前执行计划
 
-> 更新时间：2026-07-02。本文记录 `audit-view` worktree 在当前阶段最值得推进的执行路线。
-> 目标不是扩写长期愿景，而是在 2026-07-10 前做出一个小而硬的 audit-view / graph-view
-> 语义样板。
+> 更新时间：2026-07-13。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
+> 是当前优先级。旧内容仅在不与覆盖说明、ADR-018 和 ADR-019 冲突时继续有效。
+
+## 2026-07-13 架构覆盖说明
+
+本轮从 `split_records` fold-scoped AuditFact 审计出发，确认旧的
+`TaskRecordPartitioner -> EvaluableLabelSplitter -> BackgroundLeakageFilter` 链条不应继续
+定义未来语义。当前优先级改为：
+
+1. 先审查并固定 ADR-018 的候选研究子图、增强感知检查、用户选择和冻结边界。
+2. 再审查并固定 ADR-019 的 GraphViewDefinition、统一只读 View、不可变 FoldPlan、声明式查询与动作写入边界。
+3. 完成旧 ADR、glossary、project structure 和 decision map 的一致性修订。
+4. 用户审查文档并提交当前 docs checkpoint。
+5. 文档确认后，再从 GraphViewDefinition 和 FoldPlan 的最小语义对象开始接口设计。
+
+以下工作继续推迟：
+
+- `split_records` fold-scoped AuditFact 实现；
+- 旧三个 split 对象的代码迁移；
+- 完整 View DSL 和后端表结构；
+- Processor 的 step/component 化与 source-facing audit。
+
+这次调整不否定 `AuditFact` / `AuditLedger` 主线，而是确认：在 fold 角色、模型可见性和
+GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split component 链补事实结构。
 
 ---
 

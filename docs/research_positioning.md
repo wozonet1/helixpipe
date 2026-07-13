@@ -37,6 +37,62 @@ protein function 或 gene perturbation 场景应优先通过 domain package / ad
 这些条件是否可信、可复现、可比较、可解释？
 ```
 
+## Why A Compiler Toolchain
+
+HelixPipe 使用“编译器”描述自己，不只是因为 pipeline 会依次运行多个步骤，而是因为它正在
+形成一套以稳定中间表示为核心的实验编译工具链：
+
+```text
+用户实验语言
+  YAML / preset / Selector / Ontology
+        ↓
+规范化的中间表示
+  GraphViewDefinition / FoldPlan / 查询表达式 / 产物身份
+        ↓
+转换动作
+  采样 / split / 增强 / 可见性分配 / 修复
+        ↓
+执行后端
+  SQL / DataFrame / DuckDB / 索引 / checkpoint / 产物储存
+        ↓
+目标输出
+  不同模型需要的训练、验证和测试格式
+```
+
+这里的“中间表示”指已经脱离用户便利写法、但仍不绑定具体储存和模型格式的核心实验语义。
+外部实验协议、CV preset 和少量布尔开关先被展开为不可变计划。`GraphViewDefinition`
+表示某种特定条件下对研究子图的全局只读定义；FoldPlan 只通过字段名组织并约束多个
+`GraphViewDefinition`。这些定义可以被编译为 SQL、内存表查询或其他后端操作，但后端选择
+不能改变它们的实验含义。
+
+这套结构中：
+
+- Registry 和 Ontology 提供字段、类型、词汇、层级和主体身份，作用类似类型与符号系统；
+- Selector 和外部实验协议构成用户可理解的前端语言；
+- GraphViewDefinition、FoldPlan 和查询表达式构成稳定的中间表示；
+- component 是拥有策略、转换、迭代和写入责任的编译动作；
+- exporter 把已经确定的实验 View 转换成不同模型需要的目标格式；
+- Audit 和 diagnostics 提供科研级的执行诊断、来源解释和产物检查。
+
+HelixPipe 必须同时拥有足够的前端和后端边界。如果它只解析用户配置，却把 split、fold、
+增强和可见性留给各模型仓库重新解释，实验语义仍会漂移；如果它只提供图储存和查询，
+却不理解 cold-start、答案角色、背景可见性和泄露控制规则，就无法保证科研实验的合法性。
+
+这种前后端覆盖不意味着 HelixPipe 要重新实现数据库、图训练框架或完整训练运行时。它拥有
+的是领域语义、稳定中间表示、转换责任和后端协议；具体储存、查询优化和模型计算继续交给
+SQL 引擎、表式后端、DGL / PyG 和模型仓库。
+
+LLVM 提供了一个有帮助的结构类比：二者都依靠稳定中间表示连接多种前端表达与后端目标。
+但 HelixPipe 不是 LLVM 的生物医学复刻。LLVM 编译程序指令，HelixPipe 编译的是模型能够
+读取的数据世界、答案集合、实验约束和可追溯产物。这个类比用于解释架构，不作为依赖或
+宣传口号。
+
+因此，HelixPipe 的关键边界不是某个固定 pipeline 顺序或 DataFrame 布局，而是：
+
+```text
+科研实验语义与具体储存、查询和模型执行之间的可编译契约。
+```
+
 ## Data-Centric Meaning
 
 在 HelixPipe 中，data-centric 不只是“把数据清洗好”。更深的含义是：

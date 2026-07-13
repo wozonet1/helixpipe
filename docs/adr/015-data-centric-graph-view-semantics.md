@@ -148,3 +148,5 @@ GraphArtifact
 - `docs/glossary.md`
 - `docs/research_positioning.md`
 - `docs/project_structure.md`
+- `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- `docs/adr/019-unified-semantic-view-and-action-boundary.md`

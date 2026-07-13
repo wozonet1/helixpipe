@@ -1,8 +1,13 @@
 ### **ADR-016: 确立 policy computation 与 auditable action ownership**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；`split_records` 当前落点已被 ADR-019 取代
 
 **日期：** 2026-07-03
+
+> **后续修订（2026-07-13）：** “Component 拥有完整动作、capability 只承担机械能力、
+> policy helper 不应脱离动作自由复用”的通用原则继续有效。本 ADR 将 `split_records`
+> 拆为三个级联 policy-action 的当前落点，已被 ADR-019 取代：fold 角色与可见性属于一个
+> 完整动作，内部多个 `GraphViewDefinition` 查询不是独立 component。
 
 #### **背景 (Context)**
 
@@ -148,7 +153,8 @@ molecule_property_filtering/molecule_property_filterer_policy.py
 molecule_property_filtering/molecule_property_filterer.py
 ```
 
-或在同一个 step family 下：
+或在同一个 step family 下。下面的 `task_graph_split` 结构记录 2026-07-03 时的实现，
+不再作为未来 split component 边界：
 
 ```text
 task_graph_split/
@@ -205,7 +211,9 @@ task_graph_split/
 
 #### **当前落点 (Current Application)**
 
-- `split_records` 的 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 是级联 policy-action chain。它们各自拥有 policy computation 和 execution，而不是一个主 policy 加多个纯 executor。
+- `split_records` 当前代码仍包含 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、
+  `BackgroundLeakageFilter`，但 ADR-019 已将未来语义收束为统一的 fold 角色与可见性动作；
+  这三个对象不再被要求各自拥有独立 action / fact authoring 边界。
 - molecule filtering 后续应向完整 action/component 收敛。
   `molecule_property_filtering/molecule_property_filterer_policy.py` 不应作为自由复用
   helper 暴露；它应靠近对应 molecule filtering action，并与 executor 文件共享
@@ -218,3 +226,4 @@ task_graph_split/
 - `docs/project_structure.md`
 - `docs/adr/012-component-step-pipeline-boundaries.md`
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`
+- `docs/adr/019-unified-semantic-view-and-action-boundary.md`

@@ -312,3 +312,5 @@ context budgeting:
 - `docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md`
 - `docs/adr/015-data-centric-graph-view-semantics.md`
 - `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
+- `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- `docs/adr/019-unified-semantic-view-and-action-boundary.md`

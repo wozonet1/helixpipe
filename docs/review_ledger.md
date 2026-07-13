@@ -1,128 +1,76 @@
 # Review Ledger
 
 > 工作台文件：用于跟踪当前 diff 审查主线和临时停车场。稳定结论应沉淀到
-> `docs/glossary.md`、`docs/project_structure.md` 或 `docs/current_week_plan.md`；
+> `docs/glossary.md`、`docs/project_structure.md`、ADR 或 `docs/current_week_plan.md`；
 > 本文件可以在一轮工作完成后清空或归档。
 
 ## 当前审查
 
-- 范围：`audit-view` worktree 中围绕 entity validation component 化、
-  services 分层整理，以及 `validate_entities` step audit 的改动。
-- 最近验证命令：
+- 范围：审查研究子图候选与冻结、GraphViewDefinition、FoldPlan、声明式查询语言方向及其
+  定位 / 原则 / 旧文档一致性修订。
+- 当前阶段：仅文档设计；尚未修改实现文件。
+- Processor：继续推迟，不进入本轮范围。
+- `split_records` fold-scoped AuditFact：继续推迟，等待 GraphViewDefinition / FoldPlan 最小接口稳定。
+- 提交状态：尚未提交，等待维护者逐文件审查。
+- 文档校验：提交前运行 `git diff --check` 和全仓冲突引用搜索。
 
-```text
-env PYTHONPATH=src /e/zhucj/envs/nasnet-gnn/bin/python -m pytest tests/data_processing/services/test_entity_validator.py tests/data_processing/services/test_molecules_by_properties.py tests/data_processing/services/test_id_validation_service.py tests/diagnostics/test_audit.py tests/pipelines/test_main_pipeline.py
-```
+## Review mainline
 
-- 当前状态：目标测试通过；用户已审过最新的 physical graph audit context helper 改动。
-  最近一次结果为 36 passed, 23 warnings。
+1. 研究子图候选、增强感知检查、用户选择和冻结边界是否准确。
+2. GraphViewDefinition、FoldPlan、Selector、Registry / Ontology 与后端查询的责任是否准确。
+3. fold 角色与可见性是否应收束为一个完整动作，而不是旧三个 component 的固定链条。
+4. 研究定位与 design principles 是否只提炼长期边界，没有复制过多接口细节。
+5. 旧 ADR、glossary、project structure 和 current week plan 是否清楚区分历史实现与未来方向。
 
-## 主线检查清单
+## 当前文件检查清单
 
-- [ ] 行为是否改变
-- [ ] 抽象边界是否合理
-- [ ] audit ownership 是否合理
-- [ ] 测试是否覆盖关键契约
-- [ ] 命名 / 文档是否一致
-
-## 待检查文件
-
-- [ ] [docs/decision_map.md](/e/zhucj/helixpipe_all/audit-view/docs/decision_map.md)
-  - 新增稳定设计决策索引，作为未来 agent 的轻量导航图。
 - [ ] [AGENTS.md](/e/zhucj/helixpipe_all/audit-view/AGENTS.md)
-  - 增加稳定设计结论应补入 `docs/decision_map.md` 的协作规则。
-- [ ] [docs/glossary.md](/e/zhucj/helixpipe_all/audit-view/docs/glossary.md)
-  - 补充 step / pipeline 作为 concern-bounded orchestrator 的同构关系，以及
-    awareness 主导重心切换的表述。
-- [ ] [docs/adr/012-component-step-pipeline-boundaries.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/012-component-step-pipeline-boundaries.md)
-  - 补充 step 由 aspect / audit question 划分、pipeline 由 awareness concern
-    显性化重心划分的设计原则。
-- [ ] [src/helixpipe/data_processing/services/components/molecule_property_filtering/](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/molecule_property_filtering/)
-  - 新增 molecule property filtering component family：把 `FilteringConfig` 翻译成
-    row-level criteria，并生成独立 component summary。
-- [ ] [src/helixpipe/pipelines/compilation/physical_graph/validate_entities_step.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/pipelines/compilation/physical_graph/validate_entities_step.py)
-  - `validate_entities` step 从 physical graph pipeline 拆出，编排 molecule
-    validation、molecule property filtering 与 protein validation 三个 component。
-- [ ] [src/helixpipe/data_processing/services/capabilities/molecular_properties.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/molecular_properties.py)
-  - capability 不再读取 `FilteringConfig`；分子属性计算只产生 property facts，
-    criteria 机械评价下沉到通用 `criteria_evaluator.py`。
-- [ ] [src/helixpipe/data_processing/services/capabilities/criteria_evaluator.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/criteria_evaluator.py)
-  - 新增 `CriteriaEvaluationResult` 与 `evaluate_criteria(...)`，只理解
-    field / operator / value，不理解 molecule property schema。
-- [ ] [src/helixpipe/data_processing/services/components/entity_validation.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/entity_validation.py)
-  - entity validation component 负责 source filtering config 自动发现、criteria
-    构建与语义层调用。
-- [ ] [src/helixpipe/data_processing/services/components/task_graph_split/](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/components/task_graph_split/)
-  - `split_records` 的三个 component 已从 services 外层迁入 step-family component 包。
-- [ ] [src/helixpipe/data_processing/datasets/base_processor.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/datasets/base_processor.py)
-  - processor 提供 `_build_molecule_filtering_criteria(...)` 语义入口。
-- [ ] [src/helixpipe/data_processing/datasets/bindingdb_processor.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/datasets/bindingdb_processor.py)
-  - BindingDB processor 改为先构造 criteria，再调用分子属性过滤。
-- [ ] [src/helixpipe/data_processing/services/capabilities/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/capabilities/__init__.py)
-  - re-export 新 evaluator result / evaluator API。
-- [ ] [src/helixpipe/data_processing/services/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/services/__init__.py)
-  - 移除分子过滤函数的顶层 service re-export，避免继续形成 legacy filter service 入口。
-- [ ] [src/helixpipe/data_processing/__init__.py](/e/zhucj/helixpipe_all/audit-view/src/helixpipe/data_processing/__init__.py)
-  - 移除分子过滤函数的 data_processing 顶层 re-export。
-- [ ] [tests/data_processing/services/test_entity_validator.py](/e/zhucj/helixpipe_all/audit-view/tests/data_processing/services/test_entity_validator.py)
-  - 覆盖 source filtering config 自动发现与 entity validation 行为。
-- [ ] [tests/data_processing/services/test_molecules_by_properties.py](/e/zhucj/helixpipe_all/audit-view/tests/data_processing/services/test_molecules_by_properties.py)
-  - 覆盖 criteria-based filtering 与失败 criteria 统计。
-- [ ] [docs/project_structure.md](/e/zhucj/helixpipe_all/audit-view/docs/project_structure.md)
-  - 同步 services/components 当前布局，移除 split components 暂留外层的旧描述。
+  - 增加通俗中文、术语解释和遇到实质歧义时先澄清的协作规则。
+- [ ] [docs/adr/018-research-subgraph-candidates-and-freeze.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/018-research-subgraph-candidates-and-freeze.md)
+  - 新增候选研究子图、增强感知检查、用户选择、科研主张范围和冻结边界。
+- [ ] [docs/adr/019-unified-semantic-view-and-action-boundary.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/019-unified-semantic-view-and-action-boundary.md)
+  - 记录 GraphViewDefinition、统一只读 View、FoldPlan、Registry / Ontology 驱动 DSL、储存解耦与动作写入边界。
+- [ ] [docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md)
+  - 保留 protocol / fold / leakage 结论，标明旧三个 split component 分解被 ADR-019 取代。
 - [ ] [docs/adr/016-policy-computation-and-auditable-action-ownership.md](/e/zhucj/helixpipe_all/audit-view/docs/adr/016-policy-computation-and-auditable-action-ownership.md)
-  - 记录 policy computation、execution 与 component audit ownership 的设计决策。
+  - 保留完整动作与 capability 边界，标明旧 split 当前落点被 ADR-019 取代。
+- [ ] [docs/decision_map.md](/e/zhucj/helixpipe_all/audit-view/docs/decision_map.md)
+  - 更新 D09，新增 D16 研究子图决策和 D17 统一 View 决策。
+- [ ] [docs/design_principles.md](/e/zhucj/helixpipe_all/audit-view/docs/design_principles.md)
+  - 新增逻辑语义先于物理储存、便利声明编译为不可变计划，并扩充框架级查询原则。
+- [ ] [docs/research_positioning.md](/e/zhucj/helixpipe_all/audit-view/docs/research_positioning.md)
+  - 解释 HelixPipe 作为实验编译工具链的前端、中间表示、后端与目标输出。
+- [ ] [docs/glossary.md](/e/zhucj/helixpipe_all/audit-view/docs/glossary.md)
+  - 新增 Research Subgraph、GraphViewDefinition、FoldPlan，并修正旧 split component 语义。
+- [ ] [docs/current_week_plan.md](/e/zhucj/helixpipe_all/audit-view/docs/current_week_plan.md)
+  - 增加 2026-07-13 架构覆盖说明，推迟 split facts、旧 split 迁移和 Processor。
+- [ ] [docs/project_structure.md](/e/zhucj/helixpipe_all/audit-view/docs/project_structure.md)
+  - 保留当前目录事实，同时说明旧 task_graph_split 布局不再定义未来语义。
 
 ## 已审结论
 
-- [x] `MoleculeEntityValidator` / `ProteinEntityValidator` 拆成同一个 component
-  module 内的两个对象是可接受的。
-- [x] `data` / `audit_summary` result 契约已接受为轻量字段约定，暂不要求统一
-  base class。
-- [x] Physical graph 的 `validate_entities` context fallback 应使用 package-local
-  audit policy helper，不应在 step 中内联构造 `AuditPipelineContext`，也不应从
-  pipeline 反向 import。
-- [x] `validate_entities` 的 molecule / protein 分派应读取
-  `knowledge_graph.node_ontology` 的 category，而不是在 step 中维护手写类型名单。
-- [x] 原 `configs/knowledge_graph.py` 的主要实现重命名为
-  `configs/graph_ontology.py`；旧文件保留兼容 re-export，外部配置字段
-  `config.knowledge_graph` 暂不迁移。
-- [x] DTI `validate_entities` step 需要同时看到 molecule 与 protein category；
-  缺任一端应 fail fast，而不是静默跳过对应 validator。
-- [x] protocol / fold-conditioned pruning 与 graph view 语义已沉淀到
-  `docs/adr/015-data-centric-graph-view-semantics.md`，停车场中的愿景和边界讨论
-  不再阻塞当前 diff。
-- [x] `prepare_physical_graph` standalone 调用是否创建本地 `AuditTrail` 由
-  `diagnostics.create_standalone_physical_graph_audit` 显式控制；调用方传入的
-  run-level `AuditTrail` 仍始终被尊重。
-- [x] `AuditStepSummary.warnings` 是 step 编排 / dispatch / contract 衔接问题的
-  通用兜底字段；它不是常规业务 drop 通道，不替代 component summary，也不自动并入
-  `drop_reason_counts`。
-- [x] `validate_entities` 中未知 entity type 不应伪装成 component drop；
-  当前应作为 `AuditStepSummary.warnings` 中的 `unrouted_entity_type` contract /
-  dispatch warning 记录，并推动未来上游 entity manifest / ontology validation
-  补齐正式 component 责任。
-- [x] Component 应理解为完整 auditable action，而不只是 executor；action 可以包含
-  policy computation 和 execution。policy 可按复杂度拆成同 stem 文件，但不能作为
-  独立 audit 单元或跨动作自由复用对象；真正复用的应是 policy + execution 组成的
-  完整 component/action。
+- [x] 物理图保存全局可信事实；研究子图是封闭实验范围，未选中不等于无效。
+- [x] 采样可以产生多个候选并在报告后暂停，等待用户选择，再冻结正式研究子图。
+- [x] 当前条件性增益验证可以选择增强条件较强但结构健康的候选；结论不能冒充现实平均收益。
+- [x] 正式无增强 / 有增强比较共享同一个冻结研究子图。
+- [x] GraphViewDefinition 是不可变的全局有条件读定义；component 拥有策略、迭代、计算和写入。
+- [x] 外部 YAML / preset 先展开为不可变 FoldPlan，后续 component 不重新解释原始协议。
+- [x] FoldPlan 只命名并约束多个 GraphViewDefinition，不要求复制全部对象的逐行角色状态。
+- [x] Selector 字段逻辑和 View 集合组合长期由 Registry / Ontology 驱动的有类型 DSL 支持。
+- [x] fold 角色与模型可见性属于一个完整动作；旧三个 split 对象是待迁移实现，不是未来固定边界。
+- [x] Audit 是观察与解释系统，不是算法控制面；正常候选、统计和图数据属于实验产物。
 
-## 停车场
+## 待定设计问题
 
-- [ ] 继续讨论具体诊断指标、解释模板、global / protocol-conditioned /
-  fold-local 修剪规则，以及 seed role / usage 的字段名与 schema。
-  是否阻塞当前 diff：否
-  下一步：进入 graph-view diagnostics / view API 设计时再打开。
+- [ ] ExperimentPlan 是否作为多个 FoldPlan 的整体容器，以及跨 fold 约束如何表达。
+- [ ] GraphViewDefinition 的最小 Python 字段、GraphViewResult / GraphViewArtifact 和组合 API。
+- [ ] Relation 集合默认按原始关系事实还是规范关系判断身份。
+- [ ] 未知字段值的取反语义和 Ontology 子类型默认展开规则。
+- [ ] FoldPlan 预览、用户确认、冻结和恢复的具体生命周期接口。
 
-- [ ] 中期评估 Python 版本基线从 3.9 升级到 3.10 或 3.11。
-  是否阻塞当前 diff：否
-  已记录：当前测试环境为 Python 3.9.23，项目仍声明 `requires-python >=3.9`；
-  短期不为版本升级打断 audit / graph-view 主线。
-  下一步：在稳定当前 API 后，检查 RDKit、torch、torch-geometric、faiss、
-  pandas、numpy 与 Hydra/OmegaConf 的 3.10/3.11 环境兼容性，再决定升级目标。
+## Parking lot
 
-- [x] ISSUE-13 实现后，重新审查 static filter、dynamic filter 与 validator
-  policy 构建是否可以共享同一套 criteria 构建 / 执行底层逻辑。
-  是否阻塞当前 diff：否
-  当前结论：已实现 source filtering config 自动发现；processor / component 可在
-  各自语义位置构造 criteria，但底层 capability 只保留唯一的 criteria evaluator。
+- [ ] `split_records` fold-scoped AuditFact 与旧 split 代码迁移。
+- [ ] Processor 的 step/component 化与 source-facing audit。
+- [ ] 完整 View DSL、Registry / Ontology API 和 SQL 后端。
+- [ ] Python 3.10 / 3.11 升级评估。

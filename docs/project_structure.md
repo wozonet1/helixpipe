@@ -61,7 +61,9 @@ helixpipe/
 
 - `Core Object`：长生命周期、持有状态或身份映射的共享对象，例如 `IDMapper`、`InteractionStore`、`SelectorExecutor`、`StructureProvider`。它们通常是 component / step 的依赖或产物，不默认生成 component summary。
 - `Capability`：可复用的底层能力，例如分子属性计算、SMILES / protein sequence 验证、UniProt accession 格式检查、graph context 转换。它们供 component 调用，默认不承担 audit 责任。
-- `Component`：面向一个审计责任来源的业务处理单元，例如 `MoleculeEntityValidator`、`ProteinEntityValidator`、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`。从这一层开始可以返回 `data` / `audit_summary` 并生成 `AuditComponentSummary`。
+- `Component`：面向一个完整动作责任来源的业务处理单元，例如 `MoleculeEntityValidator`、
+  `ProteinEntityValidator`，以及未来统一拥有 fold 角色与可见性分配的动作组件。从这一层开始
+  可以返回领域产物和 record-level `AuditFact`。
 
 `datasets/Processor` 语义上也是 component：它负责 source ingestion，把外部 raw source 转成 canonical records，仍处在 record / 生物语义视角内，应该可审计。它之所以可以独立成 ingestion / source-facing 区域，是因为用户更可能直接新增或修改 processor，并且 processor 需要面对外部 schema、provenance 和数据源版本。
 
@@ -89,6 +91,10 @@ ID validation 的旧兼容 re-export 已移除，新代码应直接使用 `compo
 `capabilities/` 路径。core objects 仍保留在 `services/` 外层；
 不要在 drive-by 目录整理中移动 `IDMapper`、`InteractionStore`、`SelectorExecutor`
 或 `StructureProvider`。
+
+上面的 `task_graph_split/` 目录如实描述当前代码，不再代表未来语义边界。ADR-019 已将
+fold 角色和各使用阶段模型可见性收束为一个完整动作；后续迁移可以合并或重新解释这三个
+对象，但本轮文档提交不提前改动实现目录。
 
 现有核心对象含义如下：
 
@@ -243,10 +249,17 @@ helixpipe/pipelines/
 - `AuditLedger`、`AuditFact`、`AuditEvent`、selector、view metadata 和 result 字段契约的语义规则以 `docs/glossary.md` 为准；
   跨 ADR 反复出现的边界原则以 `docs/design_principles.md` 为准；本文件只说明代码放置和所有权。
 - `data_processing/services/` 是可复用数据处理能力层，也是 audit component 的主要落点；但并非所有 service 都是 component。`InteractionStore`、`IDMapper`、`SelectorExecutor` 这类基础对象通常是 component dependency，不默认生成 audit facts。
-- component/service 文件优先使用名词命名，例如 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter`；pipeline step 使用动词式命名，例如 `split_records`。当一个 step 需要多个语义 component 时，由 step 显式编排它们的 result 和上下文传递。
-- 具体 step builder 应靠近拥有该语义的 pipeline step，例如 `pipelines/compilation/task_graph/split_records_step.py` 可以知道 fold、`TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 和 `leaky_background_edge`。
+- component/service 文件优先使用能够表达完整动作责任的名词命名；pipeline step 使用动词式
+  命名，例如 `split_records`。当一个 step 需要多个真实语义 component 时，由 step 显式编排
+  它们的 result 和上下文传递；不能只因查询在代码中连续执行就拆成多个 component。
+- 具体 step builder 应靠近拥有该语义的 pipeline step。例如
+  `pipelines/compilation/task_graph/split_records_step.py` 当前仍知道旧的三个 split 对象；未来
+  它应消费外部协议展开后的 FoldPlan，并把相互约束的 `GraphViewDefinition` 交给统一动作执行。
 - pipeline step 应被视为微型编排器：它对应一个独立动作，负责调用 component/service、接收业务输出和 audit facts / result metadata，再把结果交回上层 pipeline。`main_pipeline` 应主要编排 step，而不是长期承载每个 step 的内部执行细节。
-- pipeline step 可以是纯函数式 helper，也可以是有状态对象。简单 step 不需要强制 class 化；需要持有 iterator、cache、component 实例或生命周期 guard 的 step 可以做成薄对象。step state 属于局部编排状态，例如 `EvaluableLabelSplitter` iterator 或下一个 fold index guard；它不应上升为全局 pipeline state。
+- pipeline step 可以是纯函数式 helper，也可以是有状态对象。简单 step 不需要强制 class 化；
+  需要持有 iterator、cache、component 实例或生命周期 guard 的 step 可以做成薄对象。step
+  state 属于局部编排状态，不应上升为全局 pipeline state；当前
+  `EvaluableLabelSplitter` iterator 只是待迁移实现，不再定义长期 FoldPlan 生命周期。
 - step/component result 应使用 `data` / `audit_facts` 字段契约；`data` 的具体形状由拥有该语义的 step/component 自己定义。
 - diagnostics pipeline 默认消费既定 artifact 和可选 `AuditLedger` projection，不生产 data-change audit facts；若未来需要 diagnostics 自身运行日志，应放在 report metadata 或 diagnostics run metadata，而不是 data compilation audit。
 

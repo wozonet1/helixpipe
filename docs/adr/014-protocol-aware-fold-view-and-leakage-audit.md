@@ -1,8 +1,14 @@
 ### **ADR-014: 确立 protocol-aware fold view 与 leakage audit 语义**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；component 分解部分已被 ADR-019 取代
 
 **日期：** 2026-07-02
+
+> **后续修订（2026-07-13）：** 本 ADR 关于 HelixPipe 拥有 protocol / fold / leakage
+> 语义、fold 是 View 维度、当前不可见不等于物理事实无效的结论继续有效。第 2、3 节中
+> `TaskRecordPartitioner -> EvaluableLabelSplitter -> BackgroundLeakageFilter` 的拆分记录
+> 了当时实现，不再作为未来 component 边界。ADR-019 将 fold 角色与可见性收束为一个完整
+> 动作，由不可变 `GraphViewDefinition` 表达全局有条件读，FoldPlan 只负责命名与约束。
 
 #### **背景 (Context)**
 
@@ -55,18 +61,21 @@ fold_count = 5
 split_protocol = cold
 ```
 
-Component 继续表示责任来源，例如：
+在当时实现中，Component 责任来源包括：
 
 - `TaskRecordPartitioner`
 - `EvaluableLabelSplitter`
 - `BackgroundLeakageFilter`
 - future `NegativeSampler`
 
-这样 `AuditTrail` 未来可以同时支持 per-fold 查询、cross-fold 比较和 component-level drilldown。
+这份列表只描述当时实现。长期查询仍应支持按 fold 和实际责任动作下钻，但不要求保留这三个
+component 边界。
 
 ##### **3. SplitRecordsStep 是 fold view 的局部编排器**
 
 `split_records` step 回答的是：“当前 sampled relation records 如何形成一个 protocol-conditioned fold view？”
+
+以下链条记录当时实现，已被 ADR-019 的 `GraphViewDefinition` / FoldPlan 设计取代：
 
 它可以由多个紧密互补的 component 组成：
 
@@ -76,7 +85,8 @@ TaskRecordPartitioner
   -> BackgroundLeakageFilter
 ```
 
-这些 component 存在顺序依赖，但共同回答同一个审计问题，因此属于同一个 step。Step 顶层 summary 表达 fold view overview；component summaries 保留内部细节。
+这些对象在当时实现中存在顺序依赖。未来不再要求它们作为三个完整 component 逐层修改
+数据；统一动作可以通过相互约束的只读 View 生成答案角色与各阶段模型可见图。
 
 ##### **4. Background leakage filtering 是实验可见图控制**
 
@@ -123,6 +133,7 @@ leaky_background_edge
 #### **关联文档**
 
 - `docs/glossary.md`
+- `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - `docs/project_structure.md`
 - `docs/baseline_export_principles.md`
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`
