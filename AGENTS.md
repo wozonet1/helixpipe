@@ -28,6 +28,17 @@ OMX operating manuals into this file.
 
 ## Review Workflow
 
+Treat OMX workflows and specialist agents as an optional toolbox, not as the
+default operating system or merge gate for HelixPipe development. Routine
+implementation and review should stay with the primary agent that has read the
+current docs, code, and accepted architecture decisions. Use heavier workflows,
+independent reviewers, or multi-agent orchestration only when the maintainer
+explicitly requests them or when a change crosses several core boundaries,
+carries high experimental / data-leakage risk, prepares a major milestone for
+merge, or genuinely benefits from an independent adversarial perspective. Do
+not let duplicated reviewer opinions or generic severity labels outweigh known
+project context and maintainer-owned architectural tradeoffs.
+
 When handing code back for review, separate the active diff review from deeper
 architecture discoveries.
 

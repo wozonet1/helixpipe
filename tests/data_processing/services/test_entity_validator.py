@@ -6,6 +6,12 @@ from unittest.mock import patch
 import pandas as pd
 from omegaconf import OmegaConf
 
+from helixpipe.data_processing.services.capabilities.molecular_properties import (
+    COL_IS_PAINS,
+    COL_LOGP,
+    COL_MW,
+    MolecularPropertyCalculationResult,
+)
 from helixpipe.data_processing.services.components.entity_validation import (
     MoleculeEntityValidator,
     ProteinEntityValidator,
@@ -158,7 +164,11 @@ class TestMoleculePropertyFiltererSourceAware(unittest.TestCase):
         self.assertEqual(fact.event.event_type, "dropped")
         self.assertEqual(fact.event.event_code, "molecule_property_criteria_failed")
         self.assertEqual(fact.event.condition_code, "MW_above_max")
-        self.assertEqual(fact.event.detail["failed_criteria"], ["MW_above_max"])
+        failure = fact.event.detail["failures"][0]
+        self.assertEqual(failure["code"], "MW_above_max")
+        self.assertGreater(failure["observed_value"], 500.0)
+        self.assertEqual(failure["threshold"], 500.0)
+        self.assertEqual(failure["policy_sources"], ["global"])
 
         print("  ✅ All source-aware logic verified.")
 
@@ -250,6 +260,321 @@ class TestMoleculePropertyFiltererSourceAware(unittest.TestCase):
         result = MoleculePropertyFilterer(config=cfg).filter(df)
 
         self.assertEqual(_passed_ids(df, result), {201})
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_property_calculation_failure_has_its_own_event(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config()
+        df = pd.DataFrame(
+            {
+                "entity_id": [301],
+                "entity_type": ["drug"],
+                "structure": ["not-a-smiles"],
+                "source_dataset": [["bindingdb"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(),
+            failure_codes_by_row={0: "invalid_smiles"},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertFalse(result.data.valid_mask.iloc[0])
+        self.assertEqual(len(result.audit_facts), 1)
+        fact = result.audit_facts[0]
+        self.assertEqual(fact.event.event_code, "molecule_property_calculation_failed")
+        self.assertEqual(fact.event.condition_code, "invalid_smiles")
+        self.assertEqual(fact.event.detail, {})
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_criteria_audit_keeps_effective_threshold_and_policy_source(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        df = pd.DataFrame(
+            {
+                "entity_id": [401, 402],
+                "entity_type": ["drug", "drug"],
+                "structure": ["C", "CC"],
+                "source_dataset": [["other"], ["bindingdb"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(
+                {
+                    COL_MW: [600.0, 1300.0],
+                    COL_IS_PAINS: [False, False],
+                },
+                index=[0, 1],
+            ),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertFalse(result.data.valid_mask.any())
+        self.assertEqual(
+            [fact.event.detail for fact in result.audit_facts],
+            [
+                {
+                    "failures": [
+                        {
+                            "code": "MW_above_max",
+                            "observed_value": 600.0,
+                            "threshold": 500.0,
+                            "policy_sources": ["global"],
+                        }
+                    ]
+                },
+                {
+                    "failures": [
+                        {
+                            "code": "MW_above_max",
+                            "observed_value": 1300.0,
+                            "threshold": 1200.0,
+                            "policy_sources": ["bindingdb"],
+                        }
+                    ]
+                },
+            ],
+        )
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_equal_source_thresholds_keep_all_effective_policy_sources(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        cfg.data_params.chembl = {
+            "filtering": {
+                "enabled": True,
+                "molecular_weight": {"max": 1200},
+            }
+        }
+        df = pd.DataFrame(
+            {
+                "entity_id": [451],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["bindingdb", "chembl"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(
+                {COL_MW: [1300.0], COL_IS_PAINS: [False]}, index=[0]
+            ),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertEqual(
+            result.audit_facts[0].event.detail["failures"][0],
+            {
+                "code": "MW_above_max",
+                "observed_value": 1300.0,
+                "threshold": 1200.0,
+                "policy_sources": ["bindingdb", "chembl"],
+            },
+        )
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_multiple_source_policies_choose_the_most_permissive_threshold(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        cfg.data_params.chembl = {
+            "filtering": {
+                "enabled": True,
+                "molecular_weight": {"max": 1000},
+            }
+        }
+        df = pd.DataFrame(
+            {
+                "entity_id": [454],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["bindingdb", "chembl"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(
+                {COL_MW: [1300.0], COL_IS_PAINS: [False]}, index=[0]
+            ),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertEqual(
+            result.audit_facts[0].event.detail["failures"][0],
+            {
+                "code": "MW_above_max",
+                "observed_value": 1300.0,
+                "threshold": 1200.0,
+                "policy_sources": ["bindingdb"],
+            },
+        )
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_source_relaxation_keeps_global_provenance_for_unconfigured_criterion(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        cfg.data_params.filtering.logp = {"max": 3}
+        df = pd.DataFrame(
+            {
+                "entity_id": [452],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["bindingdb"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(
+                {COL_MW: [600.0], COL_LOGP: [4.0], COL_IS_PAINS: [False]},
+                index=[0],
+            ),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        fact = result.audit_facts[0]
+        self.assertFalse(result.data.valid_mask.iloc[0])
+        self.assertEqual(fact.event.condition_code, "LogP_above_max")
+        self.assertEqual(
+            fact.event.detail["failures"],
+            [
+                {
+                    "code": "LogP_above_max",
+                    "observed_value": 4.0,
+                    "threshold": 3.0,
+                    "policy_sources": ["global"],
+                }
+            ],
+        )
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_source_can_disable_global_pains_criterion(self, mock_calculate_properties):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        cfg.data_params.bindingdb.filtering.apply_pains_filter = False
+        df = pd.DataFrame(
+            {
+                "entity_id": [453],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["bindingdb"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame({COL_MW: [100.0], COL_IS_PAINS: [True]}, index=[0]),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertTrue(result.data.valid_mask.iloc[0])
+        self.assertEqual(result.audit_facts, ())
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_equal_pains_policies_keep_all_effective_policy_sources(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500, bindingdb_mw_max=1200)
+        df = pd.DataFrame(
+            {
+                "entity_id": [455],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["bindingdb"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame({COL_MW: [100.0], COL_IS_PAINS: [True]}, index=[0]),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertEqual(
+            result.audit_facts[0].event.detail["failures"],
+            [
+                {
+                    "code": "is_pains",
+                    "observed_value": True,
+                    "policy_sources": ["global", "bindingdb"],
+                }
+            ],
+        )
+
+    @patch(
+        "helixpipe.data_processing.services.components.molecule_property_filtering.molecule_property_filterer.calculate_molecular_properties"
+    )
+    def test_multiple_criteria_failures_share_one_drop_fact(
+        self, mock_calculate_properties
+    ):
+        cfg = create_mock_config(global_mw_max=500)
+        cfg.data_params.filtering.logp = {"max": 3}
+        df = pd.DataFrame(
+            {
+                "entity_id": [501],
+                "entity_type": ["drug"],
+                "structure": ["C"],
+                "source_dataset": [["other"]],
+            }
+        )
+        mock_calculate_properties.return_value = MolecularPropertyCalculationResult(
+            properties=pd.DataFrame(
+                {
+                    COL_MW: [600.0],
+                    COL_LOGP: [4.0],
+                    COL_IS_PAINS: [False],
+                },
+                index=[0],
+            ),
+            failure_codes_by_row={},
+        )
+
+        result = MoleculePropertyFilterer(config=cfg).filter(df)
+
+        self.assertEqual(len(result.audit_facts), 1)
+        fact = result.audit_facts[0]
+        self.assertIsNone(fact.event.condition_code)
+        self.assertEqual(
+            fact.event.detail,
+            {
+                "failures": [
+                    {
+                        "code": "MW_above_max",
+                        "observed_value": 600.0,
+                        "threshold": 500.0,
+                        "policy_sources": ["global"],
+                    },
+                    {
+                        "code": "LogP_above_max",
+                        "observed_value": 4.0,
+                        "threshold": 3.0,
+                        "policy_sources": ["global"],
+                    },
+                ]
+            },
+        )
 
 
 class TestMoleculeEntityValidatorIdentity(unittest.TestCase):

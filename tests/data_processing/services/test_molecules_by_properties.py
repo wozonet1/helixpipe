@@ -1,6 +1,7 @@
 # tests/data_processing/services/test_filter_service.py
 
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -20,6 +21,11 @@ from helixpipe.data_processing.services.capabilities.molecular_properties import
     COL_IS_PAINS,
     COL_LOGP,
     COL_MW,
+    FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED,
+    FAILURE_CODE_INVALID_SMILES,
+    FAILURE_CODE_INVALID_STRUCTURE_VALUE,
+    MolecularPropertyCalculationResult,
+    calculate_molecular_properties,
 )
 from helixpipe.data_processing.services.components.molecule_property_filtering import (
     filter_molecules_by_properties,
@@ -159,20 +165,69 @@ class TestFilterService(unittest.TestCase):
 
         self.assertFalse(result.passed_mask.any())
         self.assertEqual(
-            result.failed_criteria_counts,
+            result.failed_criterion_ids_by_row["low_mw"], [CRITERION_MW_MIN]
+        )
+        self.assertEqual(
+            result.failed_criterion_ids_by_row["high_logp"], [CRITERION_LOGP_MAX]
+        )
+        self.assertEqual(
+            result.failed_criterion_ids_by_row["pains"], [CRITERION_IS_PAINS_FALSE]
+        )
+
+    def test_molecular_property_capability_reports_mechanical_failures(self):
+        result = calculate_molecular_properties(
+            pd.Series(
+                ["CCO", "invalid-smiles", None],
+                index=["valid", "invalid", "missing"],
+            ),
+            cpus=1,
+        )
+
+        self.assertEqual(result.properties.index.tolist(), ["valid"])
+        self.assertEqual(
+            result.failure_codes_by_row,
             {
-                CRITERION_MW_MIN: 1,
-                CRITERION_LOGP_MAX: 1,
-                CRITERION_IS_PAINS_FALSE: 1,
+                "invalid": FAILURE_CODE_INVALID_SMILES,
+                "missing": FAILURE_CODE_INVALID_STRUCTURE_VALUE,
             },
         )
-        self.assertEqual(result.failed_criteria_by_row["low_mw"], [CRITERION_MW_MIN])
-        self.assertEqual(
-            result.failed_criteria_by_row["high_logp"], [CRITERION_LOGP_MAX]
+
+    @patch(
+        "helixpipe.data_processing.services.capabilities.molecular_properties.QED.qed",
+        return_value=float("nan"),
+    )
+    def test_molecular_property_capability_treats_descriptor_nan_as_failure(
+        self, mock_qed
+    ):
+        result = calculate_molecular_properties(
+            pd.Series(["CCO"], index=["valid"]), cpus=1
         )
+
+        self.assertIsInstance(result, MolecularPropertyCalculationResult)
+        self.assertTrue(result.properties.empty)
         self.assertEqual(
-            result.failed_criteria_by_row["pains"], [CRITERION_IS_PAINS_FALSE]
+            result.failure_codes_by_row,
+            {"valid": FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED},
         )
+        mock_qed.assert_called_once()
+
+    @patch(
+        "helixpipe.data_processing.services.capabilities.molecular_properties.QED.qed",
+        side_effect=RuntimeError("descriptor failure"),
+    )
+    def test_molecular_property_capability_treats_descriptor_exception_as_failure(
+        self, mock_qed
+    ):
+        result = calculate_molecular_properties(
+            pd.Series(["CCO"], index=["valid"]), cpus=1
+        )
+
+        self.assertTrue(result.properties.empty)
+        self.assertEqual(
+            result.failure_codes_by_row,
+            {"valid": FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED},
+        )
+        mock_qed.assert_called_once()
 
 
 if __name__ == "__main__":

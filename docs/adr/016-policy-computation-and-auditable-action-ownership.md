@@ -39,7 +39,14 @@ config / context
 - `execution` 消费 policy artifact，并实际决定 record / entity / edge / view 的保留、丢弃、切分、遮蔽、采样或 materialization。
 - `AuditComponentSummary` 仍由完整 component/action 产生，而不是由 policy computation 单独产生。
 
-policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或 `AuditFact.event.detail`。
+policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或 `AuditFact.event.detail`。对于 source-aware molecule filtering，完整 criteria table 仍是 component 内部 artifact；只有某条 record 实际失败的 criterion 才应把其 observed value、effective threshold 与 policy source 摘入该 record 的 fact。这样既能解释“哪个 source policy 形成了本次有效阈值”，又不把整张 policy table 复制到每条 fact。
+
+source-aware molecule filtering 的 v0 组合规则是：global policy 是默认基线；匹配的
+source policy 只能逐 criterion 放宽该基线；多个 source 匹配时采用最宽松的有效阈值；若
+多个 policy 共同给出相同的有效阈值，则 `policy_sources` 保留它们全部；未配置某个
+criterion 的 source 不影响 global criterion；source filtering 明确 `enabled=False` 时，该
+source 对本 action 完全豁免；PAINS 同样按最宽松原则处理。该规则是当前 action 的 policy
+语义，不是通用 policy engine。
 
 #### **Audit event 声明属于 component/action**
 
@@ -69,6 +76,23 @@ registry 可以从 component class 或 component name 自动补足 ownership，�
 `AuditEventSpec` 手写绑定 component。这样既保留静态可追踪性，也避免 import side
 effect 式的隐式注册。registry 的职责是验证、索引、文档生成和 view API 辅助；它不替
 component 解释 event 的业务语义。
+
+`MoleculePropertyFilterer` 的 v0 event 形状说明了这条边界：property calculation
+capability 只返回逐行机械失败 code；通用 criteria evaluator 只返回 failed criterion
+ID；filter component 保留 properties 与 compiled criteria，并在构造 fact 时回查最小
+evidence。`condition_code` 表示直接失败条件；criteria failure 的 detail 只保存失败条件
+所需的 observed value、effective threshold 和 policy source。此处不要求 capability
+把输入 criteria DSL 完整回传，也不要求其他 component 使用同样 detail schema。
+
+一条 record 仍只产生一条 dropped fact。若只失败一个 criterion，`condition_code` 为该
+criterion ID；若同时失败多个 criterion，则不存在能够如实代表本次决定的单一 code，
+`condition_code` 保持为空，全部直接条件放在 `detail["failures"]`。多条件 grouping 与按
+criterion 统计属于未来 projection / view 层的职责。
+
+`calculate_molecular_properties` 的公共 capability contract 返回
+`MolecularPropertyCalculationResult`：`properties` 只包含完整计算成功的行，
+`failure_codes_by_row` 提供逐行 mechanical failure code。调用方应显式消费这个结果，而
+不再假设该 capability 直接返回 property dataframe。
 
 用户自定义的 event grouping / family 不属于 v0 event 基础结构。若某个用户希望把同一
 component 内的多个 `condition_code` 合并为一个便于展示或统计的类别，应在 projection /

@@ -109,7 +109,7 @@
 
 - **Decision:** molecule filtering 的目标结构是：component 内部构造 source-aware criteria / policy，调用机械 evaluator capability，再生成 component audit。Capability 不理解 `FilteringConfig` 或业务语义。
 - **Owned by:** `docs/current_week_plan.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
-- **Why it matters:** 让 drop reason 能追溯到具体条件，同时维持 capability / component 的边界。
+- **Why it matters:** 让 drop reason 能追溯到具体条件、有效阈值和 source policy，同时维持 capability / component 的边界。
 - **Status:** accepted; implementation in progress
 
 ### D13. 异构图学习是 HelixPipe 的长期范式锚点

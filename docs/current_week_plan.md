@@ -224,25 +224,27 @@ artifact join 和 `split_records` fact emitter 仍推迟。
 
 ### P1. 将 failed criteria 接入 component audit
 
-状态：进行中。`MoleculePropertyFilterer` 已将 failed criteria 写入
-`AuditFact.event.detail["failed_criteria"]`，旧 summary metadata 仍作为过渡输出保留。
+状态：实现完成，待结合当前 diff 审查。`MoleculePropertyFilterer` 已区分 property
+calculation failure 与 criteria failure；criteria failure 的 `AuditFact.event.detail`
+仅保存实际失败 criterion 的 observed value、effective threshold 与 policy source。
 
 内容：
 
-- 设计 `AuditComponentSummary` 中 drop reason / sample records 的短期落点，同时把
-  failed criteria 视为未来 `AuditFact.event.detail` 的结构化证据。
+- 保持 `AuditFact` 作为唯一事实来源；counts、samples 和 overview 都由 facts 投影，
+  不再为 molecule filtering 扩展 summary 结构。
 - 对 molecule property filtering 先使用 component-scoped event 语义：
   `event_type=dropped`、`event_code=molecule_property_criteria_failed`、
-  `condition_code=<criterion_code>`。
-- 避免把大量 record 明细塞进顶层 summary。
-- 保留足够 sample，使 review 和未来 view API 能解释具体失败条件。
-- 不把 failed criteria 作为自由 metadata 黑箱；未稳定字段才进入 `AuditFact.metadata`
-  或当前 summary metadata。
+  单 criterion failure 使用 `condition_code=<criterion_code>`；多 criterion failure
+  保持 `condition_code=None` 并由 `detail["failures"]` 表达全部直接条件。
+- `condition_code` 只表达直接触发条件，不承载 policy identity。
+- 不复制完整 criteria table、properties 或 config；detail 只保留实际失败所需 evidence。
+- 不把稳定 criterion evidence 作为自由 metadata 黑箱；未稳定字段才进入
+  `AuditFact.metadata`。
 
 验收：
 
-- `validate_entities` 的 molecule filtering drop reason 可审计。
-- sample 策略与现有 component summary 机制一致。
+- `validate_entities` 的 molecule filtering drop reason、有效阈值与 policy source 可审计。
+- property calculation failure 不伪装成 criteria failure。
 - 不引入新的全局 event ontology 或 event 表；event code 保持 component-scoped。
 
 ### P1. 从真实查询提炼 view helper

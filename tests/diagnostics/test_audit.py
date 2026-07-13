@@ -29,7 +29,16 @@ def test_audit_contexts_make_record_level_facts():
             event_type="dropped",
             event_code="molecule_property_criteria_failed",
             condition_code="MW_above_max",
-            detail={"failed_criteria": ["MW_above_max"]},
+            detail={
+                "failures": [
+                    {
+                        "code": "MW_above_max",
+                        "observed_value": 600.0,
+                        "threshold": 500.0,
+                        "policy_sources": ["global"],
+                    }
+                ]
+            },
         ),
     )
 
@@ -56,8 +65,13 @@ def test_audit_ledger_filters_counts_and_serializes_record_level_facts():
         event=AuditEvent(
             event_type="dropped",
             event_code="molecule_property_criteria_failed",
-            condition_code="multiple_molecule_property_criteria_failed",
-            detail={"failed_criteria": ["MW_above_max", "is_pains"]},
+            condition_code=None,
+            detail={
+                "failures": [
+                    {"code": "MW_above_max"},
+                    {"code": "is_pains"},
+                ]
+            },
         ),
     )
 
@@ -67,13 +81,7 @@ def test_audit_ledger_filters_counts_and_serializes_record_level_facts():
     assert ledger.facts_for(component="MoleculePropertyFilterer") == [fact]
     assert ledger.facts_for(event_type="warned") == []
     assert ledger.event_counts(by="event_type") == {"dropped": 1}
-    assert ledger.event_counts(by="condition_code") == {
-        "multiple_molecule_property_criteria_failed": 1
-    }
-    assert ledger.detail_value_counts("failed_criteria") == {
-        "MW_above_max": 1,
-        "is_pains": 1,
-    }
+    assert ledger.event_counts(by="condition_code") == {"unknown": 1}
 
     payload = ledger.to_dict()
     assert payload["metadata"] == {"run_id": "unit"}

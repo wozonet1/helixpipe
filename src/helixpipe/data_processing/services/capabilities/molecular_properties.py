@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
@@ -32,6 +33,30 @@ COL_QED = "QED"
 COL_SA = "SA_Score"
 COL_IS_PAINS = "is_pains"
 
+FAILURE_CODE_INVALID_STRUCTURE_VALUE = "invalid_structure_value"
+FAILURE_CODE_INVALID_SMILES = "invalid_smiles"
+FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED = "descriptor_calculation_failed"
+
+_CALCULATION_FAILURE_CODE = "calculation_failure_code"
+_PROPERTY_COLUMNS = (
+    COL_MW,
+    COL_LOGP,
+    COL_HBD,
+    COL_HBA,
+    COL_QED,
+    COL_SA,
+    COL_IS_PAINS,
+)
+
+
+@dataclass(frozen=True)
+class MolecularPropertyCalculationResult:
+    """分子属性 capability 的机械计算结果，不解释业务过滤语义。"""
+
+    properties: pd.DataFrame
+    failure_codes_by_row: dict[Any, str]
+
+
 # 让tqdm能和pandas的apply方法优雅地协作
 # 在并行化场景下，我们将主要用tqdm来包裹joblib的调用
 tqdm.pandas()
@@ -61,9 +86,12 @@ def _calculate_chunk(smiles_series: pd.Series) -> pd.DataFrame:
             COL_QED: np.nan,
             COL_SA: np.nan,
             COL_IS_PAINS: True,  # 默认设为 True (最坏情况)，只有计算成功且无匹配才设为 False
+            _CALCULATION_FAILURE_CODE: None,
         }
 
-        if mol:
+        if mol is None:
+            row[_CALCULATION_FAILURE_CODE] = FAILURE_CODE_INVALID_SMILES
+        else:
             try:
                 row[COL_MW] = Descriptors.MolWt(mol)
                 row[COL_LOGP] = Descriptors.MolLogP(mol)  # type: ignore
@@ -72,9 +100,14 @@ def _calculate_chunk(smiles_series: pd.Series) -> pd.DataFrame:
                 row[COL_QED] = QED.qed(mol)
                 row[COL_SA] = sascorer.calculateScore(mol)
                 row[COL_IS_PAINS] = PAINS_CATALOG.HasMatch(mol)
+                if not all(pd.notna(row[column]) for column in _PROPERTY_COLUMNS):
+                    row[_CALCULATION_FAILURE_CODE] = (
+                        FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED
+                    )
             except Exception:
-                # 计算出错保持 NaN
-                pass
+                row[_CALCULATION_FAILURE_CODE] = (
+                    FAILURE_CODE_DESCRIPTOR_CALCULATION_FAILED
+                )
 
         results.append(row)
 
@@ -84,7 +117,9 @@ def _calculate_chunk(smiles_series: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(results).set_index("original_index")
 
 
-def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.DataFrame:
+def calculate_molecular_properties(
+    smiles_series: pd.Series, cpus: int
+) -> MolecularPropertyCalculationResult:
     """
     【公共 API】纯粹的属性计算函数。
 
@@ -93,20 +128,29 @@ def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.Da
         cpus: 并行计算使用的 CPU 核心数。
 
     Returns:
-        pd.DataFrame: 包含理化性质的 DataFrame，索引与输入对齐。
-                      包含列: MW, LogP, HBD, HBA, QED, SA_Score, is_pains
+        MolecularPropertyCalculationResult: 成功的属性表和逐行机械失败码。
     """
     if smiles_series.empty:
-        return pd.DataFrame()
+        return _empty_calculation_result()
 
     # 1. 准备数据
     #    只计算非空且唯一的 SMILES 以节省资源?
     #    注: 为了保持索引对齐逻辑简单，这里暂时不对 unique 进行去重，
     #    因为 IDMapper 阶段已经大致去重了。如果需要极致性能可优化。
-    smiles_to_process = smiles_series.dropna()
+    failure_codes_by_row = {
+        row_id: FAILURE_CODE_INVALID_STRUCTURE_VALUE
+        for row_id, structure in smiles_series.items()
+        if not isinstance(structure, str)
+    }
+    smiles_to_process = smiles_series[
+        smiles_series.apply(lambda structure: isinstance(structure, str))
+    ]
 
     if smiles_to_process.empty:
-        return pd.DataFrame()
+        return MolecularPropertyCalculationResult(
+            properties=_empty_properties_frame(),
+            failure_codes_by_row=failure_codes_by_row,
+        )
 
     # 2. 并行计算
     n_jobs = max(1, cpus)
@@ -121,16 +165,35 @@ def calculate_molecular_properties(smiles_series: pd.Series, cpus: int) -> pd.Da
         delayed(_calculate_chunk)(chunk)
         for chunk in tqdm(chunks, desc="Calculating Molecular Properties", leave=False)
     )
-    if not results:
-        return pd.DataFrame()
-    # 3. 合并结果
-    props_df = cast(
-        pd.DataFrame,
-        pd.concat([r for r in results if r is not None and not r.empty]),
+    result_frames = [
+        result for result in results if result is not None and not result.empty
+    ]
+    if not result_frames:
+        return MolecularPropertyCalculationResult(
+            properties=_empty_properties_frame(),
+            failure_codes_by_row=failure_codes_by_row,
+        )
+
+    calculated_df = cast(pd.DataFrame, pd.concat(result_frames))
+    failure_series = calculated_df[_CALCULATION_FAILURE_CODE].dropna()
+    failure_codes_by_row.update(
+        {row_id: str(code) for row_id, code in failure_series.items()}
+    )
+    properties = calculated_df.loc[
+        calculated_df[_CALCULATION_FAILURE_CODE].isna(), list(_PROPERTY_COLUMNS)
+    ].copy()
+    return MolecularPropertyCalculationResult(
+        properties=properties,
+        failure_codes_by_row=failure_codes_by_row,
     )
 
-    # 4. 清理无效计算行 (任何关键属性为 NaN 的行都视为计算失败)
-    #    注意：这里我们不根据阈值过滤，只根据"是否计算成功"过滤
-    valid_mask = props_df[[COL_MW, COL_LOGP]].notna().all(axis=1)
 
-    return props_df[valid_mask].copy()
+def _empty_properties_frame() -> pd.DataFrame:
+    return pd.DataFrame(columns=list(_PROPERTY_COLUMNS))
+
+
+def _empty_calculation_result() -> MolecularPropertyCalculationResult:
+    return MolecularPropertyCalculationResult(
+        properties=_empty_properties_frame(),
+        failure_codes_by_row={},
+    )

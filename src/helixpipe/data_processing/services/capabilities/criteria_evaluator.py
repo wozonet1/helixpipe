@@ -19,8 +19,7 @@ OP_IS_FALSE = "is_false"
 @dataclass(frozen=True)
 class CriteriaEvaluationResult:
     passed_mask: pd.Series
-    failed_criteria_by_row: dict[Any, list[str]]
-    failed_criteria_counts: dict[str, int]
+    failed_criterion_ids_by_row: dict[Any, list[str]]
 
 
 def evaluate_criteria(
@@ -36,18 +35,15 @@ def evaluate_criteria(
     if facts.empty:
         return CriteriaEvaluationResult(
             passed_mask=pd.Series(dtype=bool),
-            failed_criteria_by_row={},
-            failed_criteria_counts={},
+            failed_criterion_ids_by_row={},
         )
 
     passed_mask = pd.Series(True, index=facts.index, dtype=bool)
-    failed_criteria_by_row: dict[Any, list[str]] = {}
-    failed_criteria_counts: dict[str, int] = {}
+    failed_criterion_ids_by_row: dict[Any, list[str]] = {}
     if criteria.empty:
         return CriteriaEvaluationResult(
             passed_mask=passed_mask,
-            failed_criteria_by_row=failed_criteria_by_row,
-            failed_criteria_counts=failed_criteria_counts,
+            failed_criterion_ids_by_row=failed_criterion_ids_by_row,
         )
 
     _require_criteria_columns(criteria)
@@ -68,15 +64,11 @@ def evaluate_criteria(
         if _criterion_passed(actual=actual, operator=operator, value=value):
             continue
         passed_mask.at[row_id] = False
-        failed_criteria_by_row.setdefault(row_id, []).append(criterion_id)
-        failed_criteria_counts[criterion_id] = (
-            failed_criteria_counts.get(criterion_id, 0) + 1
-        )
+        failed_criterion_ids_by_row.setdefault(row_id, []).append(criterion_id)
 
     return CriteriaEvaluationResult(
         passed_mask=passed_mask,
-        failed_criteria_by_row=failed_criteria_by_row,
-        failed_criteria_counts=failed_criteria_counts,
+        failed_criterion_ids_by_row=failed_criterion_ids_by_row,
     )
 
 

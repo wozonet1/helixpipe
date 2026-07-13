@@ -916,10 +916,16 @@ detail
 `masked`、`assigned`、`resolved`、`created`、`updated` 或 `warned`。`event_code`
 和 `condition_code` 是 component-local 的稳定机器码；常规查询应绑定
 `pipeline_step` / `component` 使用，不应假设跨 component 的同名 event code 具有
-统一统计语义。`detail` 是 component 承诺的稳定结构化描述，例如 failed criteria、
-observed values、thresholds、resolved target、split role 或 leakage rule。
-`event` 自身不再另设兜底 metadata；尚未稳定、component-local 或临时信息放在
-`AuditFact.metadata`。
+统一统计语义。`condition_code` 表示当前 event 的直接触发条件或结果分支，而不是
+policy id。`detail` 是可选的 component 承诺型结构化证据：只有 code 无法安全表达
+本次决定时才使用，例如 failed criteria 的实际值、有效阈值和 policy source，或
+resolved target、split role、leakage rule。大多数简单 event 可以保持空 detail；完整
+policy artifact、全量 properties 或完整 config 不应复制进每条 fact。`event` 自身不再
+另设兜底 metadata；尚未稳定、component-local 或临时信息放在 `AuditFact.metadata`。
+
+当一次 event 存在多个彼此独立的直接条件，且单个 code 会造成虚假归因时，
+`condition_code` 可以为空；component 应在其稳定 `detail` contract 中记录这些条件，
+而不引入汇总用的伪 condition code。
 
 `AuditFact` 的目标不是取代 `AuditStepSummary` / `AuditComponentSummary`，而是成为
 它们背后的 richer factual base。Summary、counts、sample records、tables 和报告
