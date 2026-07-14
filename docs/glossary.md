@@ -1137,14 +1137,44 @@ diagnostic pack，并让这些组件提供 component-scoped 的 `AuditEventSpec`
 
 `Diagnostic Metric` 指可复用的图结构、任务质量或 warning rule 函数，例如节点/边规模、类型分布、关系分布、连通性、度分布、score 异常、泄漏检查。
 
-长期目标是让新 metric 能像公式一样接入 diagnostics，而不需要理解整个 pipeline 的内部细节。
+长期目标是让新 metric 能像公式一样接入 diagnostics。Graph / task metric 只能通过
+`GraphViewDefinition`、SubjectSelector、绑定 reference View 的图结构条件和显式计算参数
+看见图；它不理解 pipeline stage、preset、FoldPlan、知名 View、底层 DataFrame 或存储后端。
+这些外部坐标只负责生成或定位 metric 实际消费的 View。
+
+Graph / task metric 从完成 biology -> graph 编译的 canonical node / edge 开始工作。Relation
+records 的去重、冲突消解、聚合、路由和平行边 policy 必须在进入 metric 前完成，并由 Audit
+保留 drop / duplicate 原因或 record-to-edge lineage。Metric 不把 relation fact、resolved
+relation 和 topology edge 当作可以自行切换的查询层级；追溯 biological 来源属于 provenance
+与 Audit 下钻。Metric 可以查询已注册到 graph facts 的领域属性，但不直接解析分子结构、蛋白质
+序列、embedding 或其他领域载荷。
 
 metric 可以分为两类，但共享同一个接口：
 
 - profiling metric：计算画像，例如 degree、component、source contribution。
 - warning metric：计算规则并设置 `warnings` / `severity`，例如 raw_score sentinel、drop rate 过高、cold-start 泄漏。
 
-不建议短期引入独立 `CheckRegistry`。如果某个 warning metric 需要阈值，应由 metric 自己从配置或 metadata 读取，并返回带 warning 的 `MetricResult`。
+不建议短期引入独立 `CheckRegistry`。Metric 的输入 View、公式参数和依赖应显式进入不可变
+计算计划；不要让自定义函数从不透明的 pipeline metadata 中重新解释实验范围。
+
+## Metric Result / Metric 结果
+
+`MetricResult` 的长期语义不是只有 summary、table、plot 和 warning 的报告片段，而是绑定
+metric formula、实际输入 View、参数、identity space 和来源的只读计算产物。它可以包含或
+引用 canonical node-level / edge-level 的主体计算值与不可变 member set，使结果能够下钻、被
+View 引用，也能成为其他 metric 的输入。
+
+同一个 finalized Physical Graph 及其派生 View 共享版本化 identity space。主体级结果使用
+该空间中的 typed subject ID 建立索引；当前 `LogicID` 可以作为同一空间内的紧凑实体索引，
+但不能脱离 identity space 单独解释。跨空间比较需要通过 canonical identity 显式映射。
+
+Metric 之间的依赖应编译为不可变计算计划，由框架检查依赖环、执行顺序、缓存和 View / 身份
+兼容性。跨 View metric 可以机械比较多个 View-bound result，但只对身份语义兼容的 canonical
+node / edge 进行对齐；record resolution 与 aggregation 不是 metric 可选择的比较层级。
+
+Metric result 中的分量、社区或自定义 group ID 只在本次 metric run 内稳定；组内成员仍引用
+全局主体身份。这些结果属于 diagnostics 产物，不自动成为新的 biological subject、关系事实
+或 graph state。
 
 概念上可以压缩为：
 

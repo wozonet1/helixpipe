@@ -238,3 +238,41 @@ CV 名称或原始 YAML。
 - ADR-018: 候选研究子图报告可以先交给用户选择；确认后生成新的冻结研究子图，而不原地
   修改物理图或候选 View。
 - GraphViewDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。
+
+---
+
+## 9. New Abstractions Must Preserve Experimental Semantics / 新抽象必须保存实验语义
+
+**Rule:** 每个新增抽象都必须说明它保存了哪一种 HelixPipe 实验语义；如果它只是在重新实现
+成熟外部工具已经提供的机械能力，应优先直接复用、薄适配或编译到现有后端。
+
+### What It Means In HelixPipe
+
+HelixPipe 应拥有 canonical identity、图状态与查询全集、候选与冻结边界、fold / visibility /
+leakage、策略与来源、checkpoint 身份、诊断坐标和 export projection 等实验语义。通用图算法、
+过滤与连接、数据库执行、图布局、绘图和模型训练运行时通常应交给成熟库或后端。
+
+外部库的能力仍可能需要一层 HelixPipe adapter 或编译边界。这层抽象即使代码很薄，只要它把
+外部机械能力绑定到稳定的实体身份、关系类型、View 范围、可见性、来源或重放契约，就是必要
+工作；反过来，包装层若没有增加这些语义，只是改名或转发通用操作，就不应扩张为新的核心抽象。
+
+新增抽象在进入 core 前至少应能回答：
+
+1. 去掉它会丢失哪一种 HelixPipe 实验语义？
+2. 外部图算法、SQL / DataFrame、可视化或训练库是否已经提供相同的机械能力？
+3. 如果已经提供，本层是否增加了稳定的身份、类型、范围、可见性、来源、验证或重放契约？
+4. 如果没有增加，是否可以改为直接调用、薄适配或后端编译，而不建立新的核心对象？
+
+### Common Wrong Move
+
+- 在 core 内重新实现通用连通分量、集合运算、查询优化、图布局或训练运行时。
+- 因为调用了成熟库，就把 fold、leakage、图状态身份或 provenance 的解释权也交给该库。
+- 把没有增加实验语义的转发包装误认为领域抽象。
+- 因为 adapter 代码很薄，就绕过它，让每个 metric、exporter 或 UI 各自猜测 HelixPipe 语义。
+
+### Current Examples
+
+- Diagnostics 可以复用 NetworkX 等图算法，但应在 HelixPipe 选定的图状态、关系范围和诊断坐标上执行，并返回统一的诊断结果。
+- View 可以编译到 SQL / DataFrame 后端；HelixPipe 定义查询全集、主体身份、可见性与组合语义，而不重新实现数据库。
+- Exporter 可以生成 DGL / PyG 可消费的对象；HelixPipe 保存实验 View 与来源契约，而不重新实现模型训练运行时。
+- Cytoscape 等工具可以消费 View、执行机械集合操作和可视化；它们不拥有研究子图、fold 或增强实验条件的语义。

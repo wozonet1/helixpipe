@@ -147,6 +147,27 @@
 - **Why it matters:** 让 HelixPipe 成为 SQL / 表式后端与图实验语义之间的稳定桥梁，同时避免审计视图、算法查询和不同存储后端各自重复实现主体选择、查询与上下文语义。
 - **Status:** accepted; implementation deferred
 
+### D18. 新增抽象必须保存实验语义，而不是重做机械能力
+
+- **Decision:** 每个进入 HelixPipe core 的新增抽象都必须说明它保存了哪一种实验语义。通用图算法、集合运算、查询执行、储存、绘图和训练运行时应优先复用成熟工具；薄 adapter 或编译边界只有在绑定 HelixPipe 的身份、类型、范围、可见性、来源、验证或重放契约时才构成必要抽象。
+- **Owned by:** `docs/design_principles.md`, `docs/adr/017-programmable-graph-experiment-compiler.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 防止 core 扩张为通用图算法或数据库框架，同时保留真正承载实验语义的 View、diagnostics、adapter 和 projection 边界。
+- **Status:** accepted
+
+### D19. Graph / task metric 只能通过 View 查询体系看见图
+
+- **Decision:** Metric 是建立在 View API 上的只读计算程序，从受 Audit 保护的 biology -> graph 编译所产出的 canonical node / edge 开始工作；record 去重、冲突消解、聚合、路由和平行边 policy 必须在此前完成。Metric 只能消费 `GraphViewDefinition`、biology-aware SubjectSelector、绑定 reference View 的图结构条件和显式计算参数；它不认识 pipeline stage、preset、FoldPlan、知名 View 名称、底层 DataFrame 或存储后端，也不在 relation fact / resolved relation / topology edge 层级间切换。Preset、FoldPlan 字段和 physical / background / augmented 等知名坐标只在 metric 系统外部生成或定位具体 View。需要孤立节点或覆盖分母时，实体全集必须来自 View，不能从关系端点反推。Degree、hop、component 等结构筛选属于独立的 View 图结构条件，不扩张 `EntitySelector | RelationSelector`。
+- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 保证用户显式定义的细粒度 View 与便利模板走同一执行核心，使自定义 metric 保持 graph-aware / task-aware，同时与 pipeline 生命周期和物理存储解耦。
+- **Status:** accepted; API naming and implementation deferred
+
+### D20. Metric result 是按 View 与主体身份索引的可组合计算产物
+
+- **Decision:** Metric result 可以保留或引用 canonical node-level / edge-level 的主体计算值和不可变 member set，并成为后续 View 与 metric 的只读输入。Metric 依赖统一编译为不可变计算计划。每个结果绑定实际输入 View、formula、参数、typed subject kind 和版本化 identity space；同一 finalized Physical Graph 的派生 View 可以直接按空间内 LogicID 对齐，跨空间时必须通过 canonical identity 映射。跨 View metric 只机械对齐身份语义兼容的 node / edge；record resolution 与 aggregation 属于 graph 编译及 Audit 世界，不是 metric 可选择的比较层级。
+- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 让 summary、下钻、metric 组合和跨 View 比较共享同一主体级证据，同时保持存储、索引和机械集合运算可以由不同后端实现。
+- **Status:** accepted; API and storage format deferred
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：

@@ -75,6 +75,10 @@ HelixPipe 看起来像 dbt、LLVM / MLIR、Nextflow / Snakemake 的领域化混�
 
 关键不是减少 HelixPipe 对图实验语义的所有权，而是形成稳定的窄腰：核心层管最少但最底层的对象，资源、模型和展示形态通过扩展层接入。
 
+这也构成新增抽象的必要性检验：core 中的每个新抽象都应能指出自己保存了哪一种实验语义；
+只提供通用图算法、查询、储存、绘图或训练机械能力时，应优先复用成熟工具并通过薄适配或后端
+编译接入。完整审查规则见 `docs/design_principles.md` 第 9 节。
+
 #### **核心窄腰 (Core Waist)**
 
 下面这些能力应归属于 HelixPipe core，因为它们共同定义 graph experiment 的可编译性、可复现性和可解释性：

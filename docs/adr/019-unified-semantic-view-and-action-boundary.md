@@ -112,6 +112,31 @@ View Query
 
 具体 Context 和邻域子图 API 的字段形状留待后续设计，不在本 ADR 中提前固定。
 
+##### **2.1 图结构条件是绑定 View 的选择表达，不扩张 SubjectSelector**
+
+`EntitySelector` / `RelationSelector` 描述的是可以跨 audit、graph、task 和 export 复用的
+biological subject。degree、hop、neighborhood、component membership 或其他图结构属性则
+取决于当前参考图，不能成为主体自身的稳定字段。
+
+因此，长期 View 查询语言应允许一类独立的、绑定参考 View 的图结构条件表达。它可以暂时
+理解为 graph predicate / structural selector，但本 ADR 不固定最终名称。它不进入
+`SubjectSelector = EntitySelector | RelationSelector`，也不能脱离 View 独立执行。
+
+图结构条件至少需要显式保留：
+
+- 计算属性所依据的 reference View；
+- 参与计算的实体与关系范围；
+- 有向性、多重边、权重或其他会改变图解释的必要参数；
+- 先计算结构属性、再筛选主体的执行顺序。
+
+例如，`degree >= 5` 必须解释为“在指定 reference View 和关系范围中计算 degree，再从候选
+主体中选择满足条件的实体”。筛选产生的新 View 默认不反向改变本次 degree 的参考范围；
+需要反复重算直到收敛的剪枝属于另一个显式算法或动作，不能隐藏在普通选择表达中。
+
+对已登记事实字段的条件，例如 similarity score、affinity 或 evidence threshold，继续由
+SubjectSelector 字段逻辑表达；依赖当前图结构才能得到的 degree、hop、component 等条件由
+View 的图结构表达负责。二者可以在同一个 View 查询中组合，但保持不同的类型和执行语义。
+
 ##### **3. 条件图 View 是对固定全集的全局有条件读**
 
 HelixPipe 将把“在某种实验条件下可以读取研究子图中的什么”表达为不可变的条件图
@@ -219,6 +244,90 @@ View 的只读不变性不意味着只能做简单字段过滤。View 可以执�
 例如，两跳邻域应由 View 的邻域操作表达，并以 EntitySelector 作为起点；它不是新的
 EntitySelector 类型。相似度计算并生成新边则属于 augmentation component，而不是 View。
 
+##### **5.1 Graph / task metric 只能通过 View 查询体系看见图**
+
+Graph / task metric 的输入边界从已经完成 biology -> graph 编译的 canonical graph facts
+开始。Relation records 如何去重、冲突消解、聚合、路由或保留为平行边，必须先由明确且可调节
+的 compilation policy 决定，并通过 Audit 保存被排除记录的原因或 record-to-edge lineage。
+Metric 不重新决定 record 如何成为 edge，也不在 relation fact、resolved relation 和 topology
+edge 等编译阶段之间切换；需要追问某条 edge 的 biological 来源时，应通过 provenance 与 Audit
+向下钻取，而不是让 metric 回到 record 世界重新解释。
+
+Graph / task metric 是建立在 View API 之上的只读计算程序。它的科研输入必须能够表示为一个
+或多个 `GraphViewDefinition`、SubjectSelector、View 图结构条件和显式计算参数；metric
+内部可以提供自定义计算公式，但不能直接读取 pipeline context、component 内部状态、底层
+DataFrame schema 或具体存储后端。
+
+Physical Graph、candidate research graph、background graph、augmented view、FoldPlan 的
+命名字段以及其他 known View 都只是 pipeline 或用户侧快速定位、生成
+`GraphViewDefinition` 的坐标。Preset、FoldPlan 和知名 View 的展开完全发生在 metric 系统
+之外。无论 View 来自便利模板还是用户显式定义，进入 metric 后都通过同一套 View / Selector
+语义执行；metric 不声明自己插入哪个 pipeline 阶段，也不根据阶段名称重新解释输入。
+
+Metric 可以是 graph-aware 和 task-aware：它可以通过 Selector 观察实体类型、关系类型、
+来源和其他领域字段，也可以通过多个 View 及其局部计算参数表达 base / comparison、visible /
+target 等计算关系。这些名称只描述本次公式中各输入的作用，不把 Physical、Augmented 或 Fold
+生命周期角色硬编码进 metric 核心。
+
+Metric 可以读取已经编译到 canonical graph facts 上的注册属性，但不直接解析分子结构、蛋白质
+序列、embedding 或其他领域载荷。此类领域计算应由 biology / feature capability 先生成规范
+属性或派生关系，再由 graph / task metric 分析其覆盖、分布和图结构影响。
+
+需要 isolated node、零度节点或类型覆盖分母的 metric，必须通过 View 取得明确的实体全集，
+不能只从关系端点反推节点。框架负责执行 View、选择或物化合适后端、验证输入类型，并在统一
+结果容器中记录实际 View 身份、基础图工件、Selector、参数、公式版本和必要来源；这些运行
+坐标不由 metric 自己解释。
+
+后端独立不要求任意用户公式都能自动下推到每一种数据库。标准 View 与图操作可以由后端直接
+执行；无法下推的自定义公式可以消费后端生成的标准只读图结果。两种路径不得改变同一 View
+查询和 metric 公式的实验语义。
+
+如果未来某项 graph / task metric 的输入不能通过 View 查询体系表达，应先判断 View 是否缺少
+必要的只读对象或操作，或该 metric 是否属于另一类模型诊断；不能为此给 metric 增加读取
+pipeline 内部状态的逃生口。
+
+##### **5.2 Metric result 是按 View 与主体身份索引的一等只读计算关系**
+
+Metric result 不只是 summary、table 或 plot 的展示容器。除了可选的图级摘要，它还可以保存
+或引用 canonical node-level / edge-level 的主体计算值、分组成员和证据集合。第一阶段只要求
+node 集合与 edge 集合；path、pair、community 等更复杂的结果主体留待真实用例出现后扩展。
+
+主体级结果必须绑定：
+
+- metric formula 的稳定身份、版本和显式参数；
+- 一个或多个实际输入 View 的身份；
+- typed subject kind；
+- identity space；
+- subject ID 到计算值、分组或成员关系的映射。
+
+Summary、分组表和图形是这些主体级结果的便利投影。某个分量、异常组或用户自定义分组可以
+形成绑定本次 metric run 的不可变 member set，并作为后续 View 查询或下游 metric 的只读
+输入。它不是新的 biological SubjectSelector、Physical / Augmented graph fact 或 graph state；
+分组 ID 只在该 metric run 内稳定，其成员继续引用全局主体身份。View 或可视化消费者不得
+为了下钻自行重新解释或重复计算 metric 语义。
+
+Metric 之间的依赖统一表达为不可变计算计划。下游 metric 应显式引用上游 metric result，
+而不是在自定义函数内部隐藏地重复调用。框架负责检查依赖环、安排执行顺序、复用缓存、验证
+formula / 参数 / View 兼容性，并记录完整来源。多个结果默认可以在同一 View 上按 subject ID
+组合；跨 View metric 也可以机械对齐多个 View-bound result，但必须通过 typed subject identity
+和兼容 identity space 验证。
+
+同一个 finalized Physical Graph 及其全部派生 View 应共享一个版本化 identity space。当前
+`LogicID` 可以作为该空间内的紧凑执行索引；结果不能只保存脱离 identity space 的裸整数。
+跨 identity space 比较必须通过 canonical identity 显式映射，不能假设相同 LogicID 表示
+同一主体。Node 与 edge 使用不同的 typed identity space。
+
+Metric 不声明固定的 relation comparison level，也不增加 `compare_by=fact/resolved/topology`
+一类生命周期参数。Graph / task metric 的主体只能是已经完成 record -> graph 编译的 canonical
+node / edge；SubjectSelector 与 GraphPredicate 再决定本次 View 中的具体成员。跨 View 比较只
+接受身份语义兼容的 node / edge 结果。Relation record、冲突解决和聚合过程属于 graph 编译及
+Audit 世界，不作为 metric 可切换的对象层级。
+
+语义上，View membership 与 metric result 都可以表示为“identity space + typed subject IDs +
+可选主体级值”。物理上可以使用数据库表、数组、bitmap、Parquet、内存集合或其他索引形式。
+HelixPipe 拥有身份空间、类型、View 绑定、兼容性和来源契约；join、intersection、difference、
+数值对齐和存储优化可以编译给成熟后端执行。
+
 ##### **6. Component 拥有策略、执行、迭代和写入责任**
 
 算法执行路径保持：
@@ -311,11 +420,14 @@ HelixPipe 负责把这些领域概念编译成后端可执行的查询与动作�
 - 声明式 View DSL 的具体语法、Python 运算符和 YAML 字段；
 - Registry / Ontology 的最终 API、扩展注册方式和版本存储格式；
 - 未知字段值的取反语义、Ontology 子类型的默认展开规则；
-- Relation 集合默认按原始关系事实还是规范关系判断身份；
+- AuditView 中 Relation 集合按原始记录还是规范关系判断身份的最终约定；
 - SQL 方言、数据库产品或表式后端；
 - 两跳邻域的具体执行算法；
+- View 图结构条件表达的最终名称、类型层级和第一批操作目录；
 - sample / split / augmentation / repair 的具体 policy；
 - GraphViewDefinition、GraphViewResult、GraphViewArtifact、FoldPlan 或 checkpoint 的最终 API；
+- metric 注册、参数声明、结果容器和后端下推的最终 API；
+- metric dependency plan、member set、identity space 和主体级结果索引的最终类名与物理格式；
 - AuditFact 的新增 event code 和 detail schema；
 - 现有 DataFrame 实现的迁移计划。
 
@@ -328,8 +440,16 @@ View、动作写入、Selector 共享与存储解耦边界。
 
 - AuditView 与算法查询不再重复设计 Selector、过滤、上下文和后端执行机制。
 - Selector 保持小而稳定，同时能跨 audit、graph、task、export 和 backend 复用。
+- View 可以用独立、绑定参考图的结构条件表达 degree、hop、component 等筛选，而不把这些
+  上下文属性污染为 biological subject 的固定字段。
 - GraphViewDefinition 和 FoldPlan 可以用少量不可变查询定义表达模型在各阶段可读的完整数据世界，
   不要求给全部实体和关系复制逐行角色状态。
+- Graph / task metric 不再与 pipeline stage、preset、知名 View 名称或存储后端耦合；用户显式
+  View 与便利模板展开后的 View 共享同一条执行路径。
+- Metric result 可以保留或引用按主体索引的证据集合，并通过不可变依赖计划被 View 和其他
+  metric 继续消费；summary 和 plot 不再是唯一结果事实。
+- 同一 Physical Graph 派生的多个 View 可以在共享 identity space 中高效比较，而跨 identity
+  space 的结果必须经过 canonical identity 映射。
 - Registry / Ontology 驱动的有类型 View DSL 可以把用户领域语言稳定编译到不同后端，并在
   dry-run 中解释 preset 展开、取反范围和最终查询结构。
 - Sample、split、augmentation 和 repair 可以共享只读数据入口，但仍由各自 component
@@ -343,6 +463,10 @@ View、动作写入、Selector 共享与存储解耦边界。
 - View 核心需要同时服务审计表与 graph / task 表，对 schema 编译边界要求较高。
 - 邻域、递归关系和图结构查询可能无法只靠简单 SQL filter，需要递归查询、索引或图计算
   backend 配合。
+- 图结构条件必须明确 reference View、关系范围和执行顺序，否则 degree、component 等派生
+  属性会因筛选后的图变化而产生循环或歧义。
+- Metric result 成为可组合输入后，框架必须检查依赖环、缓存一致性、身份空间兼容性和跨 View
+  对齐规则，不能只按相同裸 ID 或同名输出列机械拼接。
 - 统一 View 核心如果过早扩展为完整脚本语言，会引入语法、类型检查、优化和兼容负担；
   因此近期应从小型 Python 查询对象和真实用例开始。
 - View DSL 的跨后端一致性依赖固定 Registry / Ontology 版本、明确的查询全集和稳定的对象
