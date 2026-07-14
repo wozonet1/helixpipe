@@ -1,7 +1,33 @@
 # HelixPipe 当前执行计划
 
-> 更新时间：2026-07-13。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
+> 更新时间：2026-07-14。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
 > 是当前优先级。旧内容仅在不与覆盖说明、ADR-018 和 ADR-019 冲突时继续有效。
+
+## 2026-07-14 图诊断设计 checkpoint
+
+当前工作区为 `/e/zhucj/helixpipe_all/graph-diagnostics-design`，分支为
+`codex/graph-diagnostics-design`。本轮仍未进入 diagnostics 实现或具体界面设计。
+
+本轮已经稳定并记录：
+
+- MetricResult 是统一 View API 下的一等可查询结果关系；summary、table、plot-ready data、
+  下钻和 dump 是只读 projection，不维护 metric-specific 前后端映射；
+- 用户 MetricDefinition 不接触 AuthID / LogicID，框架执行与结果层集中完成 canonical identity
+  到用户可读 AuthID 的投影；
+- `ContentID`、`ComputationID`、`RunID`、`LogicID`、局部 Key、复合 Ref 和 payload checksum
+  承担不同职责，不再使用模糊的单一 `metric_id` / `view_id` / `fold_id` 解释所有身份；
+- View 是绑定 GraphUniverse、GraphViewDefinition、semantic config 与必要实现条件的核心
+  Computation，不依赖 FoldPlan 或物理执行 / 储存；
+- FoldPlan 只组织已经成立的 GraphView Computation；seed policy 先作为独立 config 成立，各
+  fold seed 由 master seed、fold key、random purpose 和版本化固定规则派生；
+- 内容寻址采用单向依赖与直接依赖最小化，并遵守“单次内容锚定，之后传递式逻辑寻址”；派生
+  View、FoldPlan 和 Metric 不为建立身份而重新扫描或物化大数据；
+- `ComputationID -> ResultRecord` 是结果复用索引；payload checksum 只检查完整性与隐藏的
+  非确定性，同一 ComputationID 得到不同结果属于错误。
+
+下次最合适的恢复入口是：确定 HelixPipe 首次数据内容锚定的边界。需要区分外部 source
+snapshot 的入口指纹，以及完成 Audit 保护的 biology -> canonical graph 编译后，框架首次承诺
+内部科研语义身份的 artifact。此问题尚未敲定，不应从本 checkpoint 推导实现。
 
 ## 2026-07-13 架构覆盖说明
 

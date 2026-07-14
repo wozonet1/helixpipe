@@ -70,6 +70,7 @@ analysis_outputs
 # ===================================================================
 # 6. Exceptions to General Rules (豁免规则，放在最后)
 # ===================================================================
+!AGENTS.md
 # Always track the main README file and ADRs
 !README.md
 !docs/

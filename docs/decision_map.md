@@ -168,6 +168,13 @@
 - **Why it matters:** 让 summary、下钻、metric 组合和跨 View 比较共享同一主体级证据，同时保持存储、索引和机械集合运算可以由不同后端实现。
 - **Status:** accepted; API and storage format deferred
 
+### D21. 派生图对象采用后端无关的 Computation 身份
+
+- **Decision:** View 是绑定 GraphUniverse、GraphViewDefinition、semantic config 与必要实现条件的 `Computation`，不依赖 FoldPlan 或物理存储。FoldPlan 只组织已经成立的 GraphView Computation，并通过 child ID 间接传播 config / seed 变化。大数据只在可信边界建立一次内容身份；后续对象通过直接输入 ID 与规范逻辑计划计算身份，不为身份管理重复扫描或物化派生数据。`ComputationID -> ResultRecord` 是单向结果索引，payload checksum 只负责完整性与确定性检查。
+- **Owned by:** `docs/graph_view_design_working_notes.md`
+- **Why it matters:** 避免 View 与 FoldPlan 循环依赖、结果身份与载荷 checksum 双轨，以及为每个派生图重复读取和散列数据；同时保持 SQL 下推、lazy execution、不同等价后端和物理储存形式可以独立演化。
+- **Status:** accepted working design; ADR placement and implementation deferred
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：

@@ -314,7 +314,179 @@ Metric summary
 MetricResult member set 可以成为后续 View 与 metric 的只读输入，但不会自动生成新的 graph
 state。需要按需计算还是物化主体级结果属于 storage / performance policy，不改变上述语义。
 
-### 8.5 当前明确延后的内容
+### 8.5 MetricResult 是统一 View API 下的一等可查询结果关系
+
+Metric summary 不应由每个 metric 单独维护一套面向前端的字段映射。它与 audit summary 的
+原则相同：底层保存可查询结果，summary、table、plot-ready data、sample、下钻和 dump 都是
+对该结果的只读 projection。
+
+AuditFact 与 MetricResult 不是同一种事实，也不要求进入同一张表：
+
+- `AuditFact` 是数据编译过程中由 component 写出的 append-only 过程证据；
+- `MetricResult` 是绑定 metric formula、参数和实际输入 View 的派生计算关系。
+
+二者可以查询不同 source schema，但共享统一 View 核心提供的 subject selection、filter、
+group、aggregate、sample、pagination 和 evidence reference 机制。前端、Notebook、CLI、MCP
+和 dump exporter 都消费这一结果查询协议，不直接理解某个 metric 的内部数据结构，也不维护
+metric-specific 的 frontend-to-backend 映射。查询 MetricResult 只投影已经产生的结果，不隐式
+重新执行 metric formula。
+
+为保持用户扩展能力与运行期身份恢复之间的边界，需要区分以下阶段：
+
+```text
+MetricDefinition
+  用户编写的纯公式，只操作框架提供的 SubjectSet / graph expression
+
+MetricBinding + Immutable MetricPlan
+  框架绑定 View、Selector、参数、seed 和上游结果
+
+MetricExecution / MetricRun
+  框架拥有的运行实例，解析 backend subject identity、执行计划并恢复结果身份
+
+MetricResult
+  按 typed subject identity 保存或引用 scalar、主体级值、group 和 member set
+
+MetricResult View / Projection
+  生成 summary、table、plot-ready data、下钻结果和 dump
+```
+
+这里的“运行实例可以看见身份”只指框架拥有的 executor、identity resolver 和 result
+materializer 可以访问 backend identity、canonical identity 与 AuthID 映射。用户编写的
+MetricDefinition 不获得 AuthID / LogicID / edge ID accessor，也不能按某个具体 ID 编写分支。
+否则 metric 会从可复用公式退化为依赖特定数据对象的特殊程序。
+
+身份恢复也不应由每个 metric 分别实现。Metric 只声明结果的 subject kind 与值形状，例如
+scalar、node values、edge values、node member set 或 edge member set。统一结果身份层根据：
+
+```text
+identity_space + typed subject ID
+```
+
+恢复 node 的用户可识别身份，或恢复 edge identity、端点身份和 relation type。这样 degree、
+connected component、hub、coverage 和其他 metric 不需要各自维护到 AuthID 的转换。
+
+MetricResult dump 可以直接提供真实、用户可识别的 AuthID，但不应只保存脱离命名空间和图身份
+的裸字符串。为了可重放和避免不同 ID 系统碰撞，dump projection 应同时保留或能够追溯：
+
+- metric run 与 input View identity；
+- identity space 与 subject kind；
+- canonical / backend subject identity；
+- preferred AuthID 及其 namespace；
+- node type，或 edge identity、两端实体与 relation type；
+- 本次 result value、group 或 member relationship。
+
+因此，AuthID 转换是框架结果层的一次集中式 identity projection，不是前端转换层，也不是
+metric-specific adapter。所有 summary、可视化、下钻和 dump 都以同一个 MetricResult 关系为
+SSOT。
+
+### 8.6 内容寻址的 artifact 身份与复用边界
+
+HelixPipe 需要采用最小化的内容寻址 artifact identity，使 checkpoint、View、MetricResult 和
+其他派生结果能够判断自己是否建立在同一个科研对象上。这里借用 Git / IPFS 的内容寻址思想，
+但当前目标不是建设通用 CAS、分布式缓存或大数据资产管理系统，而是建立科研对象身份、依赖
+引用和执行前复用判断的统一契约。
+
+以下几类身份必须分开：
+
+- `ContentID` 标识一个 canonical artifact 的内容与直接语义依赖是否相同；
+- `ActionKey` 标识一次计算的输入、semantic config、实现版本和 seed 是否等价，用于执行前
+  查询已有结果；
+- `RunID` 标识一次真实发生的执行事件；相同 ActionKey 的两次运行仍然可以有不同 RunID；
+- `LogicID` 是某个 IdentitySpace 内的局部连续坐标，不承担跨 space 的永久主体身份。
+
+ContentID 应由带类型和版本的规范表示计算，而不是直接散列任意输入文件字节。概念上：
+
+```text
+ContentID = H(object type, canonicalization version,
+              canonical content, direct dependency ContentIDs)
+
+ActionKey = H(action type, implementation version,
+              input ContentIDs, semantic config ID, seed)
+```
+
+只有会被其他阶段引用、比较、验证或复用的 artifact 才需要独立 ContentID。日志等级、输出路径、
+worker 数等不影响科研结果的运行配置不进入 semantic config ID；能够改变结果的 policy、参数、
+ontology / schema 版本和实现版本必须参与相应身份或 ActionKey。
+
+IdentitySpace 不只是“允许哪些 entity 进入”的集合。框架必须保存一等、可查询的 canonical
+identity 与外部用户可读 AuthID 之间的身份映射，至少支持：
+
+```text
+AuthID + namespace <-> canonical entity identity <-> LogicID
+```
+
+一个 canonical entity 如有多个外部身份，可以进一步区分 preferred AuthID 与 aliases。该映射
+属于 IdentitySpace 的核心 artifact，而不是 summary、dump 或前端临时维护的展示 metadata。
+IdentitySpaceID 应由 canonical entity 集合、AuthID identity mapping、identity policy 和
+LogicID assignment version 共同决定。LogicID 通过对 canonical entity identity 进行规范排序后
+连续分配；因此同一个 IdentitySpace 可以确定性重建同一套 LogicID，不同 IdentitySpace 中的
+LogicID 则允许变化。跨 space 对齐使用 canonical identity，不依赖 LogicID。
+
+GraphUniverseID 在 IdentitySpace 之上继续绑定 canonical relation / edge 事实与图语义版本。
+凡是能够被 Selector、View 或 Metric 读取、并可能改变其结果的 canonical node / edge 信息发生
+变化，GraphUniverseID 都必须变化，包括节点或边集合、node / relation type、方向以及可见的
+canonical 属性。原始 record 冲突、去重过程、聚合过程和 lineage 仍属于此前受 Audit 保护的
+graph 编译世界，不因内容寻址而被重新塞入 GraphUniverse。
+
+第一阶段只需要 artifact 粒度的确定性哈希、manifest 和本地 `ActionKey -> Result ContentID`
+索引，并在昂贵计算前给出 exact hit、失效原因或可复用结果提示。FastCDC、块级 Merkle DAG、
+通用 block store、跨机器共享缓存、垃圾回收和部分结果重算均延后到真实规模与性能证据证明需要
+之后；它们不是当前身份契约成立的前提。
+
+### 8.7 Computation、单向依赖与逻辑身份
+
+后续统一使用 `Computation` 表示“已经绑定具体数据对象、语义配置和必要实现条件的动作”。
+View 是一种核心 Computation，而不是 FoldPlan 的附属对象：
+
+```text
+GraphViewID = ComputationID(
+    operation = GraphViewDefinitionID,
+    inputs = [GraphUniverseID],
+    semantic config,
+    behavior-affecting implementation profile
+)
+```
+
+GraphView 不知道自己被哪个 FoldPlan 引用，也不因 train / validation / test 等计划内用途名称
+改变身份。FoldPlan 只组织已经成立的 GraphView Computation；真正改变可见主体、关系、label、
+mask 或 evaluation scope 的条件进入 View definition / semantic config。
+
+内容寻址对象遵守单向依赖与直接依赖最小化原则：父对象只引用直接组成部分，不向已经建立
+身份的子对象临时注入语义，也不重复平铺所有间接依赖。影响子对象身份的 policy / config 必须
+先成为稳定、不可变的小对象；父对象通过子对象 ID 间接依赖它们。间接依赖变化沿 ID 引用链
+自然传播到父对象，不形成 Plan 与 child 之间的循环依赖。
+
+Fold 随机性采用框架约束的显式 SeedPolicy。用户提供 master seed；框架按版本化固定规则从
+`master seed + fold_key + random purpose` 派生各 fold、各随机用途的 seed。派生 seed 可以写入
+manifest 供检查，但因为可以重新计算，不作为第二份独立身份事实。FoldPlan 不直接重复引用
+SeedPolicy，而是通过 FoldEntry 所引用的 GraphView Computation 间接依赖它。FoldEntry 可以
+继续作为 FoldPlan 内的规范子结构，外部用 `(FoldPlanID, fold_key)` 引用，不要求全局 FoldID。
+
+Computation 的结果由其完整输入与语义条件唯一决定，因此结果查询采用单向索引：
+
+```text
+ComputationID -> ResultRecord
+ResultRef = (ComputationID, output_name)
+```
+
+结果载荷可以保存 `payload_checksum` 以检查文件损坏、传输错误和未声明的非确定性，但 checksum
+不构成第二套科研身份。同一个 ComputationID 产生不同 checksum 属于隐藏依赖、版本遗漏或
+确定性契约破坏，应当报错，而不是接受为两个合法 MetricResult。
+
+公开概念继续使用 `ID` 表示身份职责，不把实现机制写成 `*Hash`：`ID` 用于对象或计算身份，
+`Key` 用于局部坐标，`Ref` 用于复合引用，`Digest` / `Checksum` 用于物理载荷完整性。ID 的编码
+可以携带对象类型、schema / canonicalization 版本和哈希算法，但不采用暗示完整 IPFS 协议的
+`CID` 命名。
+
+大数据身份遵守“单次内容锚定，之后传递式逻辑寻址”：数据只在进入可信边界时建立一次内容
+身份；后续 Universe、View、FoldPlan、Metric 和 summary 只散列直接输入 ID、规范化逻辑表达、
+semantic config 与必要实现条件，不为建立身份而重新扫描、执行或物化派生图。ComputationID
+绑定的是 HelixPipe 后端无关的规范逻辑计划，不是原始 SQL 文本或某个物理执行计划；SQL 下推、
+图后端、lazy execution 和 materialization 可以变化而不改变科研身份，只要其可观察语义严格
+等价。若后端、近似算法、随机数实现或库版本会改变结果，它们就不再只是物理细节，必须进入
+Definition、semantic config 或 implementation profile。
+
+### 8.8 当前明确延后的内容
 
 - GraphPredicate、result reference、member set 和 metric dependency plan 的最终类名；
 - metric-facing immutable facade、SubjectSet 和 expression node 的最终类名与 API；
