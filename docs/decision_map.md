@@ -170,10 +170,31 @@
 
 ### D21. 派生图对象采用后端无关的 Computation 身份
 
-- **Decision:** View 是绑定 GraphUniverse、GraphViewDefinition、semantic config 与必要实现条件的 `Computation`，不依赖 FoldPlan 或物理存储。FoldPlan 只组织已经成立的 GraphView Computation，并通过 child ID 间接传播 config / seed 变化。大数据只在可信边界建立一次内容身份；后续对象通过直接输入 ID 与规范逻辑计划计算身份，不为身份管理重复扫描或物化派生数据。`ComputationID -> ResultRecord` 是单向结果索引，payload checksum 只负责完整性与确定性检查。
+- **Decision:** View 是绑定 GraphComposition、GraphViewDefinition、semantic config 与必要实现条件的 `Computation`，不直接引用 IdentitySpace、GraphUniverse、FoldPlan 或物理存储。框架内派生 artifact 统一以 `ResultRef = (producer ComputationID, output_name)` 取得科研身份，由 resolver 解析到 backend handles；不为派生内容另建独立 content ID。FoldPlan 只组织已经成立的 GraphView Computation，并通过 child ID 间接传播 config / seed 变化。`ComputationID -> ResultRecord` 是单向结果索引，payload checksum 只负责物理完整性、确定性检查和可选存储去重。
 - **Owned by:** `docs/graph_view_design_working_notes.md`
 - **Why it matters:** 避免 View 与 FoldPlan 循环依赖、结果身份与载荷 checksum 双轨，以及为每个派生图重复读取和散列数据；同时保持 SQL 下推、lazy execution、不同等价后端和物理储存形式可以独立演化。
 - **Status:** accepted working design; ADR placement and implementation deferred
+
+### D22. HelixPipe 保证 declared-input reproducibility，不接管源数据治理
+
+- **Decision:** HelixPipe 只为没有框架内 producer 的实际 SourceSnapshot 按内容建立根身份；之后所有确定性派生 artifact 均以 producer Computation 与命名输出寻址。源文件保存、数据集版本和格式治理、跨格式或跨来源科研等价判断属于用户责任。不同 CompilationComputation 即使执行后 payload 完全相同，也不自动合并 Audit、provenance 或实验身份；后端可以共享物理内容，但科学 ResultRef 保持不同。
+- **Owned by:** `docs/graph_view_design_working_notes.md`
+- **Why it matters:** 防止 HelixPipe 扩张为源数据资产管理或自动科研等价判定系统，同时避免为 IdentitySpace、GraphUniverse 或 AuditLedger 重新扫描派生内容建立第二套身份。
+- **Status:** accepted working design; SourceSnapshot and result binding schema deferred
+
+### D23. GraphComposition 保存可恢复的图实验主干
+
+- **Decision:** `GraphComposition` 保存定义当前图读取世界的有效直接上游依赖，而不是所有产生过图结果或执行过写入的 Computation。只有 compile 与 augment 在语义上写入 graph facts；selected research-scope freeze 虽然只读，但因后续共同输入依赖它而进入主干。未采用的 augmentation、临时旁支写入和未选 candidate 不进入后续组合，但仍保留各自的 Computation 结果与来源。`GraphComposition` 以 `physical_graph + optional research_scope + augmentation_overlays` 保存主干 thin ID，不物化数据；普通 View、Metric、diagnostics、summary 和 export 作为叶子分叉，checkpoint 只绑定已有逻辑身份与物理结果。
+- **Owned by:** `docs/graph_view_design_working_notes.md`, `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- **Why it matters:** 把图事实写入能力与依赖主干资格分开，既允许只读 freeze 正式限定后续图世界，也避免临时或未采用的写入污染后续 lineage；同时支持从 checkpoint 恢复、反复组合 augmentation 与对比实验。
+- **Status:** accepted working design; final names and API deferred
+
+### D24. Audit 随 component result bundle 产生并复用
+
+- **Decision:** 单条 `AuditFact` 是带 component computation 上下文的局部行为记录，不建立独立内容身份。每个 component computation 联合产生 data output、audit segment、provenance 与必要统计；复用以整个 compilation 或 component result bundle 为单位。策略阶段固定因果编排 DAG，AuditLedger 再按 plan 组合 segments。未来可允许用户指定 base run，复用相同前缀并重跑变化后缀；base run 不进入新 ComputationID，增量执行必须与完整重跑语义等价，record-level delta 只由显式支持的 component 提供，当前不作为主要实现目标。
+- **Owned by:** `docs/graph_view_design_working_notes.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`
+- **Why it matters:** fact-level 内容复用必须执行后才能发现命中，不能节省主要计算；result-bundle 复用则可以根据输入、policy 与上游依赖在执行前跳过完整计算，同时保持 Audit、业务输出和 provenance 一致。
+- **Status:** accepted working design; component bundle and delta execution APIs deferred
 
 ## Maintenance Rule
 

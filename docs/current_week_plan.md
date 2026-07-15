@@ -1,7 +1,37 @@
 # HelixPipe 当前执行计划
 
-> 更新时间：2026-07-14。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
+> 更新时间：2026-07-15。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
 > 是当前优先级。旧内容仅在不与覆盖说明、ADR-018 和 ADR-019 冲突时继续有效。
+
+## 2026-07-15 源输入与逻辑 artifact 身份更新
+
+当前已确定：HelixPipe 保证对用户明确交付输入的 deterministic compilation、Audit 和 exact
+Computation reuse，不负责替用户保存、版本治理或判断不同 source files 是否属于同一科研实验。
+只有没有框架内 producer 的 `SourceSnapshotID` 按实际内容建立根身份；之后的 AuditLedger、
+IdentitySpace、GraphUniverse、View 和 MetricResult 都通过 producer Computation 加命名输出
+取得科研身份。resolver 将 ResultRef 解析到 backend handles；payload checksum 只用于完整性、
+确定性检查和可选物理去重。不同 CompilationComputation 即使产生相同 payload，也不能因此
+自动合并 Audit、provenance 或实验身份。
+
+Audit 不再建立独立 `AuditFactSetID`。每个 component computation 联合产生 data output、audit
+segment、provenance 与必要统计，复用以整个 compilation 或 component result bundle 为单位；
+因果编排顺序进入 Computation DAG，物理执行顺序不进入身份。未来可以提供指定 base run 的增量
+比较运行，复用相同前缀并重跑变化后缀，但它不是当前主要实现目标；base run 只是执行提示，
+增量结果必须与完整重跑语义等价。
+
+图实验主干由 compile、selected research-scope freeze 与 augmentation delta 组成，并收敛为
+不物化数据的不可变 `GraphComposition`：`physical_graph + optional research_scope +
+augmentation_overlays`。普通 View、Metric、diagnostics、summary 和 export 是从该主干分叉的
+叶子 Computation；checkpoint 只为既有 logical ID 提供可恢复物理绑定。这里的主干表示后续
+图读取世界的有效依赖，不是写入序列：只有 compile 与 augment 在语义上写 graph facts，freeze
+虽只读但因后续依赖而进入主干，临时或未采用的旁支写入不进入后续组合。
+
+下一步依次敲定：
+
+1. component result bundle、AuditFact context、audit segment 与 run envelope 的最终 schema；
+2. `SourceSnapshotID` 精确覆盖哪些输入事实；
+3. 清理 ADR-013 / ADR-019 的旧 AuditFactSet / ViewResult / ViewArtifact 身份表述，并把 Computation / GraphComposition
+   提炼为新的 identity ADR。
 
 ## 2026-07-14 图诊断设计 checkpoint
 

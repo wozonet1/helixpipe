@@ -144,7 +144,7 @@ Graph / task metric 不重新决定 record 如何成为 edge，也不在 relatio
 和 topology edge 层级之间切换。它只查询已经编译完成的 canonical nodes / edges；需要追问
 某条 edge 的 biological 来源时，由 provenance 与 Audit 提供跨回 record 世界的下钻路径。
 
-### 8.2 GraphViewDefinition 不绑定生命周期层级，但绑定明确图全集
+### 8.2 GraphViewDefinition 保存规则，GraphView Computation 绑定明确图组合
 
 Graph 与 task diagnostics 共享同一个 View / metric 查询视角。Task 只是 canonical graph
 facts 在目标、可见性、答案和 fold 条件下的使用方式，不形成第二套 metric 系统。
@@ -153,11 +153,13 @@ facts 在目标、可见性、答案和 fold 条件下的使用方式，不形�
 `fact / resolved / topology` 作为自身固定层级。Physical、Augmented、FoldPlan 字段和其他
 known View 只是 metric 系统外部快速定位或生成具体 View 的坐标。
 
-View 仍必须绑定明确 graph universe、identity space 和版本，否则取反、孤立节点分母、
-degree、component 与跨 View 比较都没有确定含义。当前边界可以概括为：
+具体 GraphView Computation 仍必须绑定明确 GraphComposition，并由 resolver 得到确定的 graph
+universe、identity space 和版本，否则取反、孤立节点分母、degree、component 与跨 View 比较
+都没有确定含义。可复用的 GraphViewDefinition 本身不绑定 C1 / F1 / A1 等数据对象；当前边界
+可以概括为：
 
 ```text
-不绑定 layer，绑定 universe。
+Definition 保存规则；Computation 绑定 GraphComposition。
 ```
 
 Metric 的自由度来自内部查询语句。它只通过 `GraphViewDefinition`、biology-aware
@@ -177,8 +179,9 @@ edge type、source、evidence 等属性，但不拥有这些属性的生成或�
 - `GraphPredicate`：基于 `GraphOperator` 结果形成的 View-bound 图结构条件，例如
   `degree >= 5`、位于小分量中、距离某个 seed 不超过两跳。它不是第三种
   `SubjectSelector`，不能脱离 reference View 独立成立。
-- `GraphViewDefinition`：绑定明确 graph universe，并组合 SubjectSelector、GraphPredicate、
-  View 集合运算、task 条件和返回内容的不可变只读查询定义。
+- `GraphViewDefinition`：组合 SubjectSelector、GraphPredicate、View 集合运算、task 条件和返回
+  内容的不可变只读查询规则；实际数据范围由 GraphView Computation 绑定的 GraphComposition
+  确定。
 
 当前概念关系是：
 
@@ -379,34 +382,74 @@ MetricResult dump 可以直接提供真实、用户可识别的 AuthID，但不�
 metric-specific adapter。所有 summary、可视化、下钻和 dump 都以同一个 MetricResult 关系为
 SSOT。
 
-### 8.6 内容寻址的 artifact 身份与复用边界
+### 8.6 源输入、逻辑 artifact 与物理内容的身份边界
 
-HelixPipe 需要采用最小化的内容寻址 artifact identity，使 checkpoint、View、MetricResult 和
-其他派生结果能够判断自己是否建立在同一个科研对象上。这里借用 Git / IPFS 的内容寻址思想，
-但当前目标不是建设通用 CAS、分布式缓存或大数据资产管理系统，而是建立科研对象身份、依赖
-引用和执行前复用判断的统一契约。
+HelixPipe 借用 Git / IPFS 的哈希引用思想，但不建设源数据版本仓库、通用 CAS、分布式缓存或
+跨格式数据资产等价系统。框架只对用户明确交付的输入提供确定性编译、Audit、逻辑身份和精确
+复用；原始文件保存、数据集版本治理、格式管理以及“两份不同输入是否属于同一个科研实验”的
+判断属于用户责任。
 
-以下几类身份必须分开：
+以下身份职责必须分开：
 
-- `ContentID` 标识一个 canonical artifact 的内容与直接语义依赖是否相同；
-- `ActionKey` 标识一次计算的输入、semantic config、实现版本和 seed 是否等价，用于执行前
-  查询已有结果；
-- `RunID` 标识一次真实发生的执行事件；相同 ActionKey 的两次运行仍然可以有不同 RunID；
-- `LogicID` 是某个 IdentitySpace 内的局部连续坐标，不承担跨 space 的永久主体身份。
+- `SourceSnapshotID` 标识框架本次实际读取的源输入。源数据没有 HelixPipe 内部 producer，因此
+  必须在进入可信边界时按内容建立根身份；文件内容或格式变化可以形成新的 snapshot；
+- `ComputationID` 标识已经绑定输入对象、Definition、semantic config、seed 与必要实现条件的
+  完整计算，用于执行前精确查询已有结果；
+- `ResultRef = (ComputationID, output_name)` 引用某次确定计算的命名输出。框架内产生的
+  IdentitySpace、GraphUniverse、AuditLedger、View 和 MetricResult 都以 producer Computation
+  及其 output name 取得科研身份，不再为派生内容另建一套独立 content ID；
+- `RunID` 标识一次真实发生的执行事件；相同 ComputationID 的多次运行仍可有不同 RunID；
+- `LogicID` 是某个 IdentitySpace 内的局部连续坐标，不承担跨 space 的永久主体身份；
+- `payload_checksum` / storage dedup key 在执行后校验物理载荷完整性、发现隐藏的非确定性或
+  共享完全相同的后端内容，但不构成第二套科研身份，也不成为下游主要依赖。
 
-ContentID 应由带类型和版本的规范表示计算，而不是直接散列任意输入文件字节。概念上：
+概念上的 graph compilation 等式是：
 
 ```text
-ContentID = H(object type, canonicalization version,
-              canonical content, direct dependency ContentIDs)
-
-ActionKey = H(action type, implementation version,
-              input ContentIDs, semantic config ID, seed)
+SourceSnapshotID
++ Compilation Definition / Policy / Semantic Config
++ behavior-affecting Implementation Profile
+    -> CompilationComputationID
+    -> ResultRef(C1, audit_ledger)
+     + ResultRef(C1, identity_space)
+     + ResultRef(C1, graph_universe)
 ```
 
-只有会被其他阶段引用、比较、验证或复用的 artifact 才需要独立 ContentID。日志等级、输出路径、
-worker 数等不影响科研结果的运行配置不进入 semantic config ID；能够改变结果的 policy、参数、
-ontology / schema 版本和实现版本必须参与相应身份或 ActionKey。
+AuditLedger 是 compilation 的一等输出，不只是附带报告，但单条 `AuditFact` 不是脱离编译上下文
+独立存在和复用的 content-addressed object。它表示某个 component computation 在本轮输入上
+执行时产生的局部行为记录，必须携带可解析到 component、policy、上游结果和 plan 位置的上下文。
+时间戳、worker、日志文本、存储路径、展示 sample 和分页坐标等运行信息可以保留，但不进入
+ComputationID，也不能改变结果的科研身份。
+
+Audit 与 GraphUniverse 是 compilation result 中解释上的互补输出，而不是 record 与 edge 的
+集合互补：Universe 保存成立的 canonical graph facts，Audit 解释不能仅从最终图恢复的排除、
+合并、resolve 和特殊处理；多条 record 可以聚合成一条 edge，resolved record 也可能同时产生
+图输出与 AuditFact。正常接受行为仍默认静默，因此 AuditLedger 不能脱离 component execution
+status、输入输出统计和 provenance 单独证明某条 record 已被接受。
+
+策略阶段必须先把 component 定义、policy 与因果编排顺序编译为确定的 Computation DAG；物理
+worker 完成顺序不属于语义，但 `normalize -> validate` 与 `validate -> normalize` 这样的依赖差异
+必须改变 computation identity。每个 component computation 联合产生不可分割的 result bundle：
+
+```text
+ComponentResultBundle {
+    data_output
+    audit_segment
+    provenance
+    necessary_statistics
+}
+```
+
+复用发生在整个 compilation 或 component result bundle 粒度，而不是单条 AuditFact 粒度。后一
+个 component 通过前一个 component 的 result reference 间接依赖此前全部 policy 与执行结果；
+上游变化沿 DAG 传播，框架可以在执行前决定复用完整前缀还是从第一个变化节点重算，不需要先
+产生 facts 再逐条比较哈希。AuditLedger 由这些 audit segments 按 compilation plan 组合形成。
+
+HelixPipe 默认只进行 exact ComputationID / ResultRef 复用。不同 SourceSnapshot、policy 或
+computation 拥有不同的 `CompilationComputationID` 和结果引用，即使执行后 payload checksum
+完全相同，框架也不据此自动宣布它们属于同一个科研实验。后端可以让多个 ResultRef 共享同一
+物理内容，但 source、Audit、provenance 和实验路径仍由各自 Computation / Run 保存。若用户
+未来需要声明两个来源科研等价，应由显式用户声明及其证据表达，不能由框架猜测。
 
 IdentitySpace 不只是“允许哪些 entity 进入”的集合。框架必须保存一等、可查询的 canonical
 identity 与外部用户可读 AuthID 之间的身份映射，至少支持：
@@ -417,21 +460,42 @@ AuthID + namespace <-> canonical entity identity <-> LogicID
 
 一个 canonical entity 如有多个外部身份，可以进一步区分 preferred AuthID 与 aliases。该映射
 属于 IdentitySpace 的核心 artifact，而不是 summary、dump 或前端临时维护的展示 metadata。
-IdentitySpaceID 应由 canonical entity 集合、AuthID identity mapping、identity policy 和
-LogicID assignment version 共同决定。LogicID 通过对 canonical entity identity 进行规范排序后
-连续分配；因此同一个 IdentitySpace 可以确定性重建同一套 LogicID，不同 IdentitySpace 中的
-LogicID 则允许变化。跨 space 对齐使用 canonical identity，不依赖 LogicID。
+IdentitySpace 的 producer Computation 必须绑定 canonical entity 规则、AuthID mapping policy
+和 LogicID assignment version；LogicID 通过对 canonical entity identity 进行规范排序后连续
+分配，因此同一个 Computation 可以确定性重建同一套 LogicID，不同 IdentitySpace 中的 LogicID
+则允许变化。跨 space 对齐使用 canonical identity，不依赖 LogicID。
 
-GraphUniverseID 在 IdentitySpace 之上继续绑定 canonical relation / edge 事实与图语义版本。
-凡是能够被 Selector、View 或 Metric 读取、并可能改变其结果的 canonical node / edge 信息发生
-变化，GraphUniverseID 都必须变化，包括节点或边集合、node / relation type、方向以及可见的
-canonical 属性。原始 record 冲突、去重过程、聚合过程和 lineage 仍属于此前受 Audit 保护的
-graph 编译世界，不因内容寻址而被重新塞入 GraphUniverse。
+GraphUniverse output 在 IdentitySpace 之上继续提供 canonical relation / edge facts 与图语义
+版本。凡是能够被 Selector、View 或 Metric 读取、并可能改变其结果的 canonical node / edge
+集合、类型、方向或可见属性发生变化，其 producer Computation 或上游依赖都必须变化。原始
+record 冲突、去重过程、聚合过程和 lineage 仍属于此前受 Audit 保护的 graph 编译世界，不因
+结果寻址而被重新塞入 GraphUniverse。
 
-第一阶段只需要 artifact 粒度的确定性哈希、manifest 和本地 `ActionKey -> Result ContentID`
-索引，并在昂贵计算前给出 exact hit、失效原因或可复用结果提示。FastCDC、块级 Merkle DAG、
-通用 block store、跨机器共享缓存、垃圾回收和部分结果重算均延后到真实规模与性能证据证明需要
-之后；它们不是当前身份契约成立的前提。
+Compilation 的逻辑身份与具体输出通过不可变 result binding 连接：
+
+```text
+CompilationResultRecord {
+    computation_id: C1
+    outputs:
+        audit_ledger: ResultRef(C1, "audit_ledger")
+        identity_space: ResultRef(C1, "identity_space")
+        graph_universe: ResultRef(C1, "graph_universe")
+    payload_bindings
+}
+```
+
+同一个 C1 再次执行必须产生 checksum 一致的命名输出，否则属于隐藏输入或确定性契约错误；
+不同 CompilationComputationID 可以合法绑定到相同物理 payload。后续 View、Metric 和 task
+logic 只引用 C1 或它的稳定 ResultRef，由框架拥有的 resolver 隐式取得 IdentitySpace、Universe、
+backend handle 与 AuthID mapping。若一个 Computation 产生多个同类型输出，再使用稳定的局部
+`output_key`，不为固定单输出额外增加 `GraphUniverseRef(C1)` 包装。
+
+artifact manifest（产物清单）只负责连接 producer Computation、命名输出、物理 storage
+reference、schema version 和可选 payload checksum；它不是实际图数据或第二套 summary。
+第一阶段只需要小型 manifest 与本地 `ComputationID -> ResultRecord` 索引，并在昂贵计算前给出
+exact hit、失效原因或可复用结果提示。FastCDC、块级 Merkle DAG、通用 block store、跨机器
+共享缓存、垃圾回收、跨输入等价推断和细颗粒度部分结果重算均延后；它们不是当前身份契约成立
+的前提。
 
 ### 8.7 Computation、单向依赖与逻辑身份
 
@@ -441,7 +505,7 @@ View 是一种核心 Computation，而不是 FoldPlan 的附属对象：
 ```text
 GraphViewID = ComputationID(
     operation = GraphViewDefinitionID,
-    inputs = [GraphUniverseID],
+    graph input = GraphCompositionID,
     semantic config,
     behavior-affecting implementation profile
 )
@@ -451,7 +515,7 @@ GraphView 不知道自己被哪个 FoldPlan 引用，也不因 train / validatio
 改变身份。FoldPlan 只组织已经成立的 GraphView Computation；真正改变可见主体、关系、label、
 mask 或 evaluation scope 的条件进入 View definition / semantic config。
 
-内容寻址对象遵守单向依赖与直接依赖最小化原则：父对象只引用直接组成部分，不向已经建立
+逻辑寻址对象遵守单向依赖与直接依赖最小化原则：父对象只引用直接组成部分，不向已经建立
 身份的子对象临时注入语义，也不重复平铺所有间接依赖。影响子对象身份的 policy / config 必须
 先成为稳定、不可变的小对象；父对象通过子对象 ID 间接依赖它们。间接依赖变化沿 ID 引用链
 自然传播到父对象，不形成 Plan 与 child 之间的循环依赖。
@@ -478,15 +542,91 @@ ResultRef = (ComputationID, output_name)
 可以携带对象类型、schema / canonicalization 版本和哈希算法，但不采用暗示完整 IPFS 协议的
 `CID` 命名。
 
-大数据身份遵守“单次内容锚定，之后传递式逻辑寻址”：数据只在进入可信边界时建立一次内容
-身份；后续 Universe、View、FoldPlan、Metric 和 summary 只散列直接输入 ID、规范化逻辑表达、
-semantic config 与必要实现条件，不为建立身份而重新扫描、执行或物化派生图。ComputationID
+大数据身份遵守“单次内容锚定，之后传递式逻辑寻址”：没有 HelixPipe producer 的外部数据只在
+进入可信边界时建立一次内容身份；后续 IdentitySpace、Universe、View、FoldPlan、Metric 和
+summary 都以 producer Computation / ResultRef 取得科研身份，只散列直接输入 ID、规范化逻辑
+表达、semantic config 与必要实现条件，不为建立身份而重新扫描、执行或物化派生图。ComputationID
 绑定的是 HelixPipe 后端无关的规范逻辑计划，不是原始 SQL 文本或某个物理执行计划；SQL 下推、
 图后端、lazy execution 和 materialization 可以变化而不改变科研身份，只要其可观察语义严格
 等价。若后端、近似算法、随机数实现或库版本会改变结果，它们就不再只是物理细节，必须进入
 Definition、semantic config 或 implementation profile。
 
-### 8.8 当前明确延后的内容
+### 8.8 GraphComposition 与主干 / 叶子 Computation
+
+HelixPipe 的实验对象组成一个 typed Computation DAG。这里必须把两个彼此独立的维度分开：
+
+- **图事实写入能力**：只有 compilation 与 augmentation 能在语义上创建基础或派生 graph
+  facts。Sampling、freeze 和其他 GraphView Computation 都是只读范围计算。后端为了执行而进行
+  的缓存、物化或临时表写入不属于这里所说的图事实写入。
+- **依赖主干资格**：一个 Computation 是否进入 `GraphComposition`，只取决于后续共同读取的图
+  世界是否依赖它，而不取决于它是否写入图事实或产生图形结果。因此，被选定并 freeze 的只读
+  research scope 会进入主干；未被采用的 augmentation、其他临时旁支写入和未选中的 candidate
+  sampling 不会进入后续组合。
+
+`GraphComposition` 记录的是定义当前图读取世界的有效直接上游依赖，不是所有产生过图结果的
+Computation，也不是所有发生过的写操作。未进入主干的旁支仍可保留自己的 ComputationID、结果、
+Audit 与 provenance，只是不被后续 `GraphComposition` 引用。MetricResult、AuditFact 和 summary
+也不会因为属于 Computation result 就自动成为 graph facts。
+
+图语义主干由少量会影响后续共同输入的特殊 Computation 组成；下面表达的是依赖主干，而不是
+图事实写入序列：
+
+```text
+C1: biology -> graph compilation
+    -> PhysicalGraph facts
+
+S1 / S2 / S3: candidate sampling Views
+    -> 用户或 policy 选择
+
+F1: freeze selected research scope
+    -> 正式研究子图范围
+
+A1 / A2: augmentation delta Computations
+    -> task-independent derived graph facts
+```
+
+候选 sampling 是普通只读 View Computation；只有被显式选择并 freeze 的候选进入后续实验主干。
+Freeze 保存 selected candidate ComputationID、selection / freeze policy 与必要 decision evidence，
+不把未选候选解释为 invalid physical facts。Augmentation 默认采用 delta contract，只表达新增的
+派生 facts，而不复制完整 base graph。
+
+共享主干组合由一个很薄、不可变、可查询但不物化数据的 `GraphComposition` 核心对象表达：
+
+```text
+GraphComposition {
+    physical_graph: C1
+    research_scope: F1 | none
+    augmentation_overlays: [A1, A2, ...]
+}
+```
+
+`GraphCompositionID` 只散列这些直接 Computation 依赖及其字段语义。无增强与有增强实验可以
+共享 C1 / F1，只在 augmentation overlays 上不同；resolver 负责把 base、scope 与 delta 组合
+为实际 backend graph。task-specific negative samples、labels、masks 和 fold membership 可以
+由 task construction Computation 产生 task-local artifact，但不能回写 PhysicalGraph 或
+AugmentedGraph canonical facts。
+
+普通 GraphView、fold View、Metric、diagnostics、summary、visualization projection 和 export
+从 GraphComposition 主干分叉，属于叶子 Computation。它们只保存直接依赖，不为每种消费者
+增加专用主干字段。任意主干位置都可以 checkpoint；checkpoint 只是把已有 logical ID 绑定到
+可恢复的物理结果，不创造新的科研身份，也不截断已有 ancestry。
+
+任何 View 的来源链通过 Computation DAG 查询得到：
+
+```text
+GraphViewID
+  -> GraphCompositionID
+      -> C1
+      -> F1 -> selected candidate S2
+      -> A1 / A2
+```
+
+API 可以把这条链投影成便于阅读的 compile、candidate、freeze、augmentation 和 leaf view
+字段，但 projection 不把全部祖先 metadata 平铺回每个 View 的身份事实。View 仍然不绑定某个
+pipeline 生命周期阶段；候选研究子图检查、augmentation 对比和 fold validation 都消费同一个
+GraphComposition / View 核心。
+
+### 8.9 当前明确延后的内容
 
 - GraphPredicate、result reference、member set 和 metric dependency plan 的最终类名；
 - metric-facing immutable facade、SubjectSet 和 expression node 的最终类名与 API；
@@ -494,6 +634,14 @@ Definition、semantic config 或 implementation profile。
 - node / edge subject result 的最终 schema；
 - summary field 与 evidence reference 的具体 API；
 - eager materialization、lazy replay、缓存和分页策略；
+- SourceSnapshotID 覆盖的文件角色、外部 checksum、parser / schema 与多文件 snapshot 契约；
+- component result bundle、AuditFact context、audit segment 与 run envelope 的最终 schema；
+- manifest、storage reference 与多个逻辑 artifact 共享物化内容的具体格式；
+- GraphComposition、freeze computation、augmentation delta 和 task-local artifact 的最终类名
+  与 API；
+- 用户指定 base run 的增量比较运行：未来可以复用相同 component 前缀并重跑变化后缀；更细的
+  record-level delta 只由具有显式增量契约的 component 提供。base run 只是执行提示与比较坐标，
+  不进入新 ComputationID，增量路径必须与完整重跑语义等价；当前阶段不以实现该能力为主；
 - identity space、edge identity 和 record-to-edge provenance 的物理储存；
 - task target、negative sample 和 visibility 在统一图查询中的最终字段形状；
 - 具体 Web / notebook / MCP 界面与交互。
