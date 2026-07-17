@@ -31,13 +31,25 @@ OMX operating manuals into this file.
   the settled point before the question. Treat the follow-up question as a
   discussion request, not as permission to edit more files.
 - When a design discussion stabilizes into an accepted boundary, record the
-  full explanation in the owning ADR / glossary / project doc, then add a short
+  current rule in the owning living doc. If the decision deserves a durable
+  decision record, create a new ADR with the full explanation, then add a short
   pointer to `docs/decision_map.md`. Do not duplicate long rationale there.
+- Before creating or revising an ADR, read `docs/adr/README.md`. ADRs preserve
+  the problem, derivation, and decision as understood at that time; living docs
+  preserve the complete current architecture. If a later decision changes an
+  accepted ADR's answer, create a new ADR and add a short status / supersession
+  notice to the old ADR. Do not rewrite the old body to make it anticipate the
+  newer architecture. Keep ADR numbers stable in formal record order; express
+  earlier decision formation through dates and supersession links, not
+  renumbering.
 - For computation identity and reuse discussions, default to the cross-cutting
-  decomposition `Data + Action / Policy + thin Context / ComputationHub +
-  behavior-affecting conditions`. Treat policy and execution as one semantic
+  declaration -> bound Computation -> Result model. A Computation binds
+  `Data + Action / Policy + thin Context / ComputationHub +
+  behavior-affecting conditions`; Result / materialization is indexed by that
+  identity but does not define it. Treat policy and execution as one semantic
   action even when their code is split, and do not confuse semantic context
-  with a previous physical table, display position, or worker order.
+  with a previous physical table, display position, worker order, or storage
+  binding.
 - A design record is not complete merely because it preserves the final
   decision. The owning document must preserve enough motivation that a future
   reader who did not join the discussion can re-derive the boundary and avoid
@@ -151,6 +163,25 @@ OMX operating manuals into this file.
   accepted decisions without new evidence.
 - Before adding any paragraph to a design response, ask whether it can affect
   the decision currently in front of the maintainer. If not, omit or defer it.
+
+## Design Recording and Checkpoint Cadence
+
+- 默认以一至三个同根设计问题为一轮。讨论得到稳定结论后，只有维护者明确说“记录一下”，
+  才修改正式文档；记录时只写已经确认的结论及其既有动机、不变量、推导、拒绝路径和重审
+  条件，不在写文档的过程中继续扩展设计。
+- 每次记录后立即向维护者说明：
+  1. 本次记录了什么；
+  2. 修改了哪些文件；
+  3. 哪些内容仍然只是讨论、没有写入；
+  4. 一份规模较小、便于当场审核的 diff。
+- 维护者当场审核后，立即修正发现的问题。维护者明确确认当前记录无误后，应先用一个范围
+  清楚的 commit 完成该次 design checkpoint，再进入下一组设计问题。一个 commit 应尽量对应
+  一个设计根问题，避免在长时间讨论后一次回填大量文档。
+- 只要存在“已经记录、但尚未完成审核—修正—提交闭环”的文档改动，原则上暂停新的设计
+  主线。先完成当前 checkpoint，避免审核者在脱离刚刚参与的推导上下文后面对不断扩张的 diff。
+- 唯一的常规例外是：当前结论单独记录会形成残缺不变量，必须再敲定一至两个紧密相关问题
+  才能形成完整设计记录。此时可以暂缓一次提交，但新增讨论必须保持在同一个设计根问题内；
+  不得因为尚未提交而继续滚入身份、储存、API 或其他独立主题。
 
 ## Current Diagnostics Design Focus
 
