@@ -426,6 +426,8 @@ docs/
 ├── archive/                  # 历史审计、旧计划等归档材料
 ├── risks/                    # 模型/论文/应用层风险备忘
 ├── assets/                   # 文档图片和图示资源
+├── awareness_model.md        # 推导主要架构边界的 awareness 根模型
+├── design_principles.md      # 跨决定反复出现的架构原则
 ├── glossary.md               # 术语契约：entity/node/RelationRecord/EdgeType 等
 ├── current_week_plan.md      # 当前一周执行计划
 ├── known_issues.md           # 当前仍然需要处理的问题
@@ -437,7 +439,8 @@ docs/
 
 1. 固定术语边界，尤其是 `entity`、`node`、`RelationRecord`、`BaseRelation`、`EdgeType`、`physical graph`、`task graph`。
 2. 说明扩展点，让未来用户知道如何接入自己的数据、指标、导出器和任务。
-3. 保留 ADR，记录为什么做某个架构选择，而不只是记录最终结果。
+3. 保留 ADR，记录为什么做某个架构选择，而不只是记录最终结果。已接受 ADR 的正文原则上
+   不回填后期架构；改变旧决定时按 `docs/adr/README.md` 新建 ADR，并在旧 ADR 顶部标明取代关系。
 4. 把历史 bug 审计与当前路线图分开，避免旧问题和新计划混在一起。
 
 ---

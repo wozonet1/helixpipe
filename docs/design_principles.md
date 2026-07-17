@@ -72,7 +72,7 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 
 ### Current Examples
 
-- ADR-013: `AuditFact` 使用 `context + subject_selector + event + metadata`。
+- ADR-021: `AuditFact` 使用 `context + subject_selector + event + metadata`。
 - ADR-016: event spec 是 component-scoped，用户自定义 grouping 只属于 projection 层。
 - ADR-015: task/fold-local view 不回写 physical graph facts。
 
@@ -187,7 +187,7 @@ component 自由定义 selector metadata 的理由。
 ### Current Examples
 
 - ADR-015: PhysicalGraph 是 factual base，TaskGraph 表达 protocol / fold-conditioned view。
-- ADR-013: `subject_selector` 不另起 `AuditSubject` schema。
+- ADR-021: `subject_selector` 不另起 `AuditSubject` schema。
 
 ---
 
@@ -206,9 +206,14 @@ component 自由定义 selector metadata 的理由。
 
 ### What It Means In HelixPipe
 
-Step 和 component 可以声明自己的 events、metadata 和 samples，但这些信息应进入受控事实层或
-projection。View API 可以提供 recipes、helper 和未来 DSL；component 不应通过自定义 summary
-schema 来创造只有自己能解释的中层对象。
+Principle 2 已经规定 Fact -> Projection 的单向关系；本原则不再重新定义事实与观察结果的
+边界，而是进一步规定：projection 的声明、组合与重放能力属于框架级 Query Definition，
+不属于某个 Step 的临时 schema。
+
+Step 和 component 可以声明自己拥有的 events 与 metadata 字段，但必须按事实层契约登记；
+sample、grouping、summary 和 report 则属于 projection 配置或结果。View API 可以提供
+recipes、helper 和未来 DSL，但 component 不应通过自定义 query / summary schema 创造只有
+自己能解释的中层对象。
 
 框架级查询自由也必须有明确边界。Selector 负责对已登记字段和主体条件表达与、或、非；
 View 负责绑定研究子图、fold、使用阶段和返回类型，并执行有类型的并集、交集与差集。
@@ -554,6 +559,7 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
 ### Current Examples
 
 - `FoldPlan = {fold_key: FoldTaskGraphPipelineComputationID}` 是 parallel hub。
+- ADR-022 保存 augmentation sibling fork、scope 单调收紧与 per-fold augmentation ownership。
 - 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
 - Metric 是只读机械能力。MetricResult 若作为终点就是 Diagnostics evidence；若被 Component 消费，
   就是 policy evidence，推进主干的仍是 Component。

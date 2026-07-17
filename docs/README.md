@@ -19,12 +19,18 @@
 
 ## 架构决策
 
-- `adr/`：Architecture Decision Records，记录重要设计选择及其背景。
+- `adr/README.md`：ADR 的编号、状态、不可变性和修订规则。
+- `adr/`：Architecture Decision Records，保存重要决定在形成时面对的问题、推导和取舍。
+
+ADR 是有时间性的决策记录，不是当前完整架构的唯一说明书。已接受 ADR 的原始问题、推导和
+决定原则上保留；如果后续决定改变了原问题的答案，应新增 ADR，并在旧 ADR 顶部标明取代或
+修订关系，而不是把新模型回填进旧正文。当前应遵守的完整架构由本页“当前入口”列出的
+living docs（持续维护的当前文档）和仍有效的最新 ADR 共同表达。
 
 建议优先阅读：
 
-- `adr/008-refactor-interaction-managing-with-InteractionStore.md`
-- `adr/011-strict-type-system-and-node-ontology.md`
+- `adr/README.md`
+- `decision_map.md` 中与当前问题相关的决定及其 owning ADR
 
 ## 风险备忘
 
@@ -37,7 +43,7 @@
 
 ## 阅读原则
 
-1. 当前一周执行以 `current_week_plan.md` 为准，长期方向以 `roadmap.md` 和 `known_issues.md` 为准。
+1. 当前一周执行以 `current_week_plan.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `known_issues.md` 为准。
 2. 历史归档只用于理解上下文，不应直接作为当前任务列表。
-3. 如果发现术语冲突，优先更新 `glossary.md`；如果发现架构边界变化，优先更新 `project_structure.md` 或新增 ADR。
+3. 如果发现术语冲突，优先更新 `glossary.md`；如果当前架构边界变化，更新 owning living doc；如果这项变化改变了已接受的决定，新增 ADR 并标记旧 ADR 的状态，不重写旧 ADR 正文。
 4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `design_principles.md`，再从具体 ADR 指回该原则。

@@ -16,26 +16,6 @@
 - 避免使用 `gid - num_molecules` 这类隐含偏移。
 - 为多节点类型场景补一个小型测试。
 
-### `prepare_physical_graph()` 的返回契约需要统一
-
-当前风险：部分路径可能提前返回 `None`，但调用方可能按照 tuple 或 graph artifact 解包。这属于容易在边界输入下触发的控制流问题。
-
-期望方向：
-
-- 明确 `prepare_physical_graph()` 的返回类型。
-- 空图、无有效 relation record / edge、配置禁用等情况用结构化结果表达，而不是混用 `None` 和 tuple。
-- 调用方根据显式状态处理失败或跳过。
-
-### `InteractionStore.dump_to_parquet()` 对混合 ID 类型不稳定
-
-当前风险：异构图里同一列可能同时出现 molecule 的整数 ID 和 protein 的字符串 ID。pandas 写 Parquet 时会尝试推断单一列类型，可能在 PPI + DTI 混合图中报错。
-
-期望方向：
-
-- 明确 checkpoint 文件中的 ID 序列化契约。
-- 短期可以考虑在 dump 层把 ID 列稳定序列化为字符串。
-- 如果需要无损恢复 Python ID 类型，则需要额外保存 ID 类型信息或统一 canonical ID 类型。
-
 ---
 
 ## P2：影响泛化能力的问题
@@ -81,16 +61,6 @@ validator、selector/filter、edge routing 等 data-affecting components 尚未�
   的 reason code / detail schema，避免改核心代码才能获得可解释审计。只读 DiagnosticPack 不写
   data-change AuditFact。
 
-### `InteractionStore._from_dataframe()` 与 `concat()` 的规范化契约需要明确
-
-当前风险：历史审计中提到过 `_from_dataframe()` 可能跳过 canonicalize，`concat()` 合并多个 store 后也可能引入重复行或方向不一致的边。当前主流程大多在已规范化子集上操作，因此短期不一定触发；但随着 relation 类型增多、processor 增多，这会变成更难定位的数据质量问题。
-
-期望方向：
-
-- 明确 `_from_dataframe()` 是内部低层构造器，默认是否应 canonicalize 需要写进代码契约。
-- `concat()` 应明确是否去重，以及去重键是否包括 `source_dataset`、`raw_score` 等元数据。
-- 对 DTI + PPI + similarity 的混合 store 增加一个小型测试，验证无重复边、方向稳定、metadata 不丢失。
-
 ### Validator 仍有 DTI/source-specific 逻辑
 
 当前风险：验证层仍然存在部分针对特定数据源或 DTI 场景的逻辑。对于当前任务可以工作，但会削弱未来 BYOD 数据接入能力。
@@ -133,14 +103,15 @@ validator、selector/filter、edge routing 等 data-affecting components 尚未�
 - 对未知字符、空序列、异常长度分别给出策略。
 - 将严格程度做成 validator 配置。
 
-### PPI 数据规模需要入口级控制
+### PPI 入口控制尚未形成端到端规模保障
 
-当前风险：STRING/PPI 数据源很容易让图边数暴涨。如果默认配置过宽，pipeline 可能在真实数据上因为内存、时间或图过密而失控。
+当前状态：`StringProcessor` 已支持 `combined_score` 阈值过滤，当前默认阈值为 700；但真实 DTI +
+PPI workload 上的边数预算、内存上限和 source contribution diagnostics 仍未形成端到端验收。
 
 期望方向：
 
-- `StringProcessor` 保持 `combined_score` 阈值过滤能力。
-- DTI reference recipe 给出保守默认阈值。
+- 保持 `StringProcessor` 的 `combined_score` 阈值过滤能力，并用真实 workload 验证默认值。
+- DTI reference recipe 显式记录所用阈值和过滤前后规模。
 - diagnostics 报告按 source、`BaseRelation` 和 `EdgeType` 展示边数贡献，帮助用户判断是否需要收紧过滤。
 
 ### Normalizer 应成为可注册扩展点
@@ -166,6 +137,18 @@ validator、selector/filter、edge routing 等 data-affecting components 尚未�
 ---
 
 ## P3：工程质量与性能问题
+
+### `InteractionStore` 规范化仍会触发混合 ID dtype 警告
+
+当前状态：`_from_dataframe()` 与 `concat()` 的规范化、去重契约已经明确，Parquet dump 也会把
+端点 ID 稳定序列化为字符串；但混合整数 / 字符串端点在 canonical direction swap 时仍会触发
+pandas incompatible-dtype `FutureWarning`。未来 pandas 版本可能把该警告升级为错误。
+
+期望方向：
+
+- 在进入 swap / canonicalization 前显式统一端点 ID 列 dtype。
+- 保留 molecule integer-like ID 与 protein string ID 的语义，不依赖 pandas 隐式类型转换。
+- 用现有 mixed-ID canonicalization 测试保护无警告路径。
 
 ### `InteractionStore.difference()` 仍有性能优化空间
 
