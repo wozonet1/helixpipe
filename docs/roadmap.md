@@ -65,9 +65,9 @@
 - Processor 接入面稳定化：提供模板、最小接口说明、示例数据集。
 - Entity enrichment provider 抽象：把当前 DTI-specific `StructureProvider` 逐步转为可注册属性补全机制，支持用户接入自己的 API、本地库或外部脚本。
 - Validator 插件化：把 DTI/source-specific 规则从核心 validator 中分离出来。
-- Diagnostics 核心化：形成 `DiagnosticContext`、`AuditTrail`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象。
+- Diagnostics 核心化：形成 `DiagnosticContext`、`MetricResult`、`DiagnosticReport`、renderer 等稳定抽象，并只读消费需要的 `AuditLedger` projection。
 - DiagnosticPack 分层：按 diagnostics target 和 detail level 组合 metrics；warning rule 先作为带 `warnings` / `severity` 的 metric 实现，避免过早引入独立 checks 系统。
-- Filter rule / Normalizer 插件化：让用户可以注册自己的清洗、过滤和分数变换逻辑，并提供结构化 `drop_reason` / `DropEvent` 元信息。
+- Filter rule / Normalizer 插件化：让用户可以注册自己的清洗、过滤和分数变换逻辑，并声明结构化 `AuditFact` event / condition / detail 契约。
 - Exporter 明确化：至少支持面向 PyG/张量训练的稳定导出契约。
 - Baseline exporter 原则稳定化：HelixPipe 负责研究对象与评估协议，baseline adapter 只做格式翻译；CV1/CV2/CV3、负采样、train/val/test fold、泄漏控制和 node ID 映射应由 HelixPipe 统一产出，详见 `baseline_export_principles.md`。
 - Task Spec 初步明确：把 link prediction、cold-start split、evaluation scope 等任务语义从散落配置中整理出来。
@@ -75,12 +75,17 @@
 - Score 契约稳定化：明确每类 `EdgeType` / `BaseRelation` 的 `score` 含义、范围、是否归一化、缺失值策略。
 - EdgeResolver 抽象：把 `RelationRecord -> ResolvedEdge` 的路由、合法性、方向和归一化策略选择从 GraphBuilder 中抽出，供 diagnostics、GraphBuilder、exporter 共享。
 - `record_id` 追踪：为 relation record 增加稳定身份，让 drop reason、resolved edge、task edge 和 exported edge 能追溯到同一条原始/规范化关系记录。
-- Diagnostics target 分层：RelationRecord / Entity 编译过程主要由 audit 解释，不默认作为独立 diagnostics target；PhysicalGraph 做核心图结构诊断，AugmentedGraph 做可选增强图诊断，TaskGraph 做 split/leakage 诊断。
+- Diagnostics target 分层：RelationRecord / Entity 编译过程主要由 audit 解释，不默认作为独立 diagnostics target；PhysicalGraph 做核心图结构诊断，FrozenResearchGraph 的 base / augmented visibility branches 做增强对比诊断，per-fold TaskGraph 做 split/leakage 诊断。
 - PhysicalGraph 不变量：进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop；后续只能产生 augmented view、task view、mask、split、label 或 export view。
 - Diagnostics 报告展示：短期先做好 Markdown/JSON、plots、table preview、reference artifacts 和轻量 overview；正式 executive summary / finding 抽象等 audit、packs 和 warning metrics 稳定后再定型。
-- 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution、task split 等 pipeline step 都能至少产出 basic audit summary；主数据流只传递 kept/output data，失败数据进入 summary/sample/full dump sidecar。
-- Audit 契约稳定化：使用 `data_layer -> pipeline_step -> component` 的层级组织 audit；`AuditStepSummary` 作为主要汇总单元，`AuditComponentSummary` 作为可展开细节，`AuditTrail` 作为一次 pipeline run 的审计容器。
-- Drop reason 注册：`drop_reason` 使用稳定机器码，核心组件和用户注册组件都应能声明自己可能产生的 `DropReasonSpec`，便于 diagnostics 聚合、解释和检查。
+- 数据编译可观测性：processor、validation、normalization、relation filter、edge resolution 等
+  data-affecting Components 产出 record-level `AuditFact`；主数据流只传递 kept/output data，失败
+  数据通过 ledger projection、sample 或 full dump 解释。研究子图选择与 task split visibility
+  进入 manifest / provenance / Metrics，不写成 data-change AuditFact。
+- Audit 契约稳定化：使用 `AuditLedger` 保存 run-level facts，以 `data_layer -> pipeline_step -> component` 坐标组织 component-authored `AuditFact`；counts、samples、overview 和 report sections 由只读 projection 生成。
+- Audit reason schema：核心组件和用户注册的 data-affecting Components 使用稳定 event /
+  condition codes，并能声明 component-scoped detail schema；只有真实插件需求证明必要时，才重审
+  是否建立独立 `DropReasonSpec` registry。
 
 阶段产物：
 

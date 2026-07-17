@@ -4,10 +4,10 @@
 
 **日期：** 2026-07-02
 
-**修订：** 2026-07-06。旧 `AuditTrail` / `AuditStepSummary` /
+**修订：** 2026-07-17。旧 `AuditTrail` / `AuditStepSummary` /
 `AuditComponentSummary` / `DropEvent` / `AuditCollector` 已从实现主线删除。
 本 ADR 中关于旧 summary 三层模型的描述只保留为迁移背景；当前实现主线以
-`AuditLedger` 和 record-level `AuditFact` 为准。
+`AuditLedger`、component-authored record-level `AuditFact` 与只读 projection 为准。
 
 #### **背景 (Context)**
 
@@ -57,36 +57,25 @@ ledger metadata 承载尚未重做的 overview。
 data_layer -> pipeline_step -> component
 ```
 
-它们不持有 `AuditTrail`，不负责生命周期，不保存运行状态，也不替代 component 的业务判断。
+它们不持有 `AuditLedger`，不负责生命周期，不保存运行状态，也不替代 component 的业务判断。
 
 Pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。Context 的职责到此为止。
 
-##### **3. Component summary 是当前最小责任来源接口**
+##### **3. Component-authored AuditFact 是当前最小责任来源接口**
 
-`AuditComponentSummary` 记录一个 component 作为责任来源的默认汇总，例如：
+每个 owning Component 在自己的执行过程中 author record-level `AuditFact`，并把 facts 与业务 data、
+provenance 和必要统计一起作为 ComponentResult 返回。Component 不持有 AuditLedger；Step / Pipeline
+只负责在既定 append point 把返回 facts 追加到 run-level ledger，不能接收 rejected side table 后
+替 Component 发明事实。
 
-- input / output / dropped count
-- drop reason counts
-- output group counts
-- dropped group counts
-- sample records
-- component-local metadata
+counts、reason groups、samples、component overview 和 report sections 都由 AuditLedger query /
+projection 生成。Component 可以声明稳定 event / condition / detail schema，但不构造旧
+`AuditComponentSummary`，也不调用已经删除的 `AuditCollector`。
 
-Component summary 的生成责任属于 component 内部。无论采用哪种方式，component 都应在自己的执行过程中完成 summary 构造，并通过 component result 的 `audit_summary` 字段返回给 step。Step 只消费 component result，不应接收 component 的 side table 后替 component 生成 summary。
-
-Component 内部可以采用两种生成方式：
-
-- collector-derived：component 在内部整理 input/output/rejected side table，并调用 `AuditComponentContext` / `AuditCollector` 统一计算 counts、samples 和 group summary。
-- component-authored：复杂 component 在内部通过统一模板 / factory 生成 summary，用于保留靠近该组件业务条件的 metadata。Metadata 不是私有黑盒；它是受控扩展面，step-level view API 和未来更高层用户接口可以基于它查询、聚合或展示。后续可以通过注册 schema、metadata spec 或 `AuditFact` 让这些字段更直接地暴露给顶层用户。
-
-Component summary 的顶层 schema 应稳定；audit 扩展性来自受控
-`metadata`、`DropEvent` 和未来 `AuditFact` 层，而不是随意新增顶层字段。
-
-##### **3.1. AuditFact 是未来 view API 的细颗粒度事实底座**
+##### **3.1. AuditFact 是 view API 的细颗粒度事实底座**
 
 `AuditFact` 指 component 对某个可定位 subject 产生的可查询语义事实。它不是
-runtime log，也不等同于当前 `DropEvent`。`DropEvent` 仍表示聚合后的 dropped-record
-projection；`AuditFact` 则用于承载更细颗粒度的 record-level 证据，使未来 view API
+runtime log，也不等同于已经删除的 `DropEvent`。`AuditFact` 用于承载 record-level 证据，使 view API
 可以通过统一查询机制进行过滤、分组、下钻和投影。
 
 建议的最小字段方向如下：
@@ -102,7 +91,7 @@ metadata
 
 - `context` 复用现有 audit context 的坐标语义，包含 `data_layer`、
   `pipeline_step`、`component` 和必要时的 `fold_id`。它仍然只是不可变坐标 helper，
-  不持有 `AuditTrail`，不负责生命周期。`data_layer` 表示当前 awareness /
+  不持有 `AuditLedger`，不负责生命周期。`data_layer` 表示当前 awareness /
   pipeline concern 的主导语境，不意味着 audit fact 自身看见 graph edge 或 artifact。
 - `subject_selector` 是 selector-shaped record descriptor，用于描述这条 fact 作用于
   哪个 entity record 或 relation record。v0 不引入独立 `AuditSubject` schema，也不额外
@@ -152,43 +141,23 @@ Selector 的落地也应遵循同一原则：selector 先表达 biological subje
 InteractionStore、TaskGraph 或 exporter 转换到 `LogicID`、store row、mask 或训练 ID。
 不要为了某个后端的定位方便，把 storage id 或 graph id 提前提升为 audit subject 的核心语义。
 
-##### **4. Step summary 是用户视角 overview projection**
+##### **4. Step overview 是用户视角 projection，不是稳定 Result**
 
-`AuditStepSummary` 回答的是：“这个用户可理解的 step 整体对数据做了什么？”
+Step overview 回答“这个用户可理解的编排范围整体发生了什么”，但它不是 `AuditStepSummary`
+事实对象，也不属于 StepResult。它由 AuditLedger facts 加必要 run metadata 查询得到。
 
-这是一种 projection，而不是事实层。目标不是让每个 step / component 在流程内永久
-拥有自己的 summary 语义，而是由流程写入 `AuditFact`。`AuditStepSummary` /
-`AuditComponentSummary` 不应作为目标架构继续扩展；默认展示可以之后由流程外、框架内的
-view 机制从 facts 查询得到。
+overview 的 `input_count`、`output_count` 和 `dropped_count` 不能机械求和中间 Component 流量。
+Parallel children 可以按明确 grouping 聚合；Sequential children 应根据 pipeline entrance / exit facts
+或领域 projection recipe 计算，避免把中间流量重复计入用户层总量。
 
-它可以包含多个 component summaries，但顶层 `input_count`、`output_count` 和 `dropped_count` 不总是 component counts 的简单求和。
+Warnings 同样属于 projection / diagnostics evidence；如果 warning 代表稳定的数据处理命运，应由
+owning Component author 对应 AuditFact，而不是塞回旧 summary metadata。
 
-当 component 是平行同构来源时，例如多个 processor 同时执行 `load_records`，默认求和通常合理。
+##### **5. Projection recipe 属于流程外只读查询机制**
 
-当 component 是顺序依赖或紧密互补时，例如：
-
-```text
-TaskRecordPartitioner
-  -> EvaluableLabelSplitter
-  -> BackgroundLeakageFilter
-```
-
-简单求和会把中间流量当成用户层总流量，造成误导。此时 step builder 应显式提供 overview count override，让顶层 count 表达该 step 的主语义，而 component summaries 保留内部流量和责任来源。
-
-##### **5. Step builder 应靠近拥有该语义的 step**
-
-`AuditStepSummary` 不应在业务代码中随意裸构造。Step 可以使用通用模板，也可以使用靠近业务语义的薄 builder，但 builder 应保护公共字段含义。
-
-例如：
-
-- `build_validate_entities_audit_summary(...)` 可以知道 entity validation overview 应表达总输入实体和最终 valid entities。
-- `build_split_records_audit_summary(...)` 可以知道 fold view summary 应表达 sampled input、final train/test view 和 dropped background。
-
-这种 domain-specific builder 是有意设计，不是重复样板。它避免抽象过早膨胀成完整 query DSL，同时让真实 step 的用户视角先稳定下来。
-
-Step summary 可以携带通用 `warnings` 字段，用于记录 step 编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况。
-
-这些 warnings 不是常规业务 drop 通道，不应替代 component summary，也不应自动并入 `drop_reason_counts`。如果某个 warning 长期稳定出现，并且代表可预期的数据处理或筛除逻辑，应优先补上游 validation / processor component，或把该逻辑提升为正式 component。
+业务 Step 不构造 summary builder。框架可以提供靠近领域语义的只读 projection recipe，例如
+entity-validation overview，但 recipe 只查询 AuditLedger，不改变 pipeline 控制流，不追加 facts，
+也不形成第二份事实来源。
 
 ##### **5.1. View recipe 是流程外 projection 机制，可延后实现**
 
@@ -216,8 +185,8 @@ Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健�
 
 因此：
 
-- diagnostics 可以读取 `AuditTrail`、`AuditStepSummary` 和 component summaries。
-- diagnostics pipeline 默认不追加 data-change `AuditStepSummary`。
+- diagnostics 可以读取 `AuditLedger`、`AuditFact` 和已有只读 projections。
+- diagnostics pipeline 不追加 data-change `AuditFact`。
 - diagnostics 自身运行信息应进入 diagnostics report metadata，而不是混入 data compilation audit。
 
 #### **非目标 (Non-Goals)**
@@ -225,33 +194,31 @@ Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健�
 本 ADR 不要求立即实现完整 `AuditView` / query API、`AuditFact` store、
 声明式 audit projection DSL、全局 event ontology、统一 result base class、artifact join，
 或完整 built-in recipe 注册系统。`AuditTrail` / `AuditStepSummary` /
-`AuditComponentSummary` 的迁移可以在 fact layer 落地时一并处理，但它们不作为长期兼容名。
+`AuditComponentSummary` / `DropEvent` / `AuditCollector` 已删除，不作为长期兼容名。
 
-当前策略是先让真实 step 的 overview projection 稳定，同时避免把细颗粒度事实
-永久压进 summary 顶层 schema。等 `validate_entities`、`split_records` 等真实
-step 的查询需求稳定后，再抽正式 view recipe 执行层。
+当前策略是先让真实 Component facts 和少量只读 overview query 稳定。等真实查询需求稳定后，
+再抽正式 view recipe 执行层。
 
 #### **后果 (Consequences)**
 
 **正面影响：**
 
-- 审计所有权清晰：run orchestrator 管 trail，step 管 overview，component 管当前责任来源接口和未来细颗粒度 facts。
+- 审计所有权清晰：run orchestrator 管 AuditLedger，Component author facts，Step 只编排 append point，
+  overview 由流程外 query / projection 生成。
 - Sequential component 的中间流量不会污染用户层 step count。
 - Diagnostics 与 audit 分离，减少报告层和编译层互相写状态。
 - 未来可以基于 `AuditFact` 的 context、subject selector、event type、
   component-scoped event code / condition code 和 detail 做结构化查询。
-- Summary 的长期身份更清楚：它不是流程内事实层；旧 summary 类型应迁移为 facts 后的
-  query / projection 结果，或直接废除。
+- Summary 的长期身份更清楚：它不是流程内事实层；旧 summary 类型已经删除，展示由 facts 后的
+  query / projection 生成。
 - 默认展示能力未来可以作为 built-in `AuditViewRecipe` 演进，但 v0 不需要先实现 recipe。
 
 **负面影响/权衡：**
 
-- 每个复杂 step 可能需要一个靠近业务语义的 summary builder。
+- 复杂 overview 可能需要一个靠近领域语义的 projection recipe。
 - Step overview count 与 component count 不一定相等，文档和测试必须明确这种差异是设计行为。
-- 暂不引入完整 query DSL，意味着短期内部分 projection 逻辑会保留在具体 step
-  builder 中；但这些 builder 不应成为长期事实层。
-- 旧代码名可能在迁移期间短暂存在；文档和迁移计划需要明确它们是待废除的过渡结构，
-  不是长期兼容层。
+- 暂不引入完整 query DSL，意味着短期内部分 projection 逻辑会保留在框架 query helper 中；
+  这些 helper 不成为长期事实层。
 
 #### **关联文档**
 

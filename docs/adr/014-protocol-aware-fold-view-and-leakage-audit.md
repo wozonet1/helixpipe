@@ -8,7 +8,11 @@
 > 语义、fold 是 View 维度、当前不可见不等于物理事实无效的结论继续有效。第 2、3 节中
 > `TaskRecordPartitioner -> EvaluableLabelSplitter -> BackgroundLeakageFilter` 的拆分记录
 > 了当时实现，不再作为未来 component 边界。ADR-019 将 fold 角色与可见性收束为一个完整
-> 动作，由不可变 `GraphViewDefinition` 表达全局有条件读，FoldPlan 只负责命名与约束。
+> 动作，由 per-fold PipelineComputation 绑定不可变 `GraphViewDefinition`；FoldPlan 只在这些
+> children 成立后以 keyed parallel hub 组织它们。
+>
+> **2026-07-17 补充：** fold-hidden FrozenResearchGraph facts 属于 task visibility，不产生 drop
+> AuditFact；原因进入 per-fold manifest / provenance / Metrics。
 
 #### **背景 (Context)**
 
@@ -92,13 +96,18 @@ TaskRecordPartitioner
 
 Background edges 不是简单的训练集补充。它们会进入 train graph 或 message passing context，因此在 cold-start protocol 下必须服从 leakage policy。
 
-当 strict cold-start 要求隐藏 cold-start entities 时，任何连接 cold-start entity 的 background edge 都不应进入 train graph。被阻断的边应以稳定 reason code 审计，例如：
+当 strict cold-start 要求隐藏 cold-start entities 时，任何连接 cold-start entity 的 background edge
+都不应进入 train-visible QueryView。被阻断、masked 或 assigned 到其他用途的关系仍是有效的
+FrozenResearchGraph fact，不产生 drop AuditFact。其 visibility reason 应进入 per-fold
+PipelineResult manifest / provenance，并可由只读 Metric / Diagnostics 查询，例如：
 
 ```text
 leaky_background_edge
 ```
 
-这类 drop 不表示 physical graph 中的 relation fact 无效；它只表示该 fact 在当前 fold view 中不可见。
+`leaky_background_edge` 在这里是 task visibility reason，不是 compilation drop reason。只有 source
+record 在 biology -> graph compilation 中未能成为 PhysicalGraph fact 时，才由 Component-authored
+AuditFact 解释其缺席。
 
 ##### **5. Seed 应记录为 fold view 条件**
 
@@ -120,13 +129,15 @@ leaky_background_edge
 **正面影响：**
 
 - DTI benchmark 的 split / fold / leakage 语义集中在 HelixPipe，减少 baseline adapter 漂移。
-- Fold view 可以被 audit、diagnostics 和未来 `GraphViewDelta` 查询统一识别。
+- Fold view 可以被 manifest / provenance、diagnostics 和未来 `GraphViewDelta` 查询统一识别。
 - Background leakage policy 成为可解释实验条件，而不是隐藏在 split 脚本中的过滤细节。
-- 当前 fold view 中“不可见不等于无效”的规则被固定为 leakage audit 语义，并与 `ADR-015` 的 graph-view 总边界保持一致。
+- 当前 fold view 中“不可见不等于无效”的规则被固定为 task visibility 语义，并与 `ADR-015`
+  的 graph-view 总边界保持一致。
 
 **负面影响/权衡：**
 
-- Task graph split 比普通 train/test split 更复杂，需要保留 view metadata 和 component summaries。
+- Task graph split 比普通 train/test split 更复杂，需要保留 view metadata、provenance 和可查询
+  Metric evidence。
 - Baseline 适配需要遵守外部 fold 输入契约，不能简单复用 baseline 原始内部 split。
 - Augmentation 进入模型可见图前需要额外 materialization policy，短期会增加实现步骤。
 

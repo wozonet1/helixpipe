@@ -59,7 +59,7 @@ helixpipe/
 
 `data_processing/services/` 不是单一抽象层。这里会同时出现 `Core Object`、`Capability` 和 `Component`；三者的术语定义以 `docs/glossary.md` 为准。
 
-- `Core Object`：长生命周期、持有状态或身份映射的共享对象，例如 `IDMapper`、`InteractionStore`、`SelectorExecutor`、`StructureProvider`。它们通常是 component / step 的依赖或产物，不默认生成 component summary。
+- `Core Object`：长生命周期、持有状态或身份映射的共享对象，例如 `IDMapper`、`InteractionStore`、`SelectorExecutor`、`StructureProvider`。它们通常是 component / step 的依赖或产物，不默认 author `AuditFact`。
 - `Capability`：可复用的底层能力，例如分子属性计算、SMILES / protein sequence 验证、UniProt accession 格式检查、graph context 转换。它们供 component 调用，默认不承担 audit 责任。
 - `Component`：面向一个完整动作责任来源的业务处理单元，例如 `MoleculeEntityValidator`、
   `ProteinEntityValidator`，以及未来统一拥有 fold 角色与可见性分配的动作组件。从这一层开始
@@ -67,7 +67,12 @@ helixpipe/
 
 `datasets/Processor` 语义上也是 component：它负责 source ingestion，把外部 raw source 转成 canonical records，仍处在 record / 生物语义视角内，应该可审计。它之所以可以独立成 ingestion / source-facing 区域，是因为用户更可能直接新增或修改 processor，并且 processor 需要面对外部 schema、provenance 和数据源版本。
 
-`exporters/` 与 data compilation component 不同。Exporter 是外部接口 / artifact adapter，负责把已经确定的 split、node mapping、label、graph 和 manifest 翻译成 baseline 或下游格式。它可以记录 export manifest 和 artifact metadata，但默认不追加 data-change audit step；record 为什么被保留或丢弃，应由 processor、validator、resolver、splitter 或 sampler 的 audit 解释。
+`exporters/` 与 data compilation component 不同。Exporter 是外部接口 / artifact adapter，负责把
+已经确定的 split、node mapping、label、graph 和 manifest 翻译成 baseline 或下游格式。它可以
+记录 export manifest 和 artifact metadata，但默认不追加 data-change AuditFact。source record 若被
+data-affecting processor、validator、resolver 或 sampler 真正排除或改变，由 owning Component
+author AuditFact；正常 research-scope selection 和 fold visibility 进入 manifest / provenance /
+Metrics，不由 exporter 或 splitter 伪装成 drop audit。
 
 当前第一阶段先收拢 entity validation 相关文件：
 
@@ -116,7 +121,7 @@ Baseline adapter 只做格式翻译。
 
 因此，CV1 / CV2 / CV3、负采样、train / val / test fold、cold-start 泄漏控制、node ID 映射、train graph 与 label edge 分离，都应由 HelixPipe 统一决定和导出。NASNet-DTI、DrugBAN、MolTrans、DeepDTA、iGRLDTI 等 baseline 可以拥有各自的文件布局，但它们应消费同一套 split manifest、fold identity、negative pool 和 node mapping。
 
-Exporter 默认不是 data compilation audit component。到 exporter 阶段时，数据已经从 record / graph compilation 视角进入训练数据或外部接口视角；如果 exporter 发现 schema 或文件格式问题，应记录为 export metadata / manifest validation，而不是通过 `AuditComponentSummary` 重新解释 record 生命周期。
+Exporter 默认不是 data compilation audit component。到 exporter 阶段时，数据已经从 record / graph compilation 视角进入训练数据或外部接口视角；如果 exporter 发现 schema 或文件格式问题，应记录为 export metadata / manifest validation，而不是追加 data-change `AuditFact` 重新解释 record 生命周期。
 
 长期目录可以演进为：
 
@@ -141,8 +146,8 @@ Entity + RelationRecord
   -> audit-heavy compilation
   -> canonical entity identity + resolved edge view
   -> PhysicalGraph
-  -> optional AugmentedGraph
-  -> TaskGraph
+  -> FrozenResearchGraph (base facts + eligible augmentation layers)
+  -> per-fold TaskGraph
 ```
 
 核心对象含义如下：
@@ -150,7 +155,8 @@ Entity + RelationRecord
 - `RelationRecord`：数据事实层。它记录某个数据源或派生函数给出的关系事实，包含两端 ID、两端类型、`BaseRelation`、`source_dataset`、`raw_score` 等信息。
 - `ResolvedEdge`：物理图语义层。它在 relation record 基础上增加 canonical identity / graph-facing node ID、`EdgeType`、方向、归一化策略和标准化 `score`。
 - `PhysicalGraph`：finalized 物理图资产。进入该图的 node / edge 不应再被质量过滤或语义丢弃。
-- `AugmentedGraph`：在 physical graph 基础上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
+- `FrozenResearchGraph`：经候选、增强感知检查和选择后冻结的共同研究 population；它保存可供
+  View 选择显示的 task-independent augmentation layers，但不要求额外的 Augmentation Pipeline。
 - `TaskEdge`：任务语义层。它在 resolved edge 基础上增加 fold、split、usage role、label、negative sampling 等任务信息。
 
 `Entity -> canonical identity / graph node role` 与 `RelationRecord -> ResolvedEdge` 是平行但不完全对称的场域转换：
@@ -172,7 +178,9 @@ pipeline_step = resolve_edges
 component = EdgeResolver
 ```
 
-原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的记录应进入 audit sidecar，而不是让失败数据继续污染主数据流。主流程只把仍可继续构图的数据传入下一阶段；每个会导致 drop 或改变研究对象集合的 step 应把被过滤或丢弃的数据汇总成 audit summary、可选 samples 或可选 full dump，然后从主路径移除。
+原则上，边信息应该单向增量，不应无声丢弃。没有进入下一阶段的 source record 不应继续污染
+主数据流；owning Component 应为其返回 record-level `AuditFact`，并按需提供 rejected payload
+binding / full dump。Counts、samples 和 overview 由 ledger projection 得到，Step 不构造 summary。
 
 长期建议为 `RelationRecord` 增加稳定的 `record_id`，让一条关系记录能跨阶段追踪：
 
@@ -184,9 +192,9 @@ record_id -> resolved edge -> augmented edge / task edge / label / exported edge
 
 当前实现中，部分 edge routing 逻辑仍在 `GraphBuilder` 内。长期目标是抽出共享的 `EdgeResolver`，让 diagnostics、GraphBuilder 和 exporter 使用同一套 `RelationRecord -> ResolvedEdge` 语义。
 
-Physical graph finalization 后应保持事实集合稳定。后续步骤可以：
+Physical graph finalization 后应保持事实有效性稳定。后续步骤可以：
 
-- 添加派生/辅助边，形成 `AugmentedGraph`。
+- sample / select / freeze 研究范围，并在冻结产物中保存合格的 augmentation layers。
 - split、mask、sample、assign role、generate label。
 - 生成 task view 或 export view。
 
@@ -228,7 +236,7 @@ helixpipe/pipelines/
 
 仓库仍处于内部开发阶段，因此不保留旧顶层 pipeline re-export，也不保留旧的 `compilation/physical_graph_pipeline.py`、`compilation/physical_graph_audit.py`、`compilation/validate_entities_step.py`、`compilation/task_graph_pipeline.py` 或 `compilation/task_graph_audit.py` 兼容入口。新代码应直接导入当前分层路径，例如 `helixpipe.pipelines.compilation`、`helixpipe.pipelines.compilation.physical_graph`、`helixpipe.pipelines.compilation.task_graph` 或 `helixpipe.pipelines.diagnostics`。
 
-`compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是观察流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditLedger`，通常不应追加 data-change audit facts。
+`compilation` pipeline 是数据编译流程：它可以产生新的 graph、feature、task、label、export artifact，也可以改变研究对象集合。`diagnostics` pipeline 是以 QueryView / Metric 为主体并最终停在观察结果的流程：它消费已有图产物、`DiagnosticContext` 和可选 `AuditLedger`，不推进主干，也不追加 data-change audit facts。若 Component 消费 MetricComputation 并改变数据世界，该 Metric 是 policy evidence，这段流程属于 Component action 而不是 diagnostics pipeline。
 
 `physical_graph`、`augmented_graph`、`task_graph`、`feature` 不再作为通用架构层级里的 `stage` 概念使用。它们应按语境理解为 data layer、artifact layer、diagnostics target 或 pipeline family，不等于唯一固定流程。
 
@@ -244,23 +252,36 @@ helixpipe/pipelines/
 
 - `main_pipeline` / run orchestrator 创建或接收 run-level `AuditLedger`。
 - 会追加 data-change facts 的 compilation pipeline 接收可选 `audit_ledger` 参数；如果未传入，说明该 pipeline 被 standalone 调用，可以创建本地 ledger 并返回。
-- pipeline 可以追加 `AuditFact`，但 component/service 不应持有 `AuditLedger`。
+- pipeline 在自己的 append points 把 Component 返回的 `AuditFact` 追加到 ledger；
+  Component/service 不应持有 `AuditLedger`，Pipeline 也不替 Component 创作业务事实。
 - pipeline 可以创建 `AuditPipelineContext(data_layer=...)` 并派生 step context；step 再派生 component context。context 只自动填充公共坐标字段，不替代 component 的业务判断。
 - `AuditLedger`、`AuditFact`、`AuditEvent`、selector、view metadata 和 result 字段契约的语义规则以 `docs/glossary.md` 为准；
   跨 ADR 反复出现的边界原则以 `docs/design_principles.md` 为准；本文件只说明代码放置和所有权。
 - `data_processing/services/` 是可复用数据处理能力层，也是 audit component 的主要落点；但并非所有 service 都是 component。`InteractionStore`、`IDMapper`、`SelectorExecutor` 这类基础对象通常是 component dependency，不默认生成 audit facts。
 - component/service 文件优先使用能够表达完整动作责任的名词命名；pipeline step 使用动词式
-  命名，例如 `split_records`。当一个 step 需要多个真实语义 component 时，由 step 显式编排
-  它们的 result 和上下文传递；不能只因查询在代码中连续执行就拆成多个 component。
+  命名，例如 `split_records`。最内层同一 Step 直接拥有的多个 Components 必须互不依赖；
+  若存在结果或上下文的因果传递，应拆成有先后的嵌套 Steps / SequentialComputationHub，或合并
+  回同一个 Component。不能只因查询在代码中连续执行就拆成多个 component。
 - 具体 step builder 应靠近拥有该语义的 pipeline step。例如
   `pipelines/compilation/task_graph/split_records_step.py` 当前仍知道旧的三个 split 对象；未来
-  它应消费外部协议展开后的 FoldPlan，并把相互约束的 `GraphViewDefinition` 交给统一动作执行。
-- pipeline step 应被视为微型编排器：它对应一个独立动作，负责调用 component/service、接收业务输出和 audit facts / result metadata，再把结果交回上层 pipeline。`main_pipeline` 应主要编排 step，而不是长期承载每个 step 的内部执行细节。
+  它应消费外部协议展开后的 split / visibility policy；若协议必须一次全局求解，再建立共享
+  SplitAssignmentComputation。随后由同一个 FoldTaskGraphPipelineDefinition 按 fold_key 产生独立
+  per-fold computations。FoldPlan
+  只在之后以 keyed parallel hub 组织这些 children，不是 split action 的输入。
+- pipeline step 应被视为可递归嵌套的局部编排器：它围绕一个 local aspect / audit question
+  组织无相互依赖的 Components 或其他 Steps，并把临时业务值和 audit facts 交回父级编排器。
+  Step 不拥有稳定 ResultBundle 或独立复现身份；`main_pipeline` 不应长期承载内部 Component 细节。
 - pipeline step 可以是纯函数式 helper，也可以是有状态对象。简单 step 不需要强制 class 化；
   需要持有 iterator、cache、component 实例或生命周期 guard 的 step 可以做成薄对象。step
   state 属于局部编排状态，不应上升为全局 pipeline state；当前
   `EvaluableLabelSplitter` iterator 只是待迁移实现，不再定义长期 FoldPlan 生命周期。
-- step/component result 应使用 `data` / `audit_facts` 字段契约；`data` 的具体形状由拥有该语义的 step/component 自己定义。
+- ComponentResultBundle 应联合保存或解析 `data`、`audit_facts`、provenance 与必要统计，并由
+  ComponentComputationID 索引。Step 可以使用临时执行返回值，但不建立稳定 result 契约。
+  PipelineResultBundle 由 PipelineComputationID 索引，负责完整逻辑 checkpoint 的物理绑定与读取；
+  下游依赖只引用 producer ComputationID 或 thin ComputationHubID，不引用 ResultBundle。
+- PipelineDefinition 应把 Step nesting 规范化为 Component / ComputationHub DAG。Parallel hub 表达
+  keyed independent siblings，Sequential hub 表达 causal mainline；二者不执行，也没有 ResultBundle。
+  `GraphViewDefinition` 始终是只读 QueryView，不直接推进主干。
 - diagnostics pipeline 默认消费既定 artifact 和可选 `AuditLedger` projection，不生产 data-change audit facts；若未来需要 diagnostics 自身运行日志，应放在 report metadata 或 diagnostics run metadata，而不是 data compilation audit。
 
 ### `diagnostics`
@@ -282,15 +303,18 @@ helixpipe/diagnostics/
 
 diagnostics 与 audit 的职责应分开：
 
-- audit：记录数据编译、增强和切分过程中的 record-level facts，并由 projection 生成 overview。
-- diagnostics：对确定图产物计算 metrics，并通过 warning metric 给出潜在问题提示。
+- audit：记录 biology -> graph 编译以及真正创建、改变或排除 graph/task facts 的 owning
+  Component 行为，并由 projection 生成 overview。正常 research-scope selection 与 fold
+  visibility 进入 manifest / provenance / Metrics，不写成 data-change AuditFact。
+- Metric：对确定图产物提供可复用的只读计算机械能力。
+- diagnostics：组织 QueryView、MetricResult 和 warning evidence，并最终停在观察结果。
 
 当前 MVP 不需要一次性实现独立 checks 系统；warning rule 可以先作为普通 metric 实现，并通过 `MetricResult.warnings` / `severity` 表达。
 
 audit 的命名应避免和 diagnostics target 混淆：
 
 - `data_layer`：审计所处的数据语义层，例如 `relation_record`、`graph_augmentation`、`task_graph`。
-- `pipeline_step`：主流水线中的审计汇总动作，例如 `load_records`、`validate_entities`、`resolve_edges`、`split_records`。
+- `pipeline_step`：AuditFact 的编排坐标，例如 `load_records`、`validate_entities`、`resolve_edges`。
 - `component`：具体执行者，例如某个 processor、validator、resolver 或 splitter。
 
 `AuditFact` 是当前主要 audit 单元；它携带 context、subject selector、event 和 metadata，便于未来树状展示、扁平表导出或 SQL-backed query。
@@ -321,10 +345,14 @@ diagnostics 应面向确定图产物，而不是强行对每个中间数据阶�
 
 - RelationRecord / Entity 编译过程：主要由 audit 解释，不默认作为 diagnostics target。
 - PhysicalGraph：核心 diagnostics target，负责解释 finalized 物理图是什么样，例如 edge_type 分布、节点/边规模、连通性、度分布、hub、isolated node、score 分布、数据源到 edge_type 的贡献。
-- AugmentedGraph：可选 diagnostics target。当派生边、相似性边或辅助边显著改变图结构时，检查增强边是否压倒物理事实、degree 是否爆炸、component 是否异常连通。
+- FrozenResearchGraph augmented-visible branch：可选 diagnostics target。当派生边、相似性边或
+  辅助边显著改变图结构时，检查增强边是否压倒基础事实、degree 是否爆炸、component 是否异常连通。
 - TaskGraph：任务 diagnostics target。它做 split、fold 和 label 相关检查，例如泄漏、cold-start、正负样本比例、fold 分布稳定性、辅助边是否跨 split 引入信息泄漏。
 
-不是每个 pipeline step 都必须产生重 audit。原则是：会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 step 应产生 audit summary。feature extraction 这类不改变 physical facts 的步骤可以只记录 coverage summary 或 artifact metadata。
+不是每个 pipeline step 都必须产生 AuditFact。真正处理 source records 或创建、改变 graph/task
+facts 的 owning Component author record-level facts；Pipeline 只负责 append points。只读范围选择、
+fold visibility、feature coverage 或运行统计进入 manifest / provenance / Metrics，并按需由
+projection 形成 counts 或 overview。
 
 ---
 
@@ -363,7 +391,8 @@ conf/
 
 - DTI 应作为一个 reference recipe，而不是写死在框架核心里。
 - Processor、Validator、Diagnostic Metric、Exporter、Task Spec 都应该逐渐成为清晰的扩展点。
-- Filter rule、Normalizer、EdgeResolver 和 DiagnosticPack 也应该逐渐成为清晰的扩展点，并能注册结构化 `drop_reason` / `DropEvent` 元信息。
+- Filter rule、Normalizer 和 EdgeResolver 也应该逐渐成为清晰的扩展点，并能声明稳定 event code、
+  condition code 与 `AuditFact.detail` schema；DiagnosticPack 则注册只读 Metrics，不 author AuditFact。
 - 当前 `StructureProvider` 应理解为 DTI-specific enrichment provider。长期应抽象为可注册的 Entity Enrichment Provider，让用户能接入自己的外部 API、本地数据库或属性补全脚本。
 - 配置应该表达“用户想要什么图”，核心代码负责稳定地把它编译出来。
 

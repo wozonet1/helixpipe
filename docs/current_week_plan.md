@@ -1,5 +1,85 @@
 # HelixPipe 当前执行计划
 
+> 更新时间：2026-07-17。独立架构审查发现的身份、Definition binding、Step causality、fold metric
+> binding、repair ownership、fold visibility Audit 和旧 summary 主线冲突已经纳入当前修订。
+
+## 2026-07-17 独立审查与 ADR-020
+
+新增 ADR-020 正式拥有 Computation identity、ComputationHub、Result / Artifact binding、lazy logical
+hashing、Pipeline checkpoint 与块状复用规则。逻辑依赖节点明确为 producer ComputationID 或
+non-executing ComputationHubID；FoldPlanID 是 ParallelComputationHubID 的领域化形式。Result、
+Artifact、manifest、checkpoint 和 checksum 不形成第二套科研依赖身份。
+
+本轮同时统一：GraphViewDefinition 只保存可复用规则，具体 GraphViewComputation 绑定上游数据
+世界；同一 Step 的直接 Components 互不依赖；SplitAssignmentComputation 仅在必须全局求解时
+建立；cross-fold diagnostics binder 先展开 FoldPlan，再把 per-fold QueryView ComputationIDs 绑定
+给不认识 FoldPlan 的 Metric；repair/prune 必须由 owning Component 消费 MetricComputation 后推进
+主干；fold-hidden valid facts 不写成 drop AuditFact；旧 Audit summary/trail/collector 模型只保留
+历史说明，当前与 roadmap 均统一为 AuditLedger + component-authored AuditFact + projection。
+
+第二轮独立复审又清理了五个局部残留：执行与物化主体固定为 GraphViewComputation；View 身份
+同时包含 Data producer 与 Sequential Context Hub；producer manifest / RepairPlan 不反向保存
+后置 Diagnostics；fold visibility 不回写 AuditFact；现行文档不再让 Step 或旧 summary 承担事实
+产出。三个非阻塞旧表述也已同步修正。
+
+第三轮复审继续清理三个正式文档残留：ADR-018 不再执行 Definition；DiagnosticsSnapshot /
+report manifest / run index 单向引用 producer 与 MetricResults，producer manifest 不回写后置
+诊断；MetricDefinition 只声明所需 View rules，而 MetricComputation 的依赖固定为已绑定 QueryView
+ComputationIDs。Working notes 的 Data / Context 双槽位和 Component policy-evidence 用词也同步
+修正。
+
+下一步只剩最终 diff 审查和 docs checkpoint 提交；最终 class/API/schema、delta run、backend 与
+diagnostics 指标仍按 ADR / working notes 明确延后。
+
+> 更新时间：2026-07-16。以下 ComputationHub、Pipeline / fold 与 augmentation visibility 结论
+> 覆盖 2026-07-15 小节中旧的 `GraphComposition + augmentation_overlays` 表述。
+
+## 2026-07-16 依赖 hub、Pipeline 与 fold 主干 checkpoint
+
+当前已把此前暂称 Plan / Composition 的 thin 依赖对象收敛为一个 ComputationHub 对象族，但必须
+保留两种关系：ParallelComputationHub 用稳定 keyed mapping 组织互不依赖、合并兼容的 children，
+成员顺序不进入身份；SequentialComputationHub 记录有因果先后的主干推进，顺序进入身份。Hub 不
+执行、不物化数据、没有 ResultBundle。旧 `GraphComposition` / `CompilationComposition` 是时序
+hub 角色的工作名称，最终 class / API 仍延后。
+
+PipelineDefinition 把任意 Step 嵌套规范化为 Component / Hub DAG；Step 名称、嵌套和展示顺序不
+进入身份。PipelineComputation 由完整内部 DAG 确定，不再重复散列 final semantic composition。
+一个 Pipeline 产生一个主要自洽 artifact，Audit、provenance、manifest 和 storage bindings 是
+PipelineResult 的读取面，不是下游依赖节点。
+
+图实验主干现收敛为：
+
+```text
+PhysicalGraph Pipeline
+  -> FrozenResearchGraph Pipeline
+      -> FoldTaskGraph PipelineComputation[fold_key]
+```
+
+sample / select / freeze 在 split 之前完成，所有 folds 共享同一个 FrozenResearchGraph。同一个
+FoldTaskGraphPipelineDefinition 按 fold_key 产生多个可独立 checkpoint / 恢复的 computations；
+FoldPlan 只是 `{fold_key: PipelineComputationID}` parallel hub，不是 Pipeline、Result 或 child 的
+依赖。跨 fold diagnostics binder 先把 FoldPlan 展开为明确的 per-fold QueryView ComputationIDs，
+再绑定给不认识 FoldPlan 的 Metric；当前汇总最终停在观察结果，因此属于 Diagnostics workflow。
+
+研究子图选择必须看见 task-independent augmentation 条件，因此对应 layers 随
+FrozenResearchGraph 的自洽产物保存。base-visible / augmented-visible 是同源 sibling branches，
+由 GraphViewDefinition 控制，不要求独立的通用 Augmentation Pipeline；fold-specific 或 leakage-
+constrained augmentation 留在 per-fold Pipeline 内作为 task-local delta。
+
+GraphViewDefinition 始终产生只读 QueryView，不更新主干。Metric 是只读计算机械能力；只有以
+QueryView / Metric 为主体并最终停在观察结果的组合才是 Diagnostics。MetricComputation 可以成为
+Component 的 policy evidence，但只有完整 ComponentComputation 能推进 sequential hub。除 augmentation fork
+外，同一可比较 graph layer 上的主干范围只能保持或收紧。这是架构不变量，不新增通用
+ScopeTransition action。
+
+Audit、research-scope selection 与 fold visibility 必须分层：编译中被排除的 record 进入 Audit，
+且从未成为 PhysicalGraph fact；未选研究子图的 valid physical facts 仍可被其他研究选择；fold 中
+隐藏的 frozen facts 仍是共同研究事实。后两者不写成 drop AuditFact，其依据保存在 result manifest、
+provenance 或 diagnostics。
+
+下一步是在提交本轮 docs checkpoint 前做一次术语一致性检查；实现接口、最终 class 名和具体图
+diagnostics 问题仍未开启。
+
 > 更新时间：2026-07-15。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
 > 是当前优先级。旧内容仅在不与覆盖说明、ADR-018 和 ADR-019 冲突时继续有效。
 
@@ -8,30 +88,44 @@
 当前已确定：HelixPipe 保证对用户明确交付输入的 deterministic compilation、Audit 和 exact
 Computation reuse，不负责替用户保存、版本治理或判断不同 source files 是否属于同一科研实验。
 只有没有框架内 producer 的 `SourceSnapshotID` 按实际内容建立根身份；之后的 AuditLedger、
-IdentitySpace、GraphUniverse、View 和 MetricResult 都通过 producer Computation 加命名输出
-取得科研身份。resolver 将 ResultRef 解析到 backend handles；payload checksum 只用于完整性、
+IdentitySpace、GraphUniverse、View 和 MetricResult 都通过 producer Computation 取得科研身份。
+下游逻辑依赖只引用 producer ComputationID 或 thin ComputationHubID；resolver 通过
+`ComputationID -> ResultRecord` 取得 backend
+handles、checkpoint 和用户可读结果面。Result 不形成第二套依赖身份；payload checksum 只用于完整性、
 确定性检查和可选物理去重。不同 CompilationComputation 即使产生相同 payload，也不能因此
 自动合并 Audit、provenance 或实验身份。
 
 Audit 不再建立独立 `AuditFactSetID`。每个 component computation 联合产生 data output、audit
 segment、provenance 与必要统计，复用以整个 compilation 或 component result bundle 为单位；
-因果编排顺序进入 Computation DAG，物理执行顺序不进入身份。未来可以提供指定 base run 的增量
-比较运行，复用相同前缀并重跑变化后缀，但它不是当前主要实现目标；base run 只是执行提示，
-增量结果必须与完整重跑语义等价。
+这里的 bundle 是与可整体跳过执行相对应的计算块，不是任意内容分块：单条 fact 只有执行后才能
+比较，主要只能节省存储；component key 可在执行前由依赖算出，才能真正跳过计算。因果编排顺序
+进入 Computation DAG，物理执行顺序不进入身份。未来可以提供指定 base run 的增量比较运行，
+复用相同前缀并重跑变化后缀，但它不是当前主要实现目标；base run 只是执行提示，增量结果必须
+与完整重跑语义等价。
 
-图实验主干由 compile、selected research-scope freeze 与 augmentation delta 组成，并收敛为
-不物化数据的不可变 `GraphComposition`：`physical_graph + optional research_scope +
-augmentation_overlays`。普通 View、Metric、diagnostics、summary 和 export 是从该主干分叉的
-叶子 Computation；checkpoint 只为既有 logical ID 提供可恢复物理绑定。这里的主干表示后续
-图读取世界的有效依赖，不是写入序列：只有 compile 与 augment 在语义上写 graph facts，freeze
-虽只读但因后续依赖而进入主干，临时或未采用的旁支写入不进入后续组合。
+图实验主干由 Component Computations 与 SequentialComputationHub 表达；并行 children 由
+ParallelComputationHub 表达。此前固定字段的 `GraphComposition` / `CompilationComposition` 已被
+ADR-020 的通用 Hub 模型取代。普通 QueryView 与 Metric 保持只读；停在观察结果的组合形成
+Diagnostics，被 Component 消费的 Metric 则是 policy evidence。summary 和 export 是结果投影；
+checkpoint 只为既有 PipelineComputationID 提供可恢复物理绑定。
 
-下一步依次敲定：
+当前又把这套图侧方法上提为横切的 computation-aware 依赖意识：每个 Computation 都拆为
+Data、完整 Action / Policy、thin Context / ComputationHub 与影响行为的其他条件。编译侧的
+Component 是可能改变数据的最小可审计 Computation，以 SourceSnapshot 为 Data、此前的
+SequentialComputationHub 为 Context；图侧 View 则绑定上游 producer / Hub，形成只读
+Computation。它不是新的 pipeline 阶段，而是统一 policy-execution 分离、身份、失效与重放的
+架构方法。SourceSnapshot 改变时默认重算相关 component；跨 snapshot 局部复用留给未来能够
+证明与完整重放等价的 delta run。
 
-1. component result bundle、AuditFact context、audit segment 与 run envelope 的最终 schema；
-2. `SourceSnapshotID` 精确覆盖哪些输入事实；
-3. 清理 ADR-013 / ADR-019 的旧 AuditFactSet / ViewResult / ViewArtifact 身份表述，并把 Computation / GraphComposition
-   提炼为新的 identity ADR。
+Step 现收敛为可递归嵌套的内部组合编排器，不提供稳定 ResultBundle 或独立复现边界；不改变真实
+依赖的重命名、重分组和嵌套调整不应改变科研身份。Pipeline 则是产生自洽完整产物与逻辑全量
+checkpoint 的根级组合 Computation。下一个 Pipeline 只引用上一个 PipelineComputationID，内部
+Step / Component DAG 被封装但仍可通过 ComputationRecord 下钻。Component 与 Pipeline 的 Result
+都属于执行后储存和读取层，而不是 Computation DAG 的节点。
+
+这一身份主线已经由 ADR-020 正式拥有。ResultBundle、AuditFact context、audit segment、run
+envelope 与 SourceSnapshot 多文件 schema 继续延后；当前下一步是完成跨文档一致性审查并提交
+docs checkpoint。
 
 ## 2026-07-14 图诊断设计 checkpoint
 
@@ -48,16 +142,15 @@ augmentation_overlays`。普通 View、Metric、diagnostics、summary 和 export
   承担不同职责，不再使用模糊的单一 `metric_id` / `view_id` / `fold_id` 解释所有身份；
 - View 是绑定 GraphUniverse、GraphViewDefinition、semantic config 与必要实现条件的核心
   Computation，不依赖 FoldPlan 或物理执行 / 储存；
-- FoldPlan 只组织已经成立的 GraphView Computation；seed policy 先作为独立 config 成立，各
-  fold seed 由 master seed、fold key、random purpose 和版本化固定规则派生；
+- FoldPlan 只组织已经成立的 per-fold PipelineComputation；seed policy 先作为独立 config 成立，
+  各 fold seed 由 master seed、fold key、random purpose 和版本化固定规则派生；
 - 内容寻址采用单向依赖与直接依赖最小化，并遵守“单次内容锚定，之后传递式逻辑寻址”；派生
   View、FoldPlan 和 Metric 不为建立身份而重新扫描或物化大数据；
 - `ComputationID -> ResultRecord` 是结果复用索引；payload checksum 只检查完整性与隐藏的
   非确定性，同一 ComputationID 得到不同结果属于错误。
 
-下次最合适的恢复入口是：确定 HelixPipe 首次数据内容锚定的边界。需要区分外部 source
-snapshot 的入口指纹，以及完成 Audit 保护的 biology -> canonical graph 编译后，框架首次承诺
-内部科研语义身份的 artifact。此问题尚未敲定，不应从本 checkpoint 推导实现。
+这是 2026-07-13 checkpoint 当时留下的恢复入口；首次内容锚定、派生对象 lazy logical hashing
+与 Result 分层后来已经由 ADR-020 固定，不再是当前待定问题。
 
 ## 2026-07-13 架构覆盖说明
 
@@ -71,9 +164,10 @@ snapshot 的入口指纹，以及完成 Audit 保护的 biology -> canonical gra
 4. 用户审查文档并提交当前 docs checkpoint。
 5. 文档确认后，再从 GraphViewDefinition 和 FoldPlan 的最小语义对象开始接口设计。
 
-以下工作继续推迟：
+以下是当时推迟的工作；其中第一项后来已经取消，而不是等待实现：
 
-- `split_records` fold-scoped AuditFact 实现；
+- ~~`split_records` fold-scoped AuditFact 实现~~：已取消；research-scope selection 与 fold
+  visibility 进入 manifest / provenance / Metrics；
 - 旧三个 split 对象的代码迁移；
 - 完整 View DSL 和后端表结构；
 - Processor 的 step/component 化与 source-facing audit。
@@ -83,10 +177,10 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
 
 ---
 
-## 当前上下文
+## 当时上下文（历史快照，已被本文顶部 2026-07-17 状态覆盖）
 
-- 分支：`audit-view`
-- 工作区：`/e/zhucj/helixpipe_all/audit-view`
+- 分支：当时为 `audit-view`
+- 工作区：当时为 `/e/zhucj/helixpipe_all/audit-view`
 - 当前主线：从 entity validation component 化，推进到最小 audit-view API 的需求成型。
 - 近期基线：
   - 旧 `AuditTrail` / `AuditStepSummary` / `AuditComponentSummary` / `DropEvent`
@@ -94,7 +188,7 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
   - `AuditLedger` 是当前 run-level fact container；`AuditFact` 是 component-authored
     record-level evidence。
   - `validate_entities` 已切到 facts / metadata 过渡形态。
-  - `split_records` 的旧 summary audit 已拆除，下一步重做 fold-scoped facts。
+  - `split_records` 的旧 summary audit 已拆除；当时计划重做 fold-scoped facts，此方向后来取消。
   - molecule filtering 已拆成 policy helper、criteria evaluator、record-level facts 三层。
 
 ---
@@ -108,7 +202,8 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
 > facts 投影成 step-level view。
 
 其中 v0 实现优先落在 `validate_entities` / `MoleculePropertyFilterer` 的 facts 闭环；
-`split_records` 的旧 summary 路径已清掉，下一步直接补 fold-scoped facts。
+`split_records` 的旧 summary 路径已清掉。当时计划直接补 fold-scoped facts；后续设计已经确认
+research-scope selection 与 fold visibility 不属于 data-change AuditFact，因此该计划取消。
 
 这意味着接下来一周的重点不是铺开更多 pipeline，而是把一个可审计 view 的最小闭环打实：
 
@@ -126,19 +221,19 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
 
 ### 1. Task graph split audit 样板
 
-状态：旧 summary 样板已清理；待以 facts 重做。
+状态：旧 summary 样板已清理；当时计划以 fold-scoped facts 重做，此方向后来取消。
 
 结论：
 
 - `split_records` 的 component / step 结构仍然成立。
 - 旧 component summary / step summary 不再作为实现主线。
-- 下一步应补 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、
-  `BackgroundLeakageFilter` 的 fold-scoped facts。
+- ~~补 `TaskRecordPartitioner`、`EvaluableLabelSplitter`、`BackgroundLeakageFilter` 的
+  fold-scoped facts~~：已取消。正常 fold visibility 进入 manifest / provenance / Metrics。
 
 后续价值：
 
-- 它是第一个 step overview projection 样板。
-- 后续 view API 需要支持用户从 fold overview 下钻到 component facts。
+- 当时希望把它作为 step overview projection 样板；当前不再以 fold-scoped AuditFact 实现。
+- 后续 View API 从 fold diagnostics 下钻到 per-fold manifest / provenance / Metric evidence。
 
 ### 2. Entity validation component 化
 
@@ -166,7 +261,8 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
 
 - component 是最小 audit 责任单元。
 - step 是本地 pipeline orchestrator，并可产出临时 overview metadata。
-- pipeline 拥有 `AuditLedger` 生命周期和 fact append 点。
+- root run orchestrator 拥有 shared `AuditLedger` 生命周期；Pipeline 拥有本段 fact append points /
+  audit segment，standalone Pipeline 可以创建 local ledger。
 - audit context 只是坐标 helper，不持有运行状态。
 - graph-view 语义已经在 ADR 中明确：task graph 不回写 physical facts，protocol /
   fold-conditioned visibility 应通过 task view / mask / reason 表达。
@@ -174,6 +270,9 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
 ---
 
 ## 2026-07-10 前主目标
+
+> 以下 M1/M2 是旧主线的历史执行计划，不是当前实现指令。旧 summary 迁移已经完成；当前契约以
+> 本文顶部状态、ADR-013 和 ADR-020 为准。
 
 做出一个最小但真实的 audit-view 样板，使用户可以追问：
 
@@ -232,8 +331,8 @@ GraphViewDefinition 最小接口尚未稳定前，不应先给旧 split componen
   - step overview counts
 - 明确 view API 读取的是 `AuditLedger` / audit facts 和必要 run/context metadata，
   而不是重新执行 pipeline。
-- 明确 summary 是待废除的过渡结构；v0 可以先用硬编码 query helper 验证 facts，
-  不急于引入 `AuditViewRecipe` 或 artifact join。
+- 旧计划当时仍把 summary 当作待废除的过渡结构；它现在已经删除。当前查询直接基于 facts，
+  不恢复 summary 兼容层。
 
 验收：
 

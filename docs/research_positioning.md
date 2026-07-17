@@ -47,7 +47,7 @@ HelixPipe 使用“编译器”描述自己，不只是因为 pipeline 会依次
   YAML / preset / Selector / Ontology
         ↓
 规范化的中间表示
-  GraphViewDefinition / FoldPlan / 查询表达式 / 产物身份
+  PipelineDefinition / ComputationHub / GraphViewDefinition / 产物身份
         ↓
 转换动作
   采样 / split / 增强 / 可见性分配 / 修复
@@ -60,16 +60,17 @@ HelixPipe 使用“编译器”描述自己，不只是因为 pipeline 会依次
 ```
 
 这里的“中间表示”指已经脱离用户便利写法、但仍不绑定具体储存和模型格式的核心实验语义。
-外部实验协议、CV preset 和少量布尔开关先被展开为不可变计划。`GraphViewDefinition`
-表示某种特定条件下对研究子图的全局只读定义；FoldPlan 只通过字段名组织并约束多个
-`GraphViewDefinition`。这些定义可以被编译为 SQL、内存表查询或其他后端操作，但后端选择
-不能改变它们的实验含义。
+外部实验协议、CV preset 和少量布尔开关先被展开为不可变 policy 与 PipelineDefinition。
+`GraphViewDefinition` 表示某种特定条件下对研究子图的全局只读定义；同一个 per-fold
+PipelineDefinition 按 fold_key 实例化，FoldPlan 再以稳定 keyed parallel hub 组织已经成立的
+PipelineComputations。这些定义可以被编译为 SQL、内存表查询或其他后端操作，但后端选择不能
+改变它们的实验含义。
 
 这套结构中：
 
 - Registry 和 Ontology 提供字段、类型、词汇、层级和主体身份，作用类似类型与符号系统；
 - Selector 和外部实验协议构成用户可理解的前端语言；
-- GraphViewDefinition、FoldPlan 和查询表达式构成稳定的中间表示；
+- PipelineDefinition、ComputationHub、GraphViewDefinition 和查询表达式构成稳定的中间表示；
 - component 是拥有策略、转换、迭代和写入责任的编译动作；
 - exporter 把已经确定的实验 View 转换成不同模型需要的目标格式；
 - Audit 和 diagnostics 提供科研级的执行诊断、来源解释和产物检查。
@@ -252,7 +253,7 @@ experiment-side explainability。
 - 哪些边是原始事实边，哪些是 `derived_by` 某个 augmentation policy 的增强边。
 - 某条边在当前 fold / protocol 下是否合法可见。
 - 哪些增强候选因 leakage policy 被阻断。
-- pruning 通过什么 diagnostics metric 和 repair reason 改变了模型可见图。
+- pruning Component 消费了哪个 MetricComputation、采用什么 policy 和 repair reason 改变了模型可见图。
 - 某个 source dataset、edge type、node category 对最终 graph view 和预测表现有什么贡献。
 
 因此：
@@ -289,7 +290,8 @@ meta-analysis 样本：
 - 先服务真实 pipeline step，而不是一次性实现完整理想系统。
 - 每个新对象都要明确它是 artifact、diagnostics、repair、delta、task view 还是 exporter adapter。
 - Full graph 作为事实底座，protocol / fold-specific 控制优先通过 view / mask / repair plan 表达。
-- Diagnostics 应成为 graph artifact metadata 和 repair/prune 输入的 SSOT。
+- MetricResult 应成为 graph structure 计算值的 SSOT；Diagnostics 只组织最终观察结果。Repair/prune
+  若改变主干，应由 Component 显式消费 MetricComputation 作为 policy evidence。
 - Exporter 只做训练运行适配，不拥有实验设计。
 
 核心目标始终是：

@@ -4,6 +4,9 @@
 
 **日期：** 2026-07-07
 
+**修订：** 2026-07-17。Diagnostics 被固定为终止于只读观察结果的工作流；若 Component 消费
+MetricComputation 并改变主干，该 metric 是 policy evidence，不是最终 Diagnostics。
+
 #### **背景 (Context)**
 
 HelixPipe 最初从 DTI benchmark 数据处理出发，但当前设计已经超出“把一个固定数据集预处理成某个模型输入”的范畴。`IDMapper`、`InteractionStore`、`node_ontology` / `edge_ontology`、physical graph / task graph、split / leakage policy、baseline exporter 和 `AuditFact` / `AuditLedger` 的演进共同指向一个更底层的问题：
@@ -122,7 +125,11 @@ AuditFact
   + metadata
 ```
 
-其中 context 坐标表达 `data_layer`、`pipeline_step` 和 `component`，view / query / projection 再按这些坐标组织用户想看的解释。例如用户可以查询 `validate_entities` step 的 facts、某个 component 的 dropped records、某个 fold 下 `BackgroundLeakageFilter` 的 blocked edges，或某个 negative sampler 产出的 sample acceptance / rejection evidence。
+其中 context 坐标表达 `data_layer`、`pipeline_step` 和 `component`，view / query / projection 再按
+这些坐标组织用户想看的解释。例如用户可以查询 `validate_entities` step 的 facts、`EdgeResolver`
+未能编译进 PhysicalGraph 的 source relation records，或某个 negative sampler 产出的 sample
+acceptance / rejection evidence。某个 fold 下被 blocked / masked 的有效 frozen edges 不写成
+AuditFact；它们通过 per-fold manifest / provenance 和只读 Metric / Diagnostics 查询。
 
 这种扁平化有三个动机：
 
@@ -139,7 +146,7 @@ HelixPipe 不应试图自动证明某个预训练模型或 embedding 完全没�
 因此，feature visibility 的原则是：
 
 ```text
-user-declared, framework-enforced, audit-recorded
+user-declared, framework-enforced, provenance-recorded
 ```
 
 也就是说，HelixPipe 的责任是提供浅但结构化的追踪和执行边界：
@@ -147,7 +154,7 @@ user-declared, framework-enforced, audit-recorded
 - 记录 feature / embedding 的 source inputs、feature family、模型或资源版本、生成策略和可选风险说明。
 - 允许用户声明 feature 在不同 protocol / fold / cold-start / temporal setting 下的 visibility policy。
 - 在 task graph / export view 构造时执行用户声明的 feature visibility policy。
-- 在 manifest、diagnostics 或 audit view 中记录本轮模型实际可见的 feature artifacts。
+- 在 per-fold manifest / provenance 或 diagnostics 中记录本轮模型实际可见的 feature artifacts。
 - 支持 feature-level ablation 和 `user_review_required` 一类风险标记。
 
 HelixPipe 不应内置一套通用规则来断言 ESM 一定安全、GO feature 一定不安全、或某个 external embedding 必须在某类 split 下被遮蔽。框架应把这些科学判断显式化、可复现化，并在用户声明后负责执行和记录。
@@ -234,7 +241,10 @@ Diagnostics 不应对每个中间数据处理阶段做对称命名。RelationRec
 未来更合理的 diagnostics 分层是从已经确定的图产物或训练产物开始，按 target 和 pack 选择性启用：
 
 - `PhysicalGraphDiagnostics`：核心图结构诊断，解释 finalized physical graph 的节点 / 边规模、edge type 分布、degree、hub、isolated nodes、component、score 分布和 source contribution。这里通常是轻量、事实层结构观察。
-- `AugmentedGraphDiagnostics`：可选增强图诊断。当 PPI、GO、similarity、pathway 或 metapath-derived edges 显著改变图结构时，检查增强资源是否造成 edge explosion、hub broadcast、source dominance 或 component 异常连通。
+- `AugmentedGraphDiagnostics`：这是对 FrozenResearchGraph 中 augmented-visible branch 的可选诊断名称，
+  不暗示独立 Augmentation Pipeline。当 PPI、GO、similarity、pathway 或 metapath-derived edges 显著
+  改变图结构时，检查增强资源是否造成 edge explosion、hub broadcast、source dominance 或
+  component 异常连通。
 - `TaskGraphDiagnostics` / fold-view diagnostics：任务感知诊断，观察 split、fold、label visibility、background visibility、cold-start / leakage policy、message passing graph health 和 shortcut 风险。这一层最接近实验协议和模型可见图。
 - `SamplingDiagnostics`：可选训练样本产物诊断。Negative sampling 本身仍是 component / step，并通过 `AuditFact` 记录样本来源、accept / reject reason、evidence 和 policy；采样完成后的 diagnostics 只观察正负样本分布、conflict、false-negative risk、degree / entity coverage 和 source balance。
 - `ContextGraphDiagnostics` / `SubgraphArtifactDiagnostics`：可选模型上下文产物诊断。它观察 sampled subgraph、pair context graph、retrieved context 或 exporter-specific model graph 的 size budget、relation budget、anchor connectivity、hub dominance 和 visibility 合规性。
@@ -255,7 +265,11 @@ context budgeting:
   对模型子图或检索上下文的节点、边、关系和 hub 预算做约束
 ```
 
-这些动作可以由 component / policy / sampler 执行并产出 audit facts；diagnostics 则观察动作之后的 artifact 是否健康。尤其是 negative sampling 和 model subgraph 阶段，不应通过事后隐式 prune 修补不健康对象，而应通过 recipe / policy 约束生成过程，再由 diagnostics 决定 pass、warning、reject、resample 或 fail。
+这些动作可以由 component / policy / sampler 执行并产出 audit facts；Diagnostics 只读观察动作之后
+的 artifact 并最终停在 evidence、warning 和 report。尤其是 negative sampling 和 model subgraph
+阶段，不应通过事后隐式 prune 修补不健康对象。若框架需要按 metric evidence 自动 reject、resample
+或 fail，应由 owning Component 显式消费 MetricComputation 并按 recipe / policy 推进主干；这段
+控制闭环不是最终 Diagnostics，也不替研究者作出未声明的科研判断。
 
 #### **当前实现状态**
 

@@ -35,11 +35,11 @@
 - **Why it matters:** 文件放置、复用边界、audit ownership 和 view 下钻路径都依赖这条链。
 - **Status:** accepted
 
-### D04. Step 和 Pipeline 都是 concern-bounded orchestrator
+### D04. Step 按局部 concern 组合，Pipeline 按完整产物闭合
 
-- **Decision:** Step 和 pipeline 的边界由 primary concern 切换决定，不由函数长度、文件边界或实现方便性决定。Pipeline 层围绕 awareness layer / constraint layer 的显性化重心；Step 层围绕 local aspect / audit question。
+- **Decision:** Step 是围绕 local aspect / audit question 的递归组合编排器；Pipeline 是产生语义自洽、可独立 checkpoint 产物的根级组合 Computation。Primary concern 切换可以提示新的产物边界，但 Pipeline 不仅因为关注点名称变化而成立。
 - **Owned by:** `docs/glossary.md`, `docs/adr/012-component-step-pipeline-boundaries.md`
-- **Why it matters:** 解释为什么 validate / filter 可以在同一 step 下但仍是不同 component，也解释为什么 data layer / artifact layer 不是固定线性 stage。
+- **Why it matters:** 解释为什么 validate / filter 可以在同一 Step 下但仍是不同 Component，也避免把任意 Step 分组提升为复现边界，或把 data layer / artifact layer 误当成固定线性 stage。
 - **Status:** accepted
 
 ### D05. Awareness layers 不是互斥阶段
@@ -86,7 +86,11 @@
 
 ### D09. `split_records` 是 protocol-aware fold view construction
 
-- **Decision:** `split_records` 不是普通随机切分脚本，而是生成各使用阶段 `GraphViewDefinition`、答案集合和 FoldPlan 的统一动作。当前 partition、label split、background leakage filtering 链条属于待迁移实现，不再是未来固定 component 边界。
+- **Decision:** `split_records` 不是普通随机切分脚本，而是生成 per-fold TaskGraph Pipelines 及其
+  命名 `GraphViewDefinition` / 答案集合的统一动作。只有当 split 必须一次全局求解或保存共同成员
+  assignment 时，才先建立共享 SplitAssignmentComputation。FoldPlan 在 children
+  成立后以 parallel hub 组织它们，不是该动作的反向输入。当前 partition、label split、background
+  leakage filtering 链条属于待迁移实现，不再是未来固定 component 边界。
 - **Owned by:** `docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - **Why it matters:** fold visibility、label role、background leakage 和 evaluation scope 都应可解释，并且不能污染 physical facts。
 - **Status:** accepted
@@ -135,14 +139,14 @@
 
 ### D16. 研究子图通过候选、增强感知检查与选择后冻结
 
-- **Decision:** 物理图保留完整可信事实；采样组件可以生成多个封闭候选研究子图，并对每个候选同时检查物理结构和内部增强条件。系统可以在候选报告后暂停，等待用户选择，再冻结正式研究子图。当前条件性增益验证允许选择增强条件较强但结构健康的候选；未选中不等于无效。冻结研究子图是后续 `GraphViewDefinition` 的共同全集；增强关系是否进入某个模型输入由具体 `GraphViewDefinition` 决定，FoldPlan 只组织并约束这些定义。
+- **Decision:** 物理图保留完整可信事实；采样组件可以生成多个封闭候选研究子图，并对每个候选同时检查物理结构和内部增强条件。系统可以在候选报告后暂停，等待用户选择，再冻结正式研究子图。当前条件性增益验证允许选择增强条件较强但结构健康的候选；未选中不等于无效。冻结研究子图是后续 folds 的共同全集，并保存候选选择所需的 task-independent augmentation layers；base / augmented 是否可见由具体 `GraphViewDefinition` 决定，不建立必需的独立 Augmentation Pipeline。
 - **Owned by:** `docs/adr/018-research-subgraph-candidates-and-freeze.md`
 - **Why it matters:** 让规模控制、增强实验条件、用户选择和科研结论范围保持可解释，同时保证无增强 / 有增强实验共享同一基础研究子图。
 - **Status:** accepted; implementation deferred
 
 ### D17. AuditView 与算法 View 共享统一语义查询层
 
-- **Decision:** HelixPipe 将以统一的只读语义 View（视图查询）作为审计、图、任务和后端查询边界。`EntitySelector | RelationSelector` 是跨表共享的主体选择语言；View 负责把主体选择、图上下文、实验上下文和只读操作编译为 SQL / 后端查询。长期 View DSL 是由 Registry / Ontology 驱动、有类型并绑定明确查询全集的声明式语言；Selector 支持字段逻辑，View 支持有类型的集合组合。`GraphViewDefinition` 是表示特定全局条件图 View 的不可变核心对象；`FoldPlan` 只以具有明确字段语义的方式命名并约束多个 `GraphViewDefinition`，不要求复制逐行角色状态。AuditView（审计视图）与面向算法的 View 查询不同数据表，但共享同一个 View 核心。Component（组件）持有策略规则、算法、迭代和写入责任；View 不隐式修改数据。物理图、增强图和 fold View 等图状态保持逻辑可区分、可重建，但不绑定具体 DataFrame（内存数据表）、数据库表或 checkpoint（可恢复检查点）形式。
+- **Decision:** HelixPipe 将以统一的只读语义 View（视图查询）作为审计、图、任务和后端查询边界。`EntitySelector | RelationSelector` 是跨表共享的主体选择语言；View 负责把主体选择、图上下文、实验上下文和只读操作编译为 SQL / 后端查询。长期 View DSL 是由 Registry / Ontology 驱动、有类型并绑定明确查询全集的声明式语言；Selector 支持字段逻辑，View 支持有类型的集合组合。`GraphViewDefinition` 始终产生主干之外的 QueryView；它可以供 Metric 或 Component 读取，但只有完整 ComponentComputation 能推进主干，不另建“主干 View”类型。AuditView 与面向算法的 View 查询不同数据表，但共享同一个 View 核心。物理图、augmentation layer 和 fold View 等图状态保持逻辑可区分、可重建，但不绑定具体 DataFrame、数据库表或 checkpoint 形式。
 - **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - **Why it matters:** 让 HelixPipe 成为 SQL / 表式后端与图实验语义之间的稳定桥梁，同时避免审计视图、算法查询和不同存储后端各自重复实现主体选择、查询与上下文语义。
 - **Status:** accepted; implementation deferred
@@ -156,45 +160,66 @@
 
 ### D19. Graph / task metric 只能通过 View 查询体系看见图
 
-- **Decision:** Metric 是建立在 View API 上的只读计算程序，从受 Audit 保护的 biology -> graph 编译所产出的 canonical node / edge 开始工作；record 去重、冲突消解、聚合、路由和平行边 policy 必须在此前完成。Metric 只能消费 `GraphViewDefinition`、biology-aware SubjectSelector、绑定 reference View 的图结构条件和显式计算参数；它不认识 pipeline stage、preset、FoldPlan、知名 View 名称、底层 DataFrame 或存储后端，也不在 relation fact / resolved relation / topology edge 层级间切换。Preset、FoldPlan 字段和 physical / background / augmented 等知名坐标只在 metric 系统外部生成或定位具体 View。需要孤立节点或覆盖分母时，实体全集必须来自 View，不能从关系端点反推。Degree、hop、component 等结构筛选属于独立的 View 图结构条件，不扩张 `EntitySelector | RelationSelector`。
+- **Decision:** Metric 是建立在 View API 上的只读计算机械能力，从受 Audit 保护的 biology -> graph 编译所产出的 canonical node / edge 开始工作；record 去重、冲突消解、聚合、路由和平行边 policy 必须在此前完成。MetricDefinition 可以声明所需 GraphViewDefinition、biology-aware SubjectSelector、绑定 reference View 的图结构条件和显式计算参数；binder 将这些规则绑定成具有明确 Data producer 与 Sequential Context Hub 的 QueryView Computations，真正进入依赖 DAG 的 MetricComputation 只引用 QueryView ComputationIDs、显式参数和必要的上游 MetricComputationIDs，不直接消费未绑定 Definition。Metric 不认识 pipeline stage、preset、FoldPlan、知名 View 名称、底层 DataFrame 或存储后端，也不在 relation fact / resolved relation / topology edge 层级间切换。Preset、FoldPlan 字段和 physical / background / augmented 等知名坐标只在 metric 系统外部生成或定位具体 View。需要孤立节点或覆盖分母时，实体全集必须来自 bound QueryView，不能从关系端点反推。Degree、hop、component 等结构筛选属于独立的 View 图结构条件，不扩张 `EntitySelector | RelationSelector`。Metric 本身不是 Diagnostics；只有以 QueryView / Metric 为主体并最终停在观察结果的工作流才是 Diagnostics。若 Component 消费 MetricComputation 并改变主干，该 Metric 是 policy evidence。
 - **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - **Why it matters:** 保证用户显式定义的细粒度 View 与便利模板走同一执行核心，使自定义 metric 保持 graph-aware / task-aware，同时与 pipeline 生命周期和物理存储解耦。
 - **Status:** accepted; API naming and implementation deferred
 
-### D20. Metric result 是按 View 与主体身份索引的可组合计算产物
+### D20. MetricComputation 可组合，MetricResult 可查询
 
-- **Decision:** Metric result 可以保留或引用 canonical node-level / edge-level 的主体计算值和不可变 member set，并成为后续 View 与 metric 的只读输入。Metric 依赖统一编译为不可变计算计划。每个结果绑定实际输入 View、formula、参数、typed subject kind 和版本化 identity space；同一 finalized Physical Graph 的派生 View 可以直接按空间内 LogicID 对齐，跨空间时必须通过 canonical identity 映射。跨 View metric 只机械对齐身份语义兼容的 node / edge；record resolution 与 aggregation 属于 graph 编译及 Audit 世界，不是 metric 可选择的比较层级。
+- **Decision:** MetricResult 可以保留或引用 canonical node-level / edge-level 的主体计算值和不可变 member set，供查询与下钻。后续 View、metric 或 Component policy 若消费这些值，依赖的是 producer MetricComputationID；resolver 在执行时读取对应 Result，Result 本身不进入依赖图。Metric 依赖统一编译为不可变计算计划。每个结果绑定实际输入 View、formula、参数、typed subject kind 和版本化 identity space；同一 finalized Physical Graph 的派生 View 可以直接按空间内 LogicID 对齐，跨空间时必须通过 canonical identity 映射。MetricResult 作为终点时是 Diagnostics evidence；被 Component 消费时是 policy evidence。
 - **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 让 summary、下钻、metric 组合和跨 View 比较共享同一主体级证据，同时保持存储、索引和机械集合运算可以由不同后端实现。
 - **Status:** accepted; API and storage format deferred
 
 ### D21. 派生图对象采用后端无关的 Computation 身份
 
-- **Decision:** View 是绑定 GraphComposition、GraphViewDefinition、semantic config 与必要实现条件的 `Computation`，不直接引用 IdentitySpace、GraphUniverse、FoldPlan 或物理存储。框架内派生 artifact 统一以 `ResultRef = (producer ComputationID, output_name)` 取得科研身份，由 resolver 解析到 backend handles；不为派生内容另建独立 content ID。FoldPlan 只组织已经成立的 GraphView Computation，并通过 child ID 间接传播 config / seed 变化。`ComputationID -> ResultRecord` 是单向结果索引，payload checksum 只负责物理完整性、确定性检查和可选存储去重。
-- **Owned by:** `docs/graph_view_design_working_notes.md`
+- **Decision:** View 是同时绑定作为 Data 的 graph-producing producer ComputationID、作为 Context 的当前 SequentialComputationHubID、GraphViewDefinition、semantic config 与必要实现条件的只读 `Computation`，不直接引用 IdentitySpace、GraphUniverse、FoldPlan 或物理存储。框架内派生 artifact 统一以 producer Computation 取得科研身份；下游逻辑依赖只引用 producer ComputationID 或 non-executing ComputationHubID。`ComputationID -> ResultRecord` 是执行后结果的单向索引，Result 内的命名读取面、backend handles 和 payload checksum 不形成第二套依赖身份。FoldPlanID 是 ParallelComputationHubID 的领域化形式；FoldPlan 只组织已经成立的 per-fold PipelineComputation，并通过 child ID 间接传播 config / seed 变化。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - **Why it matters:** 避免 View 与 FoldPlan 循环依赖、结果身份与载荷 checksum 双轨，以及为每个派生图重复读取和散列数据；同时保持 SQL 下推、lazy execution、不同等价后端和物理储存形式可以独立演化。
-- **Status:** accepted working design; ADR placement and implementation deferred
+- **Status:** accepted; implementation deferred
 
 ### D22. HelixPipe 保证 declared-input reproducibility，不接管源数据治理
 
-- **Decision:** HelixPipe 只为没有框架内 producer 的实际 SourceSnapshot 按内容建立根身份；之后所有确定性派生 artifact 均以 producer Computation 与命名输出寻址。源文件保存、数据集版本和格式治理、跨格式或跨来源科研等价判断属于用户责任。不同 CompilationComputation 即使执行后 payload 完全相同，也不自动合并 Audit、provenance 或实验身份；后端可以共享物理内容，但科学 ResultRef 保持不同。
-- **Owned by:** `docs/graph_view_design_working_notes.md`
+- **Decision:** HelixPipe 只为没有框架内 producer 的实际 SourceSnapshot 按内容建立根身份；之后所有确定性派生 artifact 均以 producer Computation 寻址。源文件保存、数据集版本和格式治理、跨格式或跨来源科研等价判断属于用户责任。不同 CompilationComputation 即使执行后 payload 完全相同，也不自动合并 Audit、provenance 或实验身份；后端可以共享物理内容，但 Computation 身份保持不同。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - **Why it matters:** 防止 HelixPipe 扩张为源数据资产管理或自动科研等价判定系统，同时避免为 IdentitySpace、GraphUniverse 或 AuditLedger 重新扫描派生内容建立第二套身份。
-- **Status:** accepted working design; SourceSnapshot and result binding schema deferred
+- **Status:** accepted; SourceSnapshot and result record schema deferred
 
-### D23. GraphComposition 保存可恢复的图实验主干
+### D23. ComputationHub 显式区分并行组合与时序主干
 
-- **Decision:** `GraphComposition` 保存定义当前图读取世界的有效直接上游依赖，而不是所有产生过图结果或执行过写入的 Computation。只有 compile 与 augment 在语义上写入 graph facts；selected research-scope freeze 虽然只读，但因后续共同输入依赖它而进入主干。未采用的 augmentation、临时旁支写入和未选 candidate 不进入后续组合，但仍保留各自的 Computation 结果与来源。`GraphComposition` 以 `physical_graph + optional research_scope + augmentation_overlays` 保存主干 thin ID，不物化数据；普通 View、Metric、diagnostics、summary 和 export 作为叶子分叉，checkpoint 只绑定已有逻辑身份与物理结果。
-- **Owned by:** `docs/graph_view_design_working_notes.md`, `docs/adr/018-research-subgraph-candidates-and-freeze.md`
-- **Why it matters:** 把图事实写入能力与依赖主干资格分开，既允许只读 freeze 正式限定后续图世界，也避免临时或未采用的写入污染后续 lineage；同时支持从 checkpoint 恢复、反复组合 augmentation 与对比实验。
-- **Status:** accepted working design; final names and API deferred
+- **Decision:** 此前暂称 `GraphComposition` / `CompilationComposition` 的 thin 依赖对象统一理解为 ComputationHub 对象族，但必须区分两种关系：`ParallelComputationHub` 以稳定 keyed mapping 组合互不依赖且合并兼容的 children，成员顺序不进入身份；`SequentialComputationHub` 记录有因果先后的主干推进，顺序进入身份。Hub 不执行、不物化数据、没有 ResultBundle。PipelineDefinition 把 Step 嵌套规范化为 Component / Hub DAG；Step 名称与嵌套不进入身份。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
+- **Why it matters:** Plan 与 Composition 都能压缩依赖，但一个表达 siblings，一个表达 causality；若不区分，成员顺序、冲突写入和 child / plan 循环依赖会被隐藏。Hub 也让下游只传递 thin ID，同时保留可下钻 ancestry。
+- **Status:** accepted; final names and API deferred
 
 ### D24. Audit 随 component result bundle 产生并复用
 
 - **Decision:** 单条 `AuditFact` 是带 component computation 上下文的局部行为记录，不建立独立内容身份。每个 component computation 联合产生 data output、audit segment、provenance 与必要统计；复用以整个 compilation 或 component result bundle 为单位。策略阶段固定因果编排 DAG，AuditLedger 再按 plan 组合 segments。未来可允许用户指定 base run，复用相同前缀并重跑变化后缀；base run 不进入新 ComputationID，增量执行必须与完整重跑语义等价，record-level delta 只由显式支持的 component 提供，当前不作为主要实现目标。
-- **Owned by:** `docs/graph_view_design_working_notes.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`
-- **Why it matters:** fact-level 内容复用必须执行后才能发现命中，不能节省主要计算；result-bundle 复用则可以根据输入、policy 与上游依赖在执行前跳过完整计算，同时保持 Audit、业务输出和 provenance 一致。
-- **Status:** accepted working design; component bundle and delta execution APIs deferred
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`
+- **Why it matters:** 只有与可整体跳过执行边界一致、且能在执行前由已声明依赖算出 key 的块状复用才能减少计算。单条 fact 必须产生后才能比较内容，至多节省少量存储，还会错误合并来自不同 input / plan context 的行为证据；component result bundle 则可在执行前复用相同前缀、传递失效变化后缀。Audit 又不能独立逆向重建 normalize、resolve 或 aggregate 后的数据，因此必须与业务输出和 provenance 原子命中、失效和恢复。
+- **Status:** accepted; component bundle and delta execution APIs deferred
+
+### D25. Computation 统一拆分为 Data、Action、thin Context 与行为条件
+
+- **Decision:** 每个确定性 Computation 在执行前绑定 Data、完整 Action / Policy、thin Context / ComputationHub，以及所有会影响结果的 seed、规则版本和实现条件。Component 是编译世界中可能改变数据的最小可审计 Computation，并推进 sequential hub；View 与 Metric 是 canonical graph 世界中的只读 Computation。Audit 是 Component 的执行证据；Diagnostics 是 View / Metric 最终停在观察结果的工作流。若 Component 消费 MetricComputation，Metric 是 policy evidence，而不是 Diagnostics。SourceSnapshot 改变默认使相关 ComponentComputation 失效，跨 snapshot 局部复用只由未来能证明与完整重放等价的 delta run 提供。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
+- **Why it matters:** 这把反复使用的 policy-execution 分离与依赖拆解合并为一套贯穿前后两层的方法，使 Component 和 View 共享相同身份与重放逻辑，同时仍保持前者可能写数据、后者只读的责任差异；thin Composition 也避免把科研身份绑定到临时物理结果、展示顺序或后端实现。
+- **Status:** accepted; ComputationHub class, schema and API deferred
+
+### D26. Pipeline 是 checkpoint 封装边界，Step 只是递归编排器
+
+- **Decision:** Component 是具有数据处理语义的原子 Computation；Step 可以递归组合 Components 或其他 Steps，但不拥有稳定 ResultBundle 或独立复现身份。PipelineDefinition 保存规范化后的 Component / Hub DAG，不单独重复一个 final semantic composition 输入；Pipeline 是产生单一主要自洽产物和完整逻辑 checkpoint 的根级组合 Computation，下游只引用上游 PipelineComputationID。当前主干是 PhysicalGraph Pipeline -> FrozenResearchGraph Pipeline -> 同一个 FoldTaskGraphPipelineDefinition 按 fold_key 实例化的多个 per-fold PipelineComputations。所有 folds 共享冻结研究图；FoldPlan 只是组织这些 children 的 parallel hub，不是 Pipeline、Result 或 child 的依赖。
+- **Owned by:** `docs/adr/012-component-step-pipeline-boundaries.md`, `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
+- **Why it matters:** 该边界让依赖封装、复现粒度、checkpoint 和图产物阶段保持一致；Step 可以按复杂度任意嵌套而不会仅因重命名或重分组使科研身份失效，Pipeline 则向下游隐藏内部上下文，同时保留可查询的 Computation ancestry。逻辑 checkpoint 可以采用 base + delta 的物理形式，不要求重复复制全量数据。
+- **Status:** accepted; pipeline result contract and concrete class names deferred
+
+### D27. 主干范围单调收紧，augmentation 采用 sibling fork
+
+- **Decision:** 除 augmentation 外，同一主干分支在可比较 graph layer 上只能保持或收紧可见范围；这是一条架构不变量，不新增通用 ScopeTransition action。Augmentation 从同一 FrozenResearchGraph 形成 base-visible / augmented-visible sibling branches，各分支随后继续收紧。编译中被排除的 records 进入 Audit 且从未成为 PhysicalGraph facts；未选研究子图的有效 physical facts 和 fold-hidden frozen facts 分别属于范围选择与 task visibility，不写成 drop AuditFact。
+- **Owned by:** `docs/adr/015-data-centric-graph-view-semantics.md`, `docs/adr/018-research-subgraph-candidates-and-freeze.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 这把无效记录、合法但未选事实和 fold 内不可见事实保持为三个不同层次，也保证 base / augmented 与跨 fold 对比共享同一研究 population，而不会被隐式扩图或重复采样污染。
+- **Status:** accepted; concrete pipeline and result schemas deferred
 
 ## Maintenance Rule
 

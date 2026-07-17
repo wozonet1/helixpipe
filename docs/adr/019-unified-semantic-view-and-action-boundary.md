@@ -4,6 +4,10 @@
 
 **日期：** 2026-07-13
 
+**修订：** 2026-07-17。GraphViewDefinition 是可复用只读规则，由 GraphViewComputation 绑定具体
+数据世界；FoldPlan 收敛为组织 per-fold PipelineComputations 的 parallel dependency hub，
+cross-fold binder 先展开 children，再绑定给不认识 FoldPlan 的 Metric。
+
 #### **背景 (Context)**
 
 HelixPipe 当前同时出现了两类只读查询需求：
@@ -56,8 +60,8 @@ SQL 是重要的目标执行语言，但不是上层语义本身。当前实现�
 
 `AuditView` 和面向算法的 View 不建立两套平行查询体系。
 
-- `AuditView` 主要查询 AuditFact、AuditEvent、component context、run context 和相关
-  artifact identity，用于解释、汇总、下钻和追溯。
+- `AuditView` 主要查询 AuditFact、AuditEvent、component context、run context 和相关 producer
+  Computation ancestry，用于解释、汇总、下钻和追溯。
 - 面向算法的 View 主要查询 entity、relation、edge、graph state、研究子图成员、fold
   membership、role、visibility 和 augmentation provenance，用于向 sample、split、
   augmentation、repair 或 diagnostics 提供只读输入。
@@ -137,16 +141,22 @@ biological subject。degree、hop、neighborhood、component membership 或其�
 SubjectSelector 字段逻辑表达；依赖当前图结构才能得到的 degree、hop、component 等条件由
 View 的图结构表达负责。二者可以在同一个 View 查询中组合，但保持不同的类型和执行语义。
 
-##### **3. 条件图 View 是对固定全集的全局有条件读**
+##### **3. Definition 声明全集要求，Computation 绑定具体全集**
 
 HelixPipe 将把“在某种实验条件下可以读取研究子图中的什么”表达为不可变的条件图
 View。框架内保存这一定义的核心对象命名为 `GraphViewDefinition`。它不是一份实际节点表
 或边表，而是一份可组合、可解释、可编译的只读查询定义。
 
-`GraphViewDefinition` 执行后得到只读 `GraphViewResult`；需要把结果保存为可恢复产物时，
-形成 `GraphViewArtifact`。定义、一次查询结果和持久化产物不能混用同一个对象身份。
+`GraphViewDefinition` 不是可单独执行的数据对象。具体 `GraphViewComputation` 同时绑定作为
+Data 的 graph-producing producer ComputationID、作为 Context 的当前
+SequentialComputationHubID、Definition、semantic config 和必要实现条件。执行结果由该
+ComputationID 索引；
+`GraphViewResult` 与可持久化 `GraphViewArtifact` 只是 ResultRecord 的读取面和 storage binding，
+不形成供下游依赖的第二套逻辑身份。
 
-每个 `GraphViewDefinition` 必须绑定明确的查询全集。这个全集至少由以下身份共同确定：
+Definition 保存有类型的查询规则、返回对象类型、Registry / Ontology / expression semantics 版本，
+以及对查询全集的要求，但不绑定某个具体 FrozenResearchGraph、fold 或 backend payload。每个
+`GraphViewComputation` 必须绑定明确的具体查询全集。这个全集至少由以下身份共同确定：
 
 - 输入研究子图或其他基础产物的固定版本；
 - Registry（注册表）的版本，用于确定已登记的主体、字段和值；
@@ -161,7 +171,7 @@ research_graph_entities - test_entities
 allowed_test_background - test_targets
 ```
 
-Registry 和 Ontology 使字段逻辑可以机械执行，但它们提供的“字段取值全集”和“已登记
+Registry 和 Ontology 使 Definition 的字段逻辑可以机械解释，但它们提供的“字段取值全集”和“已登记
 主体全集”不自动等同于当前实验的“研究子图全集”。View 必须显式保留这个范围差异。
 
 长期 View 查询语言采用两层组合：
@@ -185,39 +195,44 @@ Selector 是 View 的叶子条件，不承担完整 View 的上下文和集合�
 完整 DSL（声明式查询语言）的具体语法现在不实现，但上述有类型、绑定全集、可以解释和
 可以跨后端编译的方向是长期契约，不只是保留的一种候选方案。
 
-##### **4. FoldPlan 是具有明确字段语义的 GraphViewDefinition 组合**
+##### **4. FoldPlan 是组织 per-fold PipelineComputations 的并行依赖 hub**
 
 外部实验协议、YAML 配置和 CV preset 是帮助用户声明实验的便利接口。它们应先展开默认值、
 模板和布尔开关，并通过 dry-run（只预览、不提交）向用户展示最终语义；解析完成后，框架
-内部以不可变的 `FoldPlan` 作为核心计划对象，不要求后续 component 继续理解原始 preset。
+内部先由同一个 `FoldTaskGraphPipelineDefinition` 按稳定 fold_key 建立多个独立
+PipelineComputation，不要求后续 component 继续理解原始 preset。
 
-`FoldPlan` 不内嵌实际节点表或关系表。它保存输入研究子图身份、fold 身份、生成来源、约束
-和若干具有明确字段含义的 `GraphViewDefinition`，例如：
+`FoldPlan` 不内嵌实际节点表或关系表，也不执行 split。它是一个 thin
+`ParallelComputationHub`（并行计算依赖汇合点），保存稳定 keyed mapping：
 
 ```text
 FoldPlan
-  train_inputs
-  train_targets
-  validation_inputs
-  validation_targets
-  test_inputs
-  test_targets
+  fold_0 -> FoldTaskGraphPipelineComputationID
+  fold_1 -> FoldTaskGraphPipelineComputationID
+  fold_2 -> FoldTaskGraphPipelineComputationID
 ```
 
-`*_inputs` 对应的 `GraphViewDefinition` 表示相应使用阶段模型可以读取的完整数据世界，
-包括允许的实体、关系、特征和增强资产；`*_targets` 表示相应阶段用于训练或评估的答案
-集合。二者在语义上不同，但不要求建立两套平行的 View 类型或逐行角色状态表。
+不能把所有 folds 塞进一个 PipelineResult：每个 fold 都是可以独立恢复、消费、失效和重算的完整
+TaskGraph artifact；合并后，单个 fold 变化会迫使整个 bundle 失效，checkpoint 与下游消费边界也
+过粗。反过来，各 fold 的动作语义相同，不需要复制多个 PipelineDefinition。因此，框架保存一个
+FoldTaskGraphPipelineDefinition，并按 fold_key 实例化多个 PipelineComputations。
 
-实体或关系的角色可以由它属于哪些命名 `GraphViewDefinition` 推导。例如，一条关系同时属于
-`train_targets` 和 `train_inputs`，表示它既是训练答案，也允许作为训练输入；一条关系属于
-`test_targets` 但不属于任何 `*_inputs`，表示它是被隐藏的测试答案。
+keyed mapping 的 list / 展示顺序不进入身份。任一 child 改变会改变 FoldPlanID，但未改变的 child
+仍可复用。FoldPlan 不是 Pipeline 或 Computation，没有 Result / checkpoint；fold child 依赖共同
+FrozenResearchGraph、split assignment、fold_key 和自身 action / policy，不反向依赖 FoldPlan。
 
-不同命名 View 可以合法重叠，`FoldPlan` 通过显式约束检查不允许的重叠，例如测试答案不能
-进入模型可见输入。随机分配若能从固定输入身份和随机种子稳定重建，可以保存查询定义；
-否则 `FoldPlan` 应引用已保存的成员索引或计划产物，而不是依赖会漂移的实时查询结果。
+每个 per-fold PipelineResult 可以暴露具有明确字段语义的 `GraphViewDefinition`，例如
+`train_inputs`、`train_targets`、`validation_inputs`、`validation_targets`、`test_inputs` 和
+`test_targets`。实体或关系的角色仍由它属于哪些命名 View 推导，不要求逐行复制全局角色表。
 
-普通打印应说明 View 的静态规则，不隐式访问后端；需要实际数量、重叠、样例和约束检查时，
-应显式通过只读执行器生成报告。FoldPlan 的报告是其命名 View 报告和跨 View 约束结果的组合。
+如果 split assignment 必须一次全局求解，可以建立共享 `SplitAssignmentComputation`，每个 fold
+Pipeline 依赖它和自身 fold_key。seed 来自外部 seed policy、master seed、fold_key、随机用途和
+版本化固定派生规则；FoldPlan 不向 child 临时注入 seed。
+
+跨 fold 数量、重叠、波动和约束汇总由独立 MetricComputation 计算。Diagnostics binder / orchestrator
+先展开 FoldPlan 的 keyed children，再把明确的 per-fold QueryView ComputationIDs 绑定给 Metric；
+Metric 本身不读取或解释 FoldPlan。当前工作流停在观察结果，因此属于 Diagnostics，也不是
+FoldPlan 的 Result。
 
 ##### **5. View 可以执行只读计算，但不能产生新的领域事实**
 
@@ -230,6 +245,12 @@ View 的只读不变性不意味着只能做简单字段过滤。View 可以执�
 - fold / role / visibility 过滤；
 - 邻域展开；
 - 只读投影、分组和聚合。
+
+所有 `GraphViewDefinition` 都产生主干之外的 QueryView，不另建“主干 View”类型。QueryView
+可以被 Metric 读取，也可以作为 Component 的 policy evidence；只有消费它的完整
+ComponentComputation 才能推进 sequential mainline。Metric 即使被 Component 消费，本身仍是
+只读 Computation；此时它是 policy evidence，而不是最终 Diagnostics。只有以 QueryView / Metric
+为主体并最终停在观察结果的工作流才是 Diagnostics。
 
 判断边界如下：
 
@@ -253,10 +274,12 @@ Metric 不重新决定 record 如何成为 edge，也不在 relation fact、reso
 edge 等编译阶段之间切换；需要追问某条 edge 的 biological 来源时，应通过 provenance 与 Audit
 向下钻取，而不是让 metric 回到 record 世界重新解释。
 
-Graph / task metric 是建立在 View API 之上的只读计算程序。它的科研输入必须能够表示为一个
-或多个 `GraphViewDefinition`、SubjectSelector、View 图结构条件和显式计算参数；metric
-内部可以提供自定义计算公式，但不能直接读取 pipeline context、component 内部状态、底层
-DataFrame schema 或具体存储后端。
+Graph / task metric 是建立在 View API 之上的只读计算程序。`MetricDefinition` 可以声明一个或
+多个所需 `GraphViewDefinition`、SubjectSelector、View 图结构条件和显式计算参数；binder 先把
+这些规则绑定到明确的 Data producer 与 Sequential Context Hub，形成 QueryView Computations。
+真正进入依赖 DAG 的 `MetricComputation` 只引用这些 QueryView ComputationIDs、显式参数和必要的
+上游 MetricComputationIDs，不直接消费未绑定 Definition。Metric 内部可以提供自定义计算公式，
+但不能直接读取 pipeline context、component 内部状态、底层 DataFrame schema 或具体存储后端。
 
 Physical Graph、candidate research graph、background graph、augmented view、FoldPlan 的
 命名字段以及其他 known View 都只是 pipeline 或用户侧快速定位、生成
@@ -300,13 +323,16 @@ node 集合与 edge 集合；path、pair、community 等更复杂的结果主体
 - identity space；
 - subject ID 到计算值、分组或成员关系的映射。
 
-Summary、分组表和图形是这些主体级结果的便利投影。某个分量、异常组或用户自定义分组可以
-形成绑定本次 metric run 的不可变 member set，并作为后续 View 查询或下游 metric 的只读
+Summary、分组表和图形是这些主体级结果的便利投影。Metric 是可复用的只读计算机械能力，不因
+产生 MetricResult 就自动成为 Diagnostics。某个分量、异常组或用户自定义分组可以
+形成绑定本次 metric run 的不可变 member set，并作为后续 View 查询、下游 metric 或 Component
+policy 的只读
 输入。它不是新的 biological SubjectSelector、Physical / Augmented graph fact 或 graph state；
 分组 ID 只在该 metric run 内稳定，其成员继续引用全局主体身份。View 或可视化消费者不得
 为了下钻自行重新解释或重复计算 metric 语义。
 
-Metric 之间的依赖统一表达为不可变计算计划。下游 metric 应显式引用上游 metric result，
+Metric 之间以及 Component policy 对 Metric 的依赖统一表达为不可变计算计划。下游应显式引用
+上游 MetricComputationID，
 而不是在自定义函数内部隐藏地重复调用。框架负责检查依赖环、安排执行顺序、复用缓存、验证
 formula / 参数 / View 兼容性，并记录完整来源。多个结果默认可以在同一 View 上按 subject ID
 组合；跨 View metric 也可以机械对齐多个 View-bound result，但必须通过 typed subject identity
@@ -346,7 +372,7 @@ Component 理解并持有 policy，负责：
 
 - 构造算法需要的 View；
 - 调用 sample、split、augmentation、repair 或其他算法；
-- 检查结果是否满足策略与 diagnostics 条件；
+- 检查结果是否满足 policy conditions / MetricComputation evidence；
 - 必要时重复或渐进式执行；
 - 产出可追踪的新数据、图状态或实验产物；
 - 生成必要的 audit evidence。
@@ -356,8 +382,8 @@ View 不隐式触发写入。即使后端未来可以使用 `INSERT ... SELECT .
 
 ##### **7. 图状态的逻辑身份与物理存储方式解耦**
 
-Physical Graph、Augmented Graph、研究子图和 Fold View 首先是逻辑上可区分、可重建的
-图状态，不要求分别对应固定的 Python class、DataFrame 或数据库表。
+Physical Graph、Frozen Research Graph、base / augmented visibility branch 和 Fold View 首先是
+逻辑上可区分、可重建的图状态，不要求分别对应固定的 Python class、DataFrame 或数据库表。
 
 底层可以选择：
 
@@ -385,16 +411,21 @@ Physical Graph、Augmented Graph、研究子图和 Fold View 首先是逻辑上�
 
 ```text
 执行路径：
-用户策略 -> Component -> View -> Algorithm -> 新产物
+用户策略 -> QueryView / MetricComputation -> Component -> Algorithm -> 新产物
 
 观察路径：
-Component / Algorithm / Diagnostics -> AuditFact -> AuditView -> 用户
+Component -> AuditFact -> AuditView -> 用户
+QueryView / Metric -> terminal Diagnostics -> MetricResult / Report -> 用户
 ```
 
-进入图实验阶段后，许多动作表达的是 sampled、assigned、visible、blocked、ignored、
-materialized、retried 或 accepted，而不是 physical fact 被判定为 invalid。Audit 可以逐步
-扩展到解释这些正常实验决策和迭代过程，但不应复制全部正常图数据，也不应成为算法的数据
-入口。
+Algorithm 的机械执行证据由 owning Component 解释为 AuditFact；Diagnostics 不追加 data-change
+AuditFact。若 Component 消费 MetricComputation 并改变主干，该 Metric 属于上面的执行路径，而不
+属于 terminal Diagnostics。
+
+进入图实验阶段后，sampled、assigned、visible、blocked、ignored 等 research-scope / task
+visibility 决策不表示 record 或 physical fact 无效，应进入 PipelineResult manifest、provenance
+或 Metrics，而不是 fold-scoped data-change AuditFact。真正创建或改变 graph facts 的 owning
+Component 仍可以按 ADR-013 author 对应 AuditFact，但不能借此把正常范围选择伪装成 drop。
 
 AuditFact 的具体 event 扩展由 ADR-013 的后续修订负责。本 ADR 只固定：Audit 是统一
 View 体系下的观察对象，不是算法执行控制面。
@@ -442,12 +473,14 @@ View、动作写入、Selector 共享与存储解耦边界。
 - Selector 保持小而稳定，同时能跨 audit、graph、task、export 和 backend 复用。
 - View 可以用独立、绑定参考图的结构条件表达 degree、hop、component 等筛选，而不把这些
   上下文属性污染为 biological subject 的固定字段。
-- GraphViewDefinition 和 FoldPlan 可以用少量不可变查询定义表达模型在各阶段可读的完整数据世界，
-  不要求给全部实体和关系复制逐行角色状态。
+- 每个 per-fold PipelineResult 可以用少量不可变 GraphViewDefinition 表达模型在各阶段可读的完整
+  数据世界；FoldPlan 只以 keyed hub 组织 per-fold computations，不要求给全部实体和关系复制
+  逐行角色状态。
 - Graph / task metric 不再与 pipeline stage、preset、知名 View 名称或存储后端耦合；用户显式
   View 与便利模板展开后的 View 共享同一条执行路径。
-- Metric result 可以保留或引用按主体索引的证据集合，并通过不可变依赖计划被 View 和其他
-  metric 继续消费；summary 和 plot 不再是唯一结果事实。
+- Metric result 可以保留或引用按主体索引的证据集合，供查询与下钻；View 和其他 metric 的
+  不可变依赖计划引用 producer MetricComputationID，并在执行时读取结果。summary 和 plot 不再
+  是唯一结果事实。
 - 同一 Physical Graph 派生的多个 View 可以在共享 identity space 中高效比较，而跨 identity
   space 的结果必须经过 canonical identity 映射。
 - Registry / Ontology 驱动的有类型 View DSL 可以把用户领域语言稳定编译到不同后端，并在
@@ -465,8 +498,9 @@ View、动作写入、Selector 共享与存储解耦边界。
   backend 配合。
 - 图结构条件必须明确 reference View、关系范围和执行顺序，否则 degree、component 等派生
   属性会因筛选后的图变化而产生循环或歧义。
-- Metric result 成为可组合输入后，框架必须检查依赖环、缓存一致性、身份空间兼容性和跨 View
-  对齐规则，不能只按相同裸 ID 或同名输出列机械拼接。
+- MetricComputation 成为可组合依赖后，框架必须检查依赖环、缓存一致性、身份空间兼容性和跨
+  View 对齐规则；执行时由 resolver 读取其 MetricResult，不能让下游直接依赖 result、相同裸 ID
+  或同名输出列。
 - 统一 View 核心如果过早扩展为完整脚本语言，会引入语法、类型检查、优化和兼容负担；
   因此近期应从小型 Python 查询对象和真实用例开始。
 - View DSL 的跨后端一致性依赖固定 Registry / Ontology 版本、明确的查询全集和稳定的对象

@@ -4,6 +4,10 @@
 
 **日期：** 2026-07-02
 
+**修订：** 2026-07-17。`AugmentedGraph` 不再暗示独立线性 Pipeline；task-independent
+augmentation layers 随 FrozenResearchGraph 保存，base / augmented 由 sibling QueryViews 控制；
+repair/prune 只有通过 owning Component 才能推进主干，artifact manifest 不建立第二套依赖身份。
+
 #### **背景 (Context)**
 
 HelixPipe 的近期设计已经从“把数据处理成模型输入”推进到“构造、审计和解释模型实际使用的数据图条件”。在这个过程中，`PhysicalGraph`、`AugmentedGraph`、`TaskGraph`、diagnostics、repair / pruning、seed 和 exporter 的边界容易发生混淆：
@@ -38,7 +42,9 @@ biology-aware record grounding
   -> experiment-aware fold/view construction
 ```
 
-但这三层不是互斥模块。`biology-aware`、`graph-aware` 和 `experiment-aware` 从一开始就是共同约束，只是在不同阶段显性落实为不同 artifact、audit summary、diagnostics snapshot 或 task view。
+但这三层不是互斥模块。`biology-aware`、`graph-aware` 和 `experiment-aware` 从一开始就是共同
+约束，只是在不同阶段显性落实为不同 artifact、component-authored AuditFacts 及其 projection、
+diagnostics snapshot 或 task view。
 
 ##### **2. Physical Graph 是 record-grounded 的事实底座**
 
@@ -53,18 +59,24 @@ biology-aware record grounding
 - global physical graph 的 graph-health pruning 应保守，只处理所有协议都共享的明显无效或不可用对象。
 - protocol / fold-specific 的图健康控制应通过 view、mask、repair plan 和 repair reason 表达，而不是改写全局 physical graph。
 
-##### **3. Augmented Graph 表达派生图事实，不表达实验角色**
+##### **3. Augmentation layer 表达派生图事实，visibility branch 表达是否可见**
 
-`AugmentedGraph` 表示在 finalized physical graph 上加入派生边、相似性边、辅助边或算法生成边后的建模图资产。
+研究子图候选选择必须检查 augmentation 条件，因此 task-independent 派生边、相似性边、辅助边
+或算法生成边随 FrozenResearchGraph 的自洽产物保存。`AugmentedGraph` 可以继续作为
+augmented-visible QueryView / diagnostics target 的便捷名称，但不要求独立 Pipeline 或 checkpoint。
 
 增强边必须保留 provenance，例如 `source_dataset`、`derived_by`、`normalization_strategy` 或 policy id。相似性边、共表达边等增强边是 entity-semantic derived edges，不应伪装成原始 relation record。
 
 增强关系需要区分：
 
-- **global augmentation candidates**：可以全局计算、缓存和诊断，用于观察增强候选对图结构的潜在影响。
-- **protocol / fold-visible materialization**：只要增强边会进入训练图、message passing 或模型可见世界，就必须服从当前 split、fold、holdout 和 leakage policy。
+- **task-independent augmentation layers**：在研究子图候选选择和冻结时计算、保存和诊断。
+- **base / augmented visibility branches**：从同一 FrozenResearchGraph 分叉，由
+  `GraphViewDefinition` 决定是否可读增强 facts。
+- **fold-specific augmentation delta**：只要增强边依赖当前 split、fold、holdout 或 leakage policy，
+  就留在对应 FoldTaskGraph Pipeline 内。
 
-`AugmentedGraph` 不负责表达 train / test role、fold、negative label、mask 或 evaluation scope。这些属于 `TaskGraph`。
+Augmentation layer 不负责表达 train / test role、fold、negative label、mask 或 evaluation scope。
+这些属于 `TaskGraph`。
 
 ##### **4. Task Graph 表达实验视图，不改写事实有效性**
 
@@ -76,7 +88,8 @@ biology-aware record grounding
 
 - task graph 可以 split、mask、sample、assign role、generate label 或 export view。
 - task graph 不应从 physical graph 中删除事实，也不应把 fold-local 决策回写为 global physical graph 的语义。
-- task graph 可以消费 global augmentation candidates，但不应默认消费一个无条件 materialized 的全局 augmented graph。
+- task graph 从同一 FrozenResearchGraph 的 base / augmented layers 构造 fold-visible QueryViews；
+  leakage-constrained augmentation 由该 fold 自身的 Pipeline 产生。
 
 ##### **5. GraphViewSnapshot / GraphViewDelta 是跨视图比较接口**
 
@@ -94,28 +107,38 @@ biology-aware record grounding
 
 底层 delta 机制通用，解释层保留场景语义。
 
-##### **6. Diagnostics 是 graph artifact metadata 的 SSOT**
+##### **6. MetricResult 是结构计算值的 SSOT，Diagnostics 是终止观察工作流**
 
 Physical graph、global augmentation candidates、protocol / fold-conditioned view 和 repair plan 都应被视为 graph artifacts。
 
-Graph artifact manifest 主要记录索引和 lineage，例如 artifact id、artifact type、schema version、input artifact ids、config hash、policy hash、diagnostics snapshot id、repair plan id 和 audit trail id。
+Graph artifact manifest 主要记录执行后读取和 lineage 信息，例如 producing ComputationID、
+artifact role、schema version、payload bindings、upstream ancestry 和 audit segment / ledger
+reference。producer manifest 不反向保存执行后才产生的 Diagnostics ComputationIDs。下游
+diagnostics/report/run index 可以引用 producer；逻辑依赖仍保持从下游指向 producer
+ComputationID 或 ComputationHubID。
 
-节点/边规模、degree、component、hub、source contribution、edge type 分布等统计信息，应以 `DiagnosticsSnapshot` 为单一事实来源。`RepairPolicy` / `PrunePolicy` 应消费 diagnostics view，并产出可追踪的 `RepairPlan`。
+节点/边规模、degree、component、hub、source contribution、edge type 分布等计算值，应以对应
+`MetricResult` 为单一事实来源。以 QueryView / Metric 为主体并最终停在观察结果的工作流可以把
+这些值组织为 `DiagnosticsSnapshot`。
+
+`RepairPolicy` / `PrunePolicy` 若要根据这些计算改变主干，应消费明确的 MetricComputation 作为
+policy evidence，再由 owning Component 产出可追踪的 `RepairPlan`。这段闭环不是最终 Diagnostics；
+Metric 仍保持只读，主干变化只由 Component 负责。
 
 推荐闭环是：
 
 ```text
 GraphArtifact
-  -> DiagnosticsSnapshot
-  -> RepairPolicy / PrunePolicy
-  -> RepairPlan
-  -> GraphViewArtifact
-  -> GraphViewDelta
+  -> policy MetricComputation
+  -> Repair / Prune Component (owns policy + execution)
+  -> new mainline GraphArtifact + RepairPlan evidence
+  -> QueryView
+  -> terminal Diagnostics / GraphViewDelta
 ```
 
 ##### **7. Seed usage 必须声明用途**
 
-随机种子不应只作为裸 `seed` 记录。manifest、audit 或 diagnostics metadata 应逐步区分：
+随机种子不应只作为裸 `seed` 记录。Computation config、manifest 或 diagnostics metadata 应逐步区分：
 
 - 用于设计、调试、diagnostics 观察或 policy tuning 的 seed。
 - 用于 policy 冻结后的最终评估 seed。
@@ -141,7 +164,8 @@ GraphArtifact
 
 - 需要在后续实现中持续区分 global artifact、candidate asset、fold-visible view 和 exported training view，短期命名和 manifest 字段会更严格。
 - 一些 graph-health pruning 不能简单写成全局过滤步骤，而需要额外表达 protocol / fold-conditioned view、mask 或 repair plan。
-- diagnostics 从报告展示层上升为 artifact metadata 的 SSOT，会提高 diagnostics schema 的稳定性要求。
+- MetricResult 成为 artifact 结构计算值的 SSOT，会提高 metric identity、result schema 与 provenance
+  契约的稳定性要求；Diagnostics 仍是终止观察工作流。
 
 #### **关联文档**
 

@@ -4,6 +4,9 @@
 
 **日期：** 2026-07-03
 
+**修订：** 2026-07-17。Policy computation 不单独 author AuditFact；完整 Component 返回业务结果
+与 component-authored facts，替代已经删除的 AuditComponentSummary 路径。
+
 > **后续修订（2026-07-13）：** “Component 拥有完整动作、capability 只承担机械能力、
 > policy helper 不应脱离动作自由复用”的通用原则继续有效。本 ADR 将 `split_records`
 > 拆为三个级联 policy-action 的当前落点，已被 ADR-019 取代：fold 角色与可见性属于一个
@@ -17,9 +20,12 @@ HelixPipe 之前对 component 的默认理解偏向“执行者”：component �
 
 - `FilteringConfig` 需要结合 source / entity context 编译成 molecule filtering criteria。
 - task graph split 需要根据 cold-start config、evaluation scope、pool scope、fold 和 leakage strictness 决定本轮视图 policy。
-- graph view / augmentation / pruning 后续也会根据 protocol、fold、seed 和 diagnostics 编译出 visibility、mask、repair 或 sampling policy。
+- graph view / augmentation / pruning 后续也会根据 protocol、fold、seed 和只读
+  MetricComputation evidence 编译出 visibility、mask、repair 或 sampling policy；一旦这些结果被
+  Component 消费并改变主干，这段工作流就不是最终 Diagnostics。
 
-这些 policy computation 可能复杂到需要拆成单独文件，也可能产生未来 audit view 需要解释的 policy artifact。但它本身通常不直接改变数据命运，也不应单独生成 `AuditComponentSummary`。
+这些 policy computation 可能复杂到需要拆成单独文件，也可能产生未来 audit view 需要解释的
+policy artifact。但它本身通常不直接改变数据命运，也不应单独 author `AuditFact`。
 
 因此，需要明确：policy computation 与 execution 的关系是什么，谁拥有 audit responsibility，policy 文件如何命名和复用。
 
@@ -42,7 +48,8 @@ config / context
 - `policy computation` 负责把静态 config、运行上下文、source、fold、ontology、protocol 或用户声明式设置，编译成本轮实际使用的 policy artifact。
 - `policy artifact` 可以是 criteria table、rule specs、selector、mask、scope、visibility plan、negative sampling plan、repair plan 或 export plan。
 - `execution` 消费 policy artifact，并实际决定 record / entity / edge / view 的保留、丢弃、切分、遮蔽、采样或 materialization。
-- `AuditComponentSummary` 仍由完整 component/action 产生，而不是由 policy computation 单独产生。
+- record-level `AuditFact` 由完整 component/action author，并随 component result 返回；policy
+  computation 不单独 author facts，也不持有 AuditLedger。
 
 policy artifact 不直接造成 drop 或数据变动，但它决定 execution 如何解释数据，因此应按需进入所属 component 的 `metadata`、sample evidence、未来 view material 或 `AuditFact.event.detail`。对于 source-aware molecule filtering，完整 criteria table 仍是 component 内部 artifact；只有某条 record 实际失败的 criterion 才应把其 observed value、effective threshold 与 policy source 摘入该 record 的 fact。这样既能解释“哪个 source policy 形成了本次有效阈值”，又不把整张 policy table 复制到每条 fact。
 

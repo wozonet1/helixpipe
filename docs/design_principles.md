@@ -40,10 +40,10 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 
 ### What It Means In HelixPipe
 
-`AuditStepSummary` 和 `AuditComponentSummary` 是当前可用的审计接口，但长期不应承载所有
-语义自由度。复杂业务证据应进入 `AuditFact.event.detail`，未稳定信息才进入
-`AuditFact.metadata`。`DropEvent`、counts、samples、tables 和 report 都应逐步被理解为
-facts 的 materialized views。
+当前审计接口以 component-authored `AuditFact` 和 run-level `AuditLedger` 为事实层。复杂业务证据
+进入 `AuditFact.event.detail`，未稳定信息才进入 `AuditFact.metadata`。counts、samples、tables
+和 report 都是 facts 加必要 run metadata 的只读 projection。旧 `AuditStepSummary`、
+`AuditComponentSummary`、`AuditTrail`、`DropEvent` 和 `AuditCollector` 已从实现主线删除。
 
 更进一步说，summary 不应长期作为流程内原生对象定义 audit 语义。Pipeline、step 和
 component 的核心职责是产生领域数据、artifacts 和 record-level `AuditFact`；summary
@@ -63,8 +63,8 @@ materialized query result。这样事实层保持扁平、稳定、可重放，�
 
 - Molecule property filtering 的 failed criteria 应成为 event detail，而不是 summary 顶层字段。
 - `drop_reason_counts` 是常用 projection，不是唯一事实来源。
-- 旧 `AuditStepSummary` / `AuditComponentSummary` 是待废除的过渡 projection 结构，
-  不是未来事实层，也不是长期兼容 API。
+- 旧 `AuditStepSummary` / `AuditComponentSummary` 是已经删除的历史 projection 结构，
+  不是当前事实层，也不是长期兼容 API。
 
 ---
 
@@ -151,8 +151,10 @@ Registry（注册表）和 Ontology（本体系统）提供字段、类型、值
 
 - `fact_selector = context selector + subject selector + event selector`。
 - 普通用户入口应是 dropped records、warnings、leakage blocks、fold assignments 等 recipes。
-- ADR-019: `GraphViewDefinition` 是绑定明确全集的全局有条件读定义；Selector 字段逻辑和
-  View 集合组合共享统一的后端编译边界。
+- ADR-019: `GraphViewDefinition` 声明明确的全集要求，但不绑定某次具体图；
+  GraphViewComputation 再同时绑定作为 Data 的 graph-producing producer ComputationID 与作为
+  Context 的当前 SequentialComputationHubID。Selector 字段逻辑和 View 集合组合共享统一的
+  后端编译边界。
 
 ---
 
@@ -186,13 +188,14 @@ checkpoint 的形式储存或执行。
 
 ### What It Means In HelixPipe
 
-Physical Graph、Augmented Graph、研究子图、fold View、GraphViewDefinition 和 FoldPlan
-首先是逻辑上可区分、可重建的实验产物。它们不要求分别对应固定的 Python class、DataFrame 或数据库
-表，也不因为采用虚拟查询、完整物化或基础 checkpoint 加差异记录而改变上层语义。
+Physical Graph、Frozen Research Graph 和 per-fold TaskGraph 是逻辑上可区分、可重建的实验产物；
+`GraphViewDefinition` 是可复用查询声明，`FoldPlan` 是无 Result 的并行依赖 Hub。它们都不要求
+对应固定的 Python class、DataFrame 或数据库表，但三者不能被混成同一类可物化 artifact。
 
-GraphViewDefinition 可以在需要时执行，也可以为了性能保存结果；FoldPlan 可以包含确定性
-查询定义或引用已经物化的成员索引。无论选择哪种后端形式，系统都必须保留输入产物身份、生成规则、
-Registry / Ontology 版本和必要的来源链路，使同一实验语义能够被重放和比较。
+绑定具体 Data 与 Context 后的 `GraphViewComputation` 才可以执行、缓存或物化 Result；
+`GraphViewDefinition` 本身不执行。FoldPlan 只以 keyed mapping 引用已经成立的 per-fold
+PipelineComputationID。无论选择哪种后端形式，系统都必须保留 producer identity、Definition、
+Registry / Ontology 版本和必要来源链路，使同一实验语义能够被重放和比较。
 
 ### Common Wrong Move
 
@@ -217,8 +220,8 @@ Registry / Ontology 版本和必要的来源链路，使同一实验语义能够
 
 外部实验协议是面向用户的声明接口，不是内部 component 长期共同解释的隐式配置。CV preset、
 默认 pipeline 和少量布尔开关应先经过规范化、冲突检查和 dry-run（只预览、不提交），再生成
-明确的 GraphViewDefinition 与 FoldPlan。后续 component 消费展开后的计划，不重新解释
-CV 名称或原始 YAML。
+明确的 split / visibility policy、FoldTaskGraphPipelineDefinition 与 per-fold computations，最后
+由 FoldPlan 组织 children。后续 component 不重新解释 CV 名称或原始 YAML。
 
 不可变不表示计划之间不能演进。用户确认预览、选择候选研究子图或派生下一阶段 View 时，
 框架应生成新的计划或 View，并保留来源关系，而不是原地修改旧对象。静态打印解释规则；需要
@@ -233,8 +236,8 @@ CV 名称或原始 YAML。
 
 ### Current Examples
 
-- ADR-019: 外部实验协议通过 dry-run 生成不可变 GraphViewDefinition 与 FoldPlan；FoldPlan
-  只命名并约束这些全局条件读定义。
+- ADR-019: 外部实验协议通过 dry-run 生成不可变 split / visibility policy；同一个 per-fold
+  PipelineDefinition 按 fold_key 实例化，FoldPlan 再以 parallel hub 组织 children。
 - ADR-018: 候选研究子图报告可以先交给用户选择；确认后生成新的冻结研究子图，而不原地
   修改物理图或候选 View。
 - GraphViewDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。
@@ -276,3 +279,155 @@ leakage、策略与来源、checkpoint 身份、诊断坐标和 export projectio
 - View 可以编译到 SQL / DataFrame 后端；HelixPipe 定义查询全集、主体身份、可见性与组合语义，而不重新实现数据库。
 - Exporter 可以生成 DGL / PyG 可消费的对象；HelixPipe 保存实验 View 与来源契约，而不重新实现模型训练运行时。
 - Cytoscape 等工具可以消费 View、执行机械集合操作和可视化；它们不拥有研究子图、fold 或增强实验条件的语义。
+
+---
+
+## 10. Computations Declare Data, Action, And Context / 计算必须声明数据、动作与上下文
+
+**Rule:** 每个可重放的 `Computation`（计算）都必须在执行前声明它读取的 `Data`（数据世界）、
+执行的 `Action / Policy`（语义动作与策略）、所在的 thin `Context / Composition`（薄依赖上下文），
+以及所有会影响结果的 seed、规则版本和实现条件；物理执行只负责实现这份声明。
+
+### What It Means In HelixPipe
+
+这是一种贯穿各层的 computation-aware（计算依赖意识），不是新的 pipeline 阶段：
+
+```text
+Computation
+  = Data
+  + Action / Policy
+  + Context / Composition
+  + behavior-affecting conditions
+```
+
+`Action` 不是一般意义上的事件或函数调用，而是具有确定数据处理语义的完整动作。策略计算把
+用户声明、配置和领域规则编译为本次动作的具体 policy；execution 再由 SQL、DataFrame、图库
+或其他后端机械执行。二者可以在代码上拆开，但共同构成一个 Computation 的语义身份。
+
+在 biology -> canonical graph 编译世界中，`Component` 是可能改变 record 命运或后续数据世界的
+最小可审计 Computation。它绑定 `SourceSnapshot`、完整 component action / policy、此前已经成立
+的 thin sequential computation hub（此前暂称 `CompilationComposition`），以及会影响行为的实现条件，并联合产生 data、Audit、provenance
+和必要统计。当前 Component 都属于这种 data-affecting action。Metric 是只读计算机械能力；只有
+以 QueryView / Metric 为主体并最终停在观察结果的工作流才是 Diagnostics。若 Component 消费
+MetricComputation 并改变主干，该 Metric 是 policy evidence。不要用“叶子 Computation”作为
+对象类别，也不要仅因为一个对象产生报告就把它命名为 Component。
+
+在 canonical graph 之后，`GraphViewDefinition` 同样是 Action，最新 sequential computation hub
+（此前暂称 `GraphComposition`）是 thin Context，既有 graph-producing Computation 是 Data 来源。
+View 与 Metric 都保持只读；Diagnostics 是这些只读计算最终停在观察结果的工作流。这样前后的
+Component 与 View 共享同一依赖拆解方法，但 Audit
+仍是 Component 的结果证据，Metric 仍是图世界的只读诊断结果，二者不会被错误合并为同一种对象。
+
+`Composition` 只记录能决定当前数据读取世界的直接语义依赖，不物化数据，也不等于 UI 展示位置、
+pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相同 payload，仍形成不同 Computation
+与 Composition；后端可以复用相同物理内容，但不能据此合并科研身份。
+
+### Common Wrong Move
+
+- 让后一个 Component 的公共身份直接依赖前一个临时 DataFrame、表名或 checkpoint，而不经过
+  thin Composition 表达此前已经成立的数据处理世界。
+- 把 policy helper 与 owning action 分开寻址和复用，使同一策略被不同 executor 重新解释。
+- 把 pipeline 展示顺序、worker 完成顺序或 run timestamp 当作 Context 的科研语义。
+- 因为某个检查会输出 Audit 或报告，就把永久只读的 observation 误称为 Component。
+- 看到 SourceSnapshot 只改变了一个 source asset，便自动复用其他 Component；新增或删除输入可能
+  通过 resolve、deduplicate 或 aggregate 影响既有对象，跨 snapshot 局部复用必须由未来 delta run
+  证明与完整重放等价，不能从文件未变直接推出。
+
+### Current Examples
+
+- 编译侧：`SourceSnapshot + Component Action / Policy + sequential hub -> ComponentComputation`。
+- 图侧：`graph-producing Computation + GraphViewDefinition + sequential hub -> GraphView Computation`。
+- 旧 `GraphComposition` / `CompilationComposition` 的角色统一纳入 ComputationHub 对象族，但具体
+  class、schema 和 API 仍待后续设计。
+
+### Revisit Condition
+
+只有当某类长期对象既必须成为后续数据世界的正式依赖、又无法用 Data、Action、Context 和行为条件
+完整表达其可重放性时，才重新审查这套分解；后端储存形式变化或新增执行引擎本身不构成重审理由。
+
+---
+
+## 11. Reproduction Boundaries Define Pipeline Encapsulation / 复现边界定义 Pipeline 封装
+
+**Rule:** Computation 与 ComputationHub 构成逻辑依赖节点；Result 只记录执行后的储存和读取；
+Step 负责递归编排，Pipeline 负责产生可以独立恢复的完整逻辑产物。
+
+### What It Means In HelixPipe
+
+下游只引用 producer ComputationID 或 non-executing ComputationHubID。`ResultRecord / ResultBundle` 由 producer ID 单向索引，保存
+payload bindings、checkpoint、checksum、Audit / provenance 和用户可读投影，但不成为 DAG 中
+新的依赖节点。这样 Computation 可以在尚未执行时成立，Result 也可以被删除、重建或迁移后端，
+而不改变科研身份。
+
+Component 是原子复用边界；Step 是可嵌套的组合编排器，没有稳定 ResultBundle 或独立复现承诺；
+Pipeline 是根级组合 Computation，其产物在语义上自洽，并具有完整逻辑 checkpoint。下一个
+Pipeline 只引用上一个 PipelineComputationID，而不展开其内部 Step / Component DAG。内部 ancestry
+仍由 ComputationRecord 保存并可查询，hash 封装不等于 provenance 消失。
+
+完整逻辑 checkpoint 不等于物理全量复制。base、scope、delta 与 manifest 只要能够确定性恢复
+完整数据世界，就可以共同实现 Pipeline checkpoint。
+
+### Common Wrong Move
+
+- 让下游依赖 `ResultRef`、storage path 或 named output，而不是 producer Computation。
+- 为 Step 建立稳定 ResultBundle，使纯重命名或重新分组改变科研身份。
+- 因为 Pipeline 隐藏内部 context，就丢弃其 Computation ancestry 和 Audit 下钻路径。
+- 把“全量 checkpoint”解释为必须复制全部底层数据，破坏 lazy materialization 与共享存储。
+
+### Current Examples
+
+- Physical Graph、Frozen Research Graph 与需要独立恢复的 per-fold graph 都可以成为 Pipeline
+  产物；其准确 pipeline / artifact 命名仍待具体图阶段设计。
+- ComponentResultBundle 和 PipelineResultBundle 都由 ComputationID 查询；Step 只有临时执行返回值。
+
+### Revisit Condition
+
+只有当下游无法仅凭上游 Computation 的公开产物契约继续执行，或 Step 本身必须承担稳定的跨 run
+恢复承诺时，才重新审查 Pipeline / Step 的复现边界。
+
+---
+
+## 12. Dependency Relations Must Stay Explicit / 依赖关系必须显式区分
+
+**Rule:** 并行组合、时序推进和只读查询是三种不同关系；即使共享底层机制，也不能用同一个模糊
+Composition / Plan 概念抹平它们。
+
+### What It Means In HelixPipe
+
+`ParallelComputationHub` 用稳定 keyed mapping 组合互不依赖的 Computations，成员顺序不进入身份；
+`SequentialComputationHub` 保存因果主干，前后顺序进入身份。Hub 只传递依赖，不执行动作，也没有
+ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为 Component / Hub DAG，因此 Step 的
+名称、嵌套和展示顺序不会污染科研身份。
+
+`GraphViewDefinition` 始终产生只读 QueryView。QueryView 与 Metric 可以为 Component 提供策略
+证据，但只有 Component 能推进 sequential mainline。除 augmentation fork 外，同一可比较 graph
+layer 的主干范围只能保持不变或收紧；augmentation 则从同一 FrozenResearchGraph 形成 base-visible
+与 augmented-visible sibling branches，各分支之后继续收紧。
+
+所有 fold 共享同一 FrozenResearchGraph，并由同一个 FoldTaskGraphPipelineDefinition 实例化为
+独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的
+父 Computation，也不产生 Result。Diagnostics binder 先把 FoldPlan 展开为 per-fold QueryView
+ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当前汇总最终停在观察结果，因此
+属于 Diagnostics workflow；若未来被 Component 消费并改变主干，则应重新归为 policy evidence。
+
+### Common Wrong Move
+
+- 让 child Computation 引用外层 FoldPlan / Pipeline，形成 plan 与 child 的循环依赖。
+- 把无序 siblings 放进 list 后让偶然顺序改变身份，或把相互冲突的写动作错误声明为并行。
+- 创建“主干 View”让只读查询自行改变后续数据世界。
+- 为 augmentation 单独建立通用 Pipeline，重复已经随 FrozenResearchGraph 保存的 augmentation
+  layers，并破坏同一研究子图上的 base / augmented 公平比较。
+- 把未选研究子图 fact 或 fold-hidden fact 写成 drop AuditFact，混淆无效编译记录、研究范围选择和
+  task visibility。
+
+### Current Examples
+
+- `FoldPlan = {fold_key: FoldTaskGraphPipelineComputationID}` 是 parallel hub。
+- 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
+- Metric 是只读机械能力。MetricResult 若作为终点就是 Diagnostics evidence；若被 Component 消费，
+  就是 policy evidence，推进主干的仍是 Component。
+
+### Revisit Condition
+
+只有当出现无法用稳定 keyed parallel children 或有序 sequential transitions 表达、却仍需成为
+下游正式依赖的关系，才重新审查 Hub 对象族；仅仅希望减少类名或简化显示不构成重审理由。

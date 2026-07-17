@@ -49,7 +49,8 @@
 - 抽出共享的 `EdgeResolver` 或 `EdgeMaterializer`。
 - 统一产出 `ResolvedEdge` 视图，包含 `edge_type`、canonical direction、`normalization_strategy`、`score` 和 provenance。
 - diagnostics、GraphBuilder 和 exporter 都消费同一套 resolved edge 语义。
-- 无法路由或被过滤的 relation record 不应静默丢弃，而应进入 `data_layer = relation_record` 的 resolve edges audit summary。
+- 无法路由或被过滤的 relation record 不应静默丢弃；`EdgeResolver` 应返回
+  `data_layer = relation_record` 的 record-level `AuditFact`，counts / samples 由 projection 得到。
 - 进入 finalized physical graph 的事实边不应再被后续 step 判定 invalid 或 drop。
 
 ### RelationRecord 缺少稳定 `record_id`
@@ -62,17 +63,23 @@
 - 后续 `ResolvedEdge`、TaskEdge、label、exported edge 保留 `record_id` 或可追溯映射。
 - audit 能按 `record_id` 汇总 relation record 的命运，例如 resolved、dropped_by_invalid_node、dropped_by_edge_ontology、disabled_by_relation_flag。
 
-### 缺少统一的 `AuditTrail` / `DropEvent` 机制
+### AuditFact 覆盖仍未贯穿全部 data-affecting components
 
-当前风险：processor、validator、selector/filter、edge routing 等阶段会丢弃或过滤数据，但这些损耗目前还没有统一的审计 sidecar。短期内用户只能从最终图规模倒推问题，难以解释“数据是在哪一步、由哪个规则、因为什么原因消失的”。
+当前风险：`AuditLedger` / component-authored `AuditFact` 已成为统一事实模型，但 processor、
+validator、selector/filter、edge routing 等 data-affecting components 尚未全部接入。短期内用户
+仍可能只能从最终图规模倒推某些损耗，难以解释“数据是在哪一步、由哪个规则、因为什么原因消失的”。
 
 期望方向：
 
-- 会导致 drop、改变研究对象集合、影响可追溯性或影响复现的 pipeline step 应产出 basic audit summary，包括 input_count、output_count、dropped_count、drop_reason_counts。
+- 会导致 drop、改变可信事实集合、影响可追溯性或影响复现的 Component 应产出 record-level
+  `AuditFact`；input/output/drop counts 由只读 projection 计算。
 - 主数据流只传递 kept/output data；失败数据不长期混入主 `InteractionStore` / graph builder 路径。
 - 可选保留少量 sample records；只有在 debug/full audit 模式下才 dump 全量 rejected records。
-- `drop_reason` 应使用稳定机器码，并逐步注册为 `DropReasonSpec` / 聚合为结构化 `DropEvent`，包含 data_layer、pipeline_step、component、reason_code、message 和 metadata。
-- 用户注册的 processor、validator、filter、normalizer 和 diagnostic pack 应能提供自己的 reason_code / 模板，避免改核心代码才能获得可解释诊断。
+- reason code 应使用稳定机器码，并由 component-scoped condition/detail schema 解释；不恢复
+  独立 `DropEvent` 中间模型。
+- 用户注册的 processor、validator、filter、normalizer 等 data-affecting Component 应能提供自己
+  的 reason code / detail schema，避免改核心代码才能获得可解释审计。只读 DiagnosticPack 不写
+  data-change AuditFact。
 
 ### `InteractionStore._from_dataframe()` 与 `concat()` 的规范化契约需要明确
 
@@ -103,7 +110,8 @@
 - 保留当前 `StructureProvider` 作为 DTI reference workflow 的兼容实现。
 - 抽象出 Entity Enrichment Provider / Attribute Provider 协议，声明支持的 node type、输入字段、输出字段、cache 策略和失败原因。
 - 允许用户通过配置注册自己的 enrichment provider。
-- enrichment 阶段产出 diagnostics audit summary，例如 input_count、cache_hit、fetched_count、failed_count 和 failure reason。
+- enrichment Component 为成功补全或失败的 entity author `AuditFact`，并把 cache / provider
+  provenance 写入 Result metadata；input、fetched、failed counts 由 facts projection 得到。
 
 ### ID 类型规范化还没有完全中心化
 

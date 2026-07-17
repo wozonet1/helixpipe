@@ -20,6 +20,41 @@ OMX operating manuals into this file.
 - When a design discussion stabilizes into an accepted boundary, record the
   full explanation in the owning ADR / glossary / project doc, then add a short
   pointer to `docs/decision_map.md`. Do not duplicate long rationale there.
+- For computation identity and reuse discussions, default to the cross-cutting
+  decomposition `Data + Action / Policy + thin Context / ComputationHub +
+  behavior-affecting conditions`. Treat policy and execution as one semantic
+  action even when their code is split, and do not confuse semantic context
+  with a previous physical table, display position, or worker order.
+- A design record is not complete merely because it preserves the final
+  decision. The owning document must preserve enough motivation that a future
+  reader who did not join the discussion can re-derive the boundary and avoid
+  reopening an already-rejected path. Before finishing a design record, check:
+
+  ```text
+  1. Decision
+     What was decided?
+
+  2. Problem
+     What concrete problem required this decision?
+
+  3. Invariant
+     What must remain true regardless of implementation?
+
+  4. Derivation
+     Why does the decision follow from the constraints?
+
+  5. Rejected alternative
+     What attractive alternative was considered, and exactly where does it fail?
+
+  6. Revisit condition
+     What new evidence or changed constraint would justify reopening the decision?
+  ```
+
+  Do not invent rejected alternatives or revisit conditions that were not
+  actually established. Prefer a concrete counterexample or failure mode over
+  a generic benefit statement. Keep the full derivation in the owning document;
+  `docs/decision_map.md` and `docs/current_week_plan.md` should retain only the
+  shortest rationale needed to locate and understand that decision.
 - 与维护者讨论设计时，默认使用尽可能通俗、直接的中文。必须使用英文术语、缩写或
   项目专有名词时，在第一次出现时立即用中文解释它具体指什么，并优先继续使用解释后的
   中文说法。不要直接使用“置信度”等分析行话；改为说明“这个判断有多确定、依据是什么、
@@ -37,6 +72,72 @@ OMX operating manuals into this file.
   comments in Chinese by default so the maintainer can review intent quickly.
   A later release-polish pass may translate public-facing docs and docstrings
   into English consistently.
+
+## Design Discussion Output Discipline
+
+- Think as deeply as needed, but expose only what the maintainer needs for the
+  current decision. Do not equate stronger reasoning with a longer answer.
+- First identify the current dialogue action: concept clarification, design
+  discussion, recording, implementation, or review. Do not turn a local design
+  judgment into a whole-system plan, or a recording request into permission to
+  continue designing beyond the settled scope.
+- For ordinary design discussion, default to this compact shape:
+
+  ```text
+  1. Understanding
+     Restate the maintainer's actual claim and its important implicit boundary.
+
+  2. Judgment
+     Say agree, partly agree, or disagree, with the decisive reason.
+
+  3. Direct implications
+     Expand only the first layer of consequences, usually no more than three.
+
+  4. Next questions
+     When useful, propose one to three tightly related unresolved design
+     questions that can be derived directly from the accepted top-level design.
+
+  5. Checkpoint progress
+     During an ongoing design sequence, give a rough percentage for how close
+     the current document batch is to the next reasonable commit/checkpoint.
+     Base it on the remaining design questions, not implementation progress.
+  ```
+
+  This is a default output shape, not a requirement to discuss only one fact per
+  turn. The preferred rhythm is one to three tightly coupled questions per
+  round when their common root is already stable. Do not artificially serialize
+  small deductions that follow directly from accepted architecture. The
+  checkpoint percentage is only a low-cost orientation signal; keep it coarse,
+  do not build a detailed progress model for it, and revise it freely as new
+  blocking questions are discovered.
+- Apply a root-alignment gate to new or redefined concepts. Confirm the concept's
+  governing meaning before deriving schemas, APIs, migration plans, or distant
+  consequences from it. If the root is not aligned, stop after understanding
+  and the core judgment.
+- Distinguish design status explicitly enough that readers can tell apart:
+  already accepted premises, direct but unconfirmed deductions, provisional
+  suggestions, and deliberately deferred decisions. Never allow a new agent
+  inference to silently become an accepted project contract.
+- When the maintainer corrects an interpretation, first state exactly what was
+  misunderstood, which boundary the correction changes, and which earlier
+  deductions no longer follow. Update the shared model before proposing a
+  larger replacement design; do not defend or repeat the superseded reading.
+- Do not volunteer full class layouts, storage schemas, API fields, migrations,
+  test matrices, naming alternatives, or long risk lists during semantic design
+  unless one of them can change the current decision or the maintainer asks for
+  that level. Acknowledge downstream impact briefly and defer its expansion.
+- Recording and discussion are separate operations. On "记录一下", record only
+  the accepted scope and its established motivation, invariant, derivation,
+  rejected path, and revisit condition. Do not add newly invented design while
+  writing. Report what was recorded, where, and what remains deferred.
+- Reserve broad consistency or higher-reasoning passes for convergence points:
+  before an ADR, after an identity/dependency DAG stabilizes, when several docs
+  may conflict, before moving from semantics to interfaces or implementation,
+  or when the maintainer explicitly requests an adversarial architecture check.
+  These passes search for contradictions and omissions; they do not reopen
+  accepted decisions without new evidence.
+- Before adding any paragraph to a design response, ask whether it can affect
+  the decision currently in front of the maintainer. If not, omit or defer it.
 
 ## Current Diagnostics Design Focus
 
@@ -127,13 +228,44 @@ Capability -> Component -> Step -> Pipeline
   the record / entity / graph / task compilation lifecycle and may return
   component-authored `AuditFact` values with their normal result.
 - `Step`: a local pipeline orchestrator around one user-visible audit question.
-  It composes one or more components and may return facts, step warnings, and
-  temporary overview metadata. Stable overviews should be projected from facts
-  rather than becoming a second fact source.
-- `Pipeline`: a step orchestrator. It owns run-level flow, artifact lifecycle,
-  diagnostics scheduling, `AuditLedger` lifecycle, and fact append points.
+  It may recursively compose components or other steps, but it does not own a
+  stable ResultBundle or cross-run reproduction identity. Runtime step returns
+  are temporary orchestration values. Stable overviews should be projected from
+  facts rather than becoming a second fact source.
+- `Pipeline`: the root composite Computation for a semantically self-contained,
+  independently checkpointable artifact. It owns run-level flow, artifact
+  lifecycle, diagnostics scheduling, and its audit append points/segment. The
+  root run orchestrator owns the shared run-level `AuditLedger`; a standalone
+  Pipeline may create a local ledger. A downstream pipeline depends on the upstream PipelineComputationID,
+  not its internal step/component DAG or ResultBundle.
 - `Core Object`: long-lived state or shared domain object such as `IDMapper`,
   `InteractionStore`, `SelectorExecutor`, or `StructureProvider`.
+
+Computation and Result are separate layers. Logical dependency nodes are
+producer ComputationIDs or non-executing ComputationHubIDs; FoldPlanID is a
+domain-specific ParallelComputationHubID. `ResultRecord` / `ResultBundle` is an execution-time
+storage, checkpoint, integrity, and user-reading binding indexed by that ID.
+Do not introduce ResultRef or named result outputs as downstream dependency
+nodes. A result may be absent, rematerialized, or moved to an equivalent backend
+without changing the Computation DAG.
+
+Thin dependency hubs have two distinct relations even if they later share one
+implementation family: a parallel hub groups independent keyed computations,
+while a sequential hub records causal mainline order. Hubs do not execute and
+do not own ResultBundles. Pipeline definitions canonicalize Step nesting into a
+Component / hub DAG; Step names and nesting are not identity inputs.
+
+`GraphViewDefinition` always produces a read-only QueryView branch. A View or
+Metric can provide policy evidence to a Component, but only the owning Component
+can advance the sequential mainline. Do not create a second "mainline View"
+kind or promote diagnostics results into the mainline by themselves.
+
+Metric is reusable read-only computation machinery, not Diagnostics by itself.
+Diagnostics is a workflow composed primarily from QueryViews and Metrics that
+terminates in observation results. If a Component consumes a MetricComputation
+and changes the mainline, that Metric is policy evidence in the Component's
+workflow rather than a terminal diagnostics branch. Classify the workflow by
+its terminal effect; do not use "leaf Computation" as an object category.
 
 Treat a component as an auditable action, not just an executor. An action may
 include a policy-computation phase plus an execution phase. Policy computation
@@ -168,9 +300,10 @@ One stage may contain multiple pipelines.
 
 - `AuditFact` is component-authored, record-level evidence. It is not a runtime
   log or a summary tree.
-- `AuditLedger` is the append-only run-level fact container. The run
-  orchestrator or pipeline owns its lifecycle and append points; components
-  return facts and must not hold or mutate the ledger.
+- `AuditLedger` is the append-only run-level fact container. The root run
+  orchestrator owns the shared ledger; a standalone Pipeline may create a local
+  ledger. Pipelines own their append points/segments. Components return facts
+  and must not hold or mutate the ledger.
 - Counts, samples, step overviews, and report sections are projections over
   facts plus necessary run metadata. Legacy `AuditTrail`,
   `AuditStepSummary`, `AuditComponentSummary`, `DropEvent`, and
@@ -181,9 +314,11 @@ One stage may contain multiple pipelines.
 - Exporters are external interfaces / artifact adapters by default. They can
   write export manifests and artifact metadata, but should not normally append
   data-change `AuditFact` values.
-- If a record is kept, dropped, sampled, split, resolved, or filtered, the
-  explanation belongs in processor / validator / resolver / splitter / sampler
-  audit, not exporter audit.
+- If a source record is kept, dropped, resolved, filtered, or materially sampled
+  by a data-affecting Component, that Component owns the AuditFact explanation,
+  not an exporter. Normal research-scope selection and fold visibility belong
+  in manifest / provenance / Metrics and must not be rewritten as drop
+  AuditFacts.
 
 ## Current File Layout Direction
 
@@ -231,18 +366,28 @@ core-object relocation.
   dropped or invalid physical fact.
 - A frozen research subgraph fixes the shared base population for later
   no-augmentation / augmentation comparisons. Candidate inspection and user or
-  policy selection happen before this freeze boundary.
-- `AugmentedGraph`: task-independent modeling assets that add derived graph
-  facts, such as similarity, co-expression, or semantic auxiliary edges.
+  policy selection happen before this freeze boundary. Task-independent
+  augmentation layers needed for candidate selection are stored with this
+  self-contained artifact; Views decide whether base or augmented layers are
+  visible.
 - `TaskGraph`: task-specific experimental view: fold, train/test role, masks,
   labels, negative samples, evaluation scope, pool scope, cold-start sets.
 
-If task graph needs augmented edges:
+There is no required standalone augmentation pipeline. Base-visible and
+augmented-visible experiments are sibling branches from the same frozen
+research graph. Fold-specific or leakage-constrained enhanced edges stay inside
+the per-fold task graph pipeline as task-local deltas.
 
-- Task-independent enhanced facts should first become `AugmentedGraph`, then
-  feed task graph generation.
-- Fold-specific or leakage-constrained enhanced edges should stay inside the
-  task graph step and not be promoted to generic augmented graph.
+Sample / select / freeze happens before fold split. All folds share one frozen
+research graph and use one FoldTaskGraph PipelineDefinition instantiated as
+independent per-fold PipelineComputations. FoldPlan is a thin parallel keyed hub
+over those computations, not a Pipeline, Result, or dependency of its children.
+
+Along one comparable mainline graph layer, scope can only stay equal or narrow;
+augmentation is modeled as a sibling fork, not in-place expansion. Facts rejected
+during compilation belong to Audit and never enter PhysicalGraph. Valid physical
+facts omitted from one research subgraph, and frozen facts hidden in one fold,
+remain valid facts and must not be rewritten as drop AuditFacts.
 
 ## Verification
 
