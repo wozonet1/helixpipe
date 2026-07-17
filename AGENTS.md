@@ -10,6 +10,19 @@ OMX operating manuals into this file.
 - For design-heavy work, explain the semantic boundary first: who owns the
   concept, why the boundary exists, and whether the object is a capability,
   component, step, pipeline, diagnostics layer, exporter, or core object.
+- For architecture-level design, read `docs/awareness_model.md` and derive the
+  boundary from the governing awareness before proposing objects or APIs.
+  Identify the awareness's native subject and user question, then decide whether
+  another awareness's native details must explicitly surface through Audit,
+  provenance, or drill-down. Biology-aware factual validity and experiment-aware
+  experimental validity are not containment layers. Do not use cost or
+  implementation convenience as the root reason when the awareness model
+  already determines the boundary.
+- After canonical graph compilation, treat graph-aware checks as a continuing
+  validation line for each graph world and each scope, visibility, sampling, or
+  model-subgraph result. Select applicable Metric presets per boundary instead
+  of requiring every Metric everywhere. Augmentation is a sibling graph-world
+  fork, not a standalone diagnostics stage.
 - For design-heavy or boundary-sensitive code changes, stop after inspection
   and a concrete change proposal; wait for the maintainer's explicit approval
   before editing implementation files. Routine read-only inspection and

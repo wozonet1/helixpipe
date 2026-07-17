@@ -42,11 +42,11 @@
 - **Why it matters:** 解释为什么 validate / filter 可以在同一 Step 下但仍是不同 Component，也避免把任意 Step 分组提升为复现边界，或把 data layer / artifact layer 误当成固定线性 stage。
 - **Status:** accepted
 
-### D05. Awareness layers 不是互斥阶段
+### D05. Awareness 是主要架构边界的推导根模型
 
-- **Decision:** `biology-aware`、`graph-aware`、`experiment-aware` 从一开始共同存在，只是在不同 pipeline family / artifact lifecycle 中成为不同的主导 concern。
-- **Owned by:** `docs/glossary.md`, `docs/adr/015-data-centric-graph-view-semantics.md`
-- **Why it matters:** 避免把 physical graph、augmented graph、task graph 误解为互相隔离的阶段；后续实验视图不能回写全局事实有效性。
+- **Decision:** 重要语义边界先由主导 awareness、原生观察对象、用户问题和其他 awareness 的细节是否需要显式浮现共同确定。`biology-aware` 保护 record-grounded factual validity，`experiment-aware` 以较窄含义保护实验目的、公平性、严谨性、可比较性和复现性；二者不构成包含关系。Canonical graph 之后，`graph-aware` 成为面向每个 graph world 及 scope / visibility / sampling / model-subgraph 结果的持续检查线，通过 Metric、Diagnostics 和 policy evidence 伴随 experiment-aware。Augmentation 是 sibling graph worlds，不建立独立检查阶段。横切的 `computation-aware` 固定 Definition / Policy -> bound Computation -> Result / materialization 分层。
+- **Owned by:** `docs/awareness_model.md`, `docs/glossary.md`, `docs/design_principles.md`
+- **Why it matters:** 让 Audit、QueryView、Metric、Scope、Computation identity 和 Result 边界能够从统一认识方法重新推导，而不是只保存局部结论或按后端方便性设计。
 - **Status:** accepted
 
 ### D06. AuditLedger / AuditFact 是当前审计主轴

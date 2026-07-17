@@ -3,6 +3,20 @@
 > 更新时间：2026-07-17。独立架构审查发现的身份、Definition binding、Step causality、fold metric
 > binding、repair ownership、fold visibility Audit 和旧 summary 主线冲突已经纳入当前修订。
 
+## 2026-07-17 Awareness 根模型
+
+新增 `docs/awareness_model.md` 作为当前架构的根解释文档。Biology-aware 保护 source record 到
+canonical fact 的事实成立性；experiment-aware 以较窄含义保护实验目的、公平性、严谨性、
+可比较性和复现性，二者不构成包含关系。Source -> canonical graph compilation 由 biology-aware
+主导；此后 graph-aware 通过 Metric、Diagnostics 和 policy evidence 持续与 experiment-aware
+并行出现。每个 post-compile graph world 及 scope、visibility、sampling population、
+model-visible subgraph 结果都应暴露 graph-aware 检查入口；sample、split / fold、启发式
+negative sampling、model subgraph 和仍控制训练子图的 export 均进入这条持续检查线。
+Augmentation 是 base / augmented sibling graph worlds，不建立独立检查阶段，而是让各分支进入
+相同的后续检查节奏。横切的 computation-aware 统一为
+Definition / Policy -> bound Computation -> Result / materialization，并明确声明式语义与逻辑
+依赖先于物理执行成立；lazy execution、缓存和后端替换只是由此得到的机械收益。
+
 ## 2026-07-17 独立审查与 ADR-020
 
 新增 ADR-020 正式拥有 Computation identity、ComputationHub、Result / Artifact binding、lazy logical

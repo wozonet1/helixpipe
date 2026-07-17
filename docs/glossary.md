@@ -376,45 +376,43 @@ normalization_params
 
 其中 `normalization_strategy` 未来应来自配置中注册的 normalizer 名称。
 
-## Awareness Layers / 约束层
+## Awareness Model / 认识模型
 
-除下面三种科研约束外，HelixPipe 还采用横切的 `computation-aware` / 计算依赖意识：每个派生
-对象都显式区分 Data、Action / Policy、thin Context / Composition 与影响行为的其他条件。它
-约束对象如何取得身份、传播依赖和被重放，不是与 biology-aware、graph-aware、experiment-aware
-并列的第四个业务阶段。
+Awareness 是 HelixPipe 用来生成重要架构决定的认识层 / 显式关注维度，不是事后标签或固定
+pipeline stage。完整模型见 `docs/awareness_model.md`。
 
-`biology-aware`、`graph-aware` 和 `experiment-aware` 不是三个互斥阶段，
-而是 HelixPipe 从一开始就同时携带的三层约束。Pipeline 的阶段化不是把
-三者分配给不同阶段，而是按依赖顺序逐步把它们落实为可检查、可审计的产物。
+`biology-aware` 保护具体 source record、entity、relation、identity 与 provenance 的
+**事实成立性（factual validity）**：一项输入在当前证据、身份、领域语义和编译 policy 下，
+是否有资格成为 canonical fact。它不声称判断终极生物学真理。
 
-因此，pipeline 边界不表示某个 awareness layer 从无到有。Primary concern 的切换帮助识别
-可能的产物边界；当该位置形成语义自洽、可独立 checkpoint 的完整数据世界时，Pipeline 边界才
-真正成立。record-grounded factual validity、graph construction / diagnostics、
-protocol-conditioned fold/view materialization 等 concern 会在不同产物生命周期中成为主导方面。
+`experiment-aware` 以较窄含义保护 **实验有效性（experimental validity）**：实验目的是否明确，
+split / leakage 是否严谨，对比是否公平，结果是否可比较、可复现，以及当前设计究竟能够支持
+什么科研主张。它不负责重新判断 biological fact 是否成立。
 
-`biology-aware` 是基础约束：record、entity 和 relation 首先必须在生物语义、
-化学语义或数据源语义上可信，否则后续图结构和实验协议都会建立在错误对象上。
+Biology-aware 与 experiment-aware 不构成包含关系。Source -> canonical graph compilation 由
+biology-aware 主导；biology-aware 随后继续提供事实与 provenance 基底，但不再主导研究范围、
+fold 或 export contract。
 
-`graph-aware` 依赖 biology-aware。它关注这些可信 record 是否能形成健康的整体图，
-例如节点/边规模、连通性、degree、hub、isolated node、edge type 分布和数据源贡献。
-在 record processing 早期，整体图对象尚未真正形成，因此 graph-aware 主要通过
-audit 的持续统计流和 diagnostics 的图视图预备出来，而不应过早支配 record 丢弃。
+`graph-aware` 在目标上服务于 experiment-aware，关注 canonical facts 形成的图是否支持当前实验，
+例如连通覆盖、碎片化、degree、hub、augmentation 结构影响和跨 fold 稳定性。Canonical graph
+成立后的 Graph/task Metric 都保持 graph-aware；Diagnostics 是这些 QueryView / Metric 的
+graph-aware 调用编排。MetricResult 被 Component 消费为 policy evidence 时也不改变 Metric 的
+awareness，由 owning Component 根据 experiment-aware policy 决定是否推进主干。
+`AuditView` / audit summary 是 biology-aware facts 的 query / projection，不属于 Graph/task
+MetricComputation。
 
-`experiment-aware` 依赖 biology-aware 和 graph-aware。它关注模型在某个任务中被允许
-看见什么，以及 fold、split、label scope、candidate pool、negative sampling、
-cold-start 和 leakage policy 是否构成公平实验。它在 physical graph 之前已经作为
-潜在约束存在，但主要在 task graph / split / sampling 阶段显性落实。
+Graph-aware 是 canonical graph 之后的持续检查线：sample、split / fold、启发式 negative
+sampling、per-fold TaskGraph、model subgraph 和仍控制训练子图的 export result，都应暴露
+graph-aware 检查入口。适用 Metric 按边界选择，不要求每次运行全部指标。Augmentation 不形成
+独立检查阶段；base-visible 与 augmented-visible sibling graph worlds 进入同一套后续检查节奏。
 
-因此，HelixPipe 的主线可以理解为：
+横切的 `computation-aware` 表示“声明—Computation—Result”意识：Definition / Policy 保存用户
+意图；绑定 Data、Action / Policy、thin Context / ComputationHub 和行为条件后形成逻辑
+Computation；Result / materialization 只保存执行后的读取与物理绑定。它不是第四个业务阶段，
+也不以性能优化为根目的；后端替换、lazy execution、缓存复用和精确失效是正确分层的结果。
 
-```text
-biology-aware record grounding
-  -> graph-aware graph construction and diagnostics
-  -> experiment-aware fold/view construction
-```
-
-这不是视角替换，而是约束层递进：后者以前者为前提，前者也因后续实验目标而被要求更
-可追踪、更可诊断。
+当前主导 awareness 可以依赖其他 awareness 的事实，但只有科研问题需要对方的具体身份、命运
+或证据时，才通过 Audit、provenance 或 drill-down 让这些细节显式浮现。
 
 ## Physical Graph
 
@@ -424,20 +422,19 @@ biology-aware record grounding
 
 在物理图阶段需要区分 record processing 和 graph object 两个状态：
 
-- 在 initial graph construction 之前，主要操作对象仍是 record / entity / relation record。此时系统可以
-  是 graph-aware 的，但整体图还不能被当作已经稳定存在的研究对象。
-- 当 record 被拼装为可诊断的图时，框架中第一次声明并构造出 initial physical graph。
-  从这里开始，degree、hub、连通性、component 等图论视角才有明确对象。
-- 若后续 Component 要根据图结构证据进行 repair / pruning，它应显式消费只读
-  MetricComputation 作为 policy evidence，再由 Component 推进主干；这段闭环不是最终 Diagnostics。
-- 经过 policy metric / repair / pruning 后的图，才是 finalized physical graph，也就是
-  task graph construction 的稳定输入。
+- 在 canonical graph compilation 完成之前，主要操作对象仍是 record / entity / relation record，
+  由 biology-aware 主导；整体图尚未成为 graph-aware Metric 的原生对象。
+- 当这些 record 被规范化并拼装为可信 canonical graph 时，形成 finalized physical graph。
+  从这里开始，degree、hub、连通性、component 等 graph-aware 视角才有明确对象。
+- 若后续 Component 根据图结构证据进行 research-scope conditioning、repair 或 pruning，它应显式
+  消费只读 MetricComputation 作为 policy evidence，并产生下游 research / task graph producer；
+  这不会倒过来重写 PhysicalGraph facts 的成立性，也不是最终 Diagnostics。
 
-Global physical graph 的修剪应保守。它主要删除所有实验协议都共享的无效对象或不可用对象，
-例如非法 entity、无法路由的 relation、无效 score、无法 canonicalize 的 identity，
-或明显不会被任何后续任务使用的孤立对象。复杂的 graph-health pruning 不应默认落在
-global physical graph 上，因为 full physical graph 的第一职责是作为所有 protocol / fold
-共享的完整、可信、record-grounded 底层事实图，而不是直接成为最适合训练的图。
+PhysicalGraph compilation 只排除在 biology-aware 事实成立性上无法成为 canonical fact 的对象，
+例如非法 entity、无法路由的 relation、无效 score 或无法 canonicalize 的 identity。孤立、稀疏、
+hub 异常或不适合某个模型等 graph-aware 条件不使事实失效；相应范围控制应发生在下游 research /
+task graph。Full physical graph 的第一职责是作为所有 protocol / fold 共享的完整、可信、
+record-grounded 底层事实图，而不是直接成为最适合训练的图。
 
 如果某个 CV protocol、holdout policy 或 fold view 需要进一步保持图健康，应优先通过
 protocol / fold-conditioned view 表达。也就是说，底层完整 physical graph 不被删除或改写；
@@ -774,6 +771,10 @@ enrichment provider 应与 cache、offline mode、provenance 和 diagnostics aud
 MetricResults、warnings、tables、plots、summary 和下钻入口，但不推进 sequential mainline。
 Metric 本身不是 Diagnostics；同一个 MetricDefinition 可以用于最终观察，也可以被 Component
 作为 policy evidence 消费。
+
+在当前 Graph/task diagnostics 设计中，Metric 与 Diagnostics 都保持 graph-aware。Fold、task、
+visibility 和 evaluation scope 是 experiment-aware 查询坐标，不会把 Metric 重新分类为
+experiment-aware。AuditView / audit projection 则继续属于 biology-aware 的事实查询面。
 
 判断边界看终点：若工作流停在观察结果，它是 Diagnostics；若 Component 消费
 MetricComputation 并据此改变主干，Metric 仍保持只读，但这段工作流属于 Component action，

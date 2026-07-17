@@ -10,6 +10,8 @@
 - `current_week_plan.md`：当前一周的执行计划，包含任务量、优先级和验收标准。
 - `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
+- `awareness_model.md`：以 biology-aware 事实成立性、experiment-aware 实验有效性、持续服务实验
+  的 graph-aware 和横切 computation-aware 推导主要架构边界的根模型。
 - `design_principles.md`：跨 ADR 的设计原则，用于解释 HelixPipe 为什么强调语义边界、薄 projection 和 component/action ownership。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
 - `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。

@@ -3,12 +3,56 @@
 > 本文件记录跨 ADR 反复出现的设计原则。它不替代 `glossary.md`、ADR 或
 > `project_structure.md`；它的作用是帮助维护者和 agent 理解为什么 HelixPipe
 > 经常选择更严格的语义边界，而不是只追求短期实现方便。
+>
+> 每条编号原则必须包含 `Awareness Derivation`，明确 governing awareness、原生问题和直接推导；
+> supporting awareness 只在它确实改变推导时列出。无法完成这项推导的条目，应先检查它是否只是
+> 实现偏好、是否缺少根动机，或当前 awareness 模型是否仍有缺口。
+
+---
+
+## Root Model: Architecture Decisions Start From Awareness / 架构决定从 awareness 出发
+
+**Rule:** 会改变科研对象、实验可见世界、解释责任、依赖身份或复现边界的设计，必须先指出
+主导 awareness、原生观察对象和用户问题，再判断是否需要让其他 awareness 的原生细节显式浮现。
+
+### What It Means In HelixPipe
+
+Biology-aware 保护具体 source record、identity、relation 与 provenance 的事实成立性；
+experiment-aware 以较窄含义保护实验目的、公平性、严谨性、可比较性和复现性。二者不构成
+包含关系。Graph-aware 在目标上服务于 experiment-aware，但从 canonical graph 成立后持续通过
+View、Metric、Diagnostics 和 policy evidence 与它并行出现，而不是一次性阶段。横切的
+computation-aware 则固定
+Definition / Policy、bound Computation 与 Result / materialization 的分层。
+
+这种持续性表现为 graph-aware 检查附着于每个 post-compile graph world 或 scope / visibility /
+sampling / model-subgraph 转换结果。Augmentation 是 base / augmented sibling worlds，不因算法
+名称单独建立检查阶段；各分支复用同一 Metric 体系。
+
+完整推导方法、领域关系、跨 awareness 显露规则和 QueryView / Scope Transition 区分见
+`docs/awareness_model.md`。本文件后续原则应被理解为该根模型的具体后果，而不是互不相关的
+局部偏好。
+
+### Common Wrong Move
+
+- 先按成本、后端或当前代码形状决定边界，再用 awareness 为结论补理由。
+- 把 graph-aware 当作独立于 experiment-aware 的通用图健康目标。
+- 因为整个框架服务实验，就把 biology-aware 的事实成立性归入 experiment-aware。
+- 把缓存、lazy execution 或 SQL 下推当作 computation-aware 的根动机。
+- 默认显露所有非主导 awareness 对象，导致当前科研问题被迫承担不需要的逐对象解释。
 
 ---
 
 ## 1. Boundary Design Should Make Misuse Uninteresting
 
 **Rule:** 通过正确拆分对象、责任和坐标，让错误的跨边界查询、复用或聚合自然失去统计意义。
+
+### Awareness Derivation
+
+- Governing: biology-aware
+- Supporting: experiment-aware
+- Native question: 两个看似相同的记录、事件或统计，是否描述同一种具体科研事实？
+- Derivation: 事实必须连同 subject、责任来源和实验坐标解释；若跨边界组合会丢掉这些条件，
+  架构就不应让该组合看起来像默认成立的科研指标。
 
 ### What It Means In HelixPipe
 
@@ -37,6 +81,14 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 ## 2. Rich Facts, Thin Projections
 
 **Rule:** 底层事实应尽量丰富、可查询；中层 summary 和 report 应保持薄 projection。
+
+### Awareness Derivation
+
+- Governing: biology-aware
+- Supporting: computation-aware
+- Native question: 一条具体 record 经历了什么，与用户现在想怎样汇总它，是否是同一事实？
+- Derivation: record 命运是稳定事实，summary 只是对事实的观察；因此 Fact 必须独立成立，
+  projection 只能单向读取，不能反向定义事实或 Computation 身份。
 
 ### What It Means In HelixPipe
 
@@ -72,6 +124,14 @@ materialized query result。这样事实层保持扁平、稳定、可重放，�
 
 **Rule:** 复用完整 auditable action，谨慎复用 action 内部的 policy helper。
 
+### Awareness Derivation
+
+- Governing: biology-aware
+- Supporting: computation-aware
+- Native question: 谁能够对一条 record 为什么被保留、改变或排除作出完整解释？
+- Derivation: 只有同时拥有 policy 与 execution 的完整 Action 知道 record 命运为何改变；
+  因此 Audit ownership 和可复用 Computation 边界都必须停在 owning Component。
+
 ### What It Means In HelixPipe
 
 Component 不是纯 executor。它可以包含 policy computation、policy artifact 和 execution，
@@ -95,6 +155,14 @@ action，而不是把内部 policy builder 抽出去给多个 executor 共享。
 ## 4. Record Semantics Come Before Graph Artifact Semantics
 
 **Rule:** Audit 系统首先解释 entity record 和 relation record 的命运；graph layer 是受控投影和视图语境。
+
+### Awareness Derivation
+
+- Governing: biology-aware
+- Native question: 用户是否在追问一条已经进入处理过程的具体 record 为什么没有成为
+  canonical fact，或为什么被实质改变？
+- Derivation: 只有这种具体身份与命运问题需要 record-level Audit 上浮；graph/task 层的范围、
+  可见性和结构问题应留在各自的 View、Metric、manifest 与 provenance 中。
 
 ### What It Means In HelixPipe
 
@@ -126,6 +194,15 @@ component 自由定义 selector metadata 的理由。
 ## 5. Framework-Level Query Freedom, Not Step-Local Schema Freedom
 
 **Rule:** 用户自由度应来自框架级 selector、event selector 和 projection，而不是每个 step 自己设计厚重中层结构。
+
+### Awareness Derivation
+
+- Governing: computation-aware
+- Supporting: biology-aware、graph-aware
+- Native question: 如何让不同事实世界上的只读问题保持可声明、可组合和可重放，而不依赖
+  某个 Step 的临时 schema？
+- Derivation: 查询语义必须先以框架级 Definition 成立，再绑定具体 Data 与 Context 执行；
+  各 awareness 只扩展合法查询对象和字段，不能各自创建不兼容的中层查询体系。
 
 ### What It Means In HelixPipe
 
@@ -162,6 +239,14 @@ Registry（注册表）和 Ontology（本体系统）提供字段、类型、值
 
 **Rule:** 兼容层、用户自定义 grouping 和跨边界聚合可以存在，但不应反向定义核心事实模型。
 
+### Awareness Derivation
+
+- Governing: biology-aware
+- Supporting: computation-aware
+- Native question: 某个分类究竟是 record 的稳定领域事实，还是为了当前展示而采用的便利分组？
+- Derivation: 只有前者进入事实语义；兼容、grouping 和跨边界聚合属于后置 projection，
+  不能反向改变 Fact schema 或其 producer Computation。
+
 ### What It Means In HelixPipe
 
 有些聚合是特殊分析，有些是对历史设计或组件拆分不够理想的补偿。它们可以在 projection /
@@ -185,6 +270,13 @@ event class。
 
 **Rule:** 先定义领域对象的身份、范围、来源和可见性，再决定它以表、索引、差异记录还是
 checkpoint 的形式储存或执行。
+
+### Awareness Derivation
+
+- Governing: computation-aware
+- Native question: 科研计算与领域对象的身份由逻辑依赖决定，还是由本次物理载荷决定？
+- Derivation: 逻辑语义必须在执行前成立，因此 Result、表、checkpoint 和 storage handle
+  只能绑定既有 Computation，不能反向成为身份或依赖节点。
 
 ### What It Means In HelixPipe
 
@@ -215,6 +307,14 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 **Rule:** 用户可以使用模板、preset、YAML 和便利开关，但框架执行前必须把它们展开为
 不可变、可检查、可解释和可重放的核心计划。
+
+### Awareness Derivation
+
+- Governing: computation-aware
+- Supporting: experiment-aware
+- Native question: 用户的便利声明是否已经完整确定本次实验真正会执行的 policy、scope 和条件？
+- Derivation: 实验语义只有在声明被规范化为不可变 Definition / Plan 后才能绑定为
+  Computation；否则 executor 会在运行时重新解释 protocol，破坏比较与复现。
 
 ### What It Means In HelixPipe
 
@@ -248,6 +348,15 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 **Rule:** 每个新增抽象都必须说明它保存了哪一种 HelixPipe 实验语义；如果它只是在重新实现
 成熟外部工具已经提供的机械能力，应优先直接复用、薄适配或编译到现有后端。
+
+### Awareness Derivation
+
+- Governing: experiment-aware
+- Supporting: computation-aware
+- Native question: 为了让实验公平、可比较、可复现，HelixPipe 必须保存什么，而哪些只是
+  可替换的机械执行？
+- Derivation: 身份、scope、visibility、protocol、provenance 和比较坐标属于框架；
+  不保存这些语义的新层只是在包装机械能力，不足以成为 core abstraction。
 
 ### What It Means In HelixPipe
 
@@ -287,6 +396,13 @@ leakage、策略与来源、checkpoint 身份、诊断坐标和 export projectio
 **Rule:** 每个可重放的 `Computation`（计算）都必须在执行前声明它读取的 `Data`（数据世界）、
 执行的 `Action / Policy`（语义动作与策略）、所在的 thin `Context / Composition`（薄依赖上下文），
 以及所有会影响结果的 seed、规则版本和实现条件；物理执行只负责实现这份声明。
+
+### Awareness Derivation
+
+- Governing: computation-aware
+- Native question: 需要哪些条件才能在执行前唯一确定一项可重放的科研计算？
+- Derivation: Data、完整 Action / Policy、thin Context / Hub 和所有行为条件共同决定
+  Computation；缺少其中任何一项都会让复现依赖被隐藏到 executor 或运行环境中。
 
 ### What It Means In HelixPipe
 
@@ -352,6 +468,13 @@ pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相�
 **Rule:** Computation 与 ComputationHub 构成逻辑依赖节点；Result 只记录执行后的储存和读取；
 Step 负责递归编排，Pipeline 负责产生可以独立恢复的完整逻辑产物。
 
+### Awareness Derivation
+
+- Governing: computation-aware
+- Native question: 下游需要依赖什么，才能在不理解上游内部编排和物理存储的情况下继续重放？
+- Derivation: 下游只能依赖上游 Computation / Hub；当一个组合产物具有自洽语义和完整逻辑
+  checkpoint 时才形成 Pipeline 边界，Step 和 Result 都不能冒充该复现边界。
+
 ### What It Means In HelixPipe
 
 下游只引用 producer ComputationID 或 non-executing ComputationHubID。`ResultRecord / ResultBundle` 由 producer ID 单向索引，保存
@@ -391,6 +514,14 @@ Pipeline 只引用上一个 PipelineComputationID，而不展开其内部 Step /
 
 **Rule:** 并行组合、时序推进和只读查询是三种不同关系；即使共享底层机制，也不能用同一个模糊
 Composition / Plan 概念抹平它们。
+
+### Awareness Derivation
+
+- Governing: computation-aware
+- Supporting: experiment-aware、graph-aware
+- Native question: 当前关系是在组合独立实验分支、推进因果主干，还是暂时观察既有数据世界？
+- Derivation: 三者对身份、顺序和后续可见 scope 的影响不同，必须分别表达为 Parallel Hub、
+  Sequential Hub 和 QueryView；fold 与 augmentation 只是这些关系在图实验中的具体实例。
 
 ### What It Means In HelixPipe
 
