@@ -1,6 +1,6 @@
 ### **ADR-022: 冻结研究图内的增强层与 sibling visibility branches**
 
-**状态：** 已接受 (Accepted)
+**状态：** 部分由 ADR-023 取代 (Partially superseded by ADR-023)
 
 **决策形成日期：** 2026-07-17
 
@@ -13,6 +13,15 @@
 - Recorded as: decision-time reasoning
 
 **修订：** ADR-015 的独立 `AugmentedGraph` 资产假设，以及 ADR-018 的冻结研究图后增强顺序
+
+**后续状态：** 本文关于 FrozenResearchGraph 保存 task-independent augmentation layers、
+augmentation sibling derivation、fold-specific augmentation ownership 和 frozen membership
+只能保持或收紧的决定继续有效。[ADR-023](023-layer-modes-scope-transitions-and-task-projections.md)
+取代 freeze 后 `base-visible / augmented-visible visibility branches` 的顶层术语与
+Definition 归属：当前由绑定时的 `LayerMode` 声明允许读取的关系层组合，
+GraphViewDefinition 只保存与模式解耦的查询公式；本文旧称 `Scope Relation` 的概念当前命名为
+`Committed Scope Transition`，只读 View 自身的范围变化则由 ADR-023 命名为
+`Query Scope Transition`。
 
 #### **背景 (Context)**
 

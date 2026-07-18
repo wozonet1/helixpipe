@@ -1,6 +1,6 @@
 ### **ADR-019: 确立统一语义 View、后端查询编译与动作写入边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-023 补充 (Accepted; amended by ADR-023)
 
 **日期：** 2026-07-13
 
@@ -15,6 +15,13 @@
 数据世界；FoldPlan 收敛为组织 per-fold PipelineComputations 的 parallel dependency hub，
 cross-fold binder 先展开 children，再绑定给不认识 FoldPlan 的 Metric；QueryView 与 owning
 Component 产生的 Data World Derivation 保持分离。
+
+**后续补充：** [ADR-023](023-layer-modes-scope-transitions-and-task-projections.md) 保留本文的
+统一 View 核心、Definition / bound Computation 分层和 per-fold 命名 View；进一步固定
+LayerMode 在具体 GraphViewComputation 绑定、usage role 来自 owning result 的命名位置、共同
+assignment 保证 View partition，以及 owning Pipeline 固定下游模型输入 View 时才建立
+Committed Scope Transition（本文正文旧称 Scope Relation）。ADR-023 同时补充只读 Query Scope
+Transition。本文正文保留当时表述，不据此倒灌改写。
 
 #### **背景 (Context)**
 
