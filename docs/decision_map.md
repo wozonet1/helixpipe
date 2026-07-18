@@ -229,5 +229,5 @@
    `docs/project_structure.md`。若改变已接受 ADR 的答案，按 `docs/adr/README.md` 新增 ADR，
    并只在旧 ADR 顶部记录取代关系。
 2. 如果它影响当前执行路线，把迁移状态写入 `docs/current_focus.md`。
-3. 如果它只影响当前 diff 审查，把临时状态写入 `docs/review_ledger.md`。
+3. 如果它只影响当前 diff 审查，在当前任务或 PR 的临时 checklist 中维护，不写入 living docs。
 4. 在本文件追加一条短索引，指向真正拥有完整解释的文档。

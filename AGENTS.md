@@ -231,7 +231,7 @@ project context and maintainer-owned architectural tradeoffs.
 When handing code back for review, separate the active diff review from deeper
 architecture discoveries.
 
-Use a short review ledger:
+During a review, keep a short task-local checklist:
 
 ```text
 Review mainline:
@@ -251,11 +251,16 @@ blocks the current diff. If it blocks, address it in the active review. If it
 does not block, put it in the parking lot and finish the current review before
 opening the larger design thread.
 
-The review ledger should include a file-level checklist for the current diff.
-Use Markdown links for file names in that checklist. When the user says a file
-has been checked, mark that file as done. If only a specific concern inside a
-file has been checked, record it under reviewed conclusions instead of marking
-the whole file done.
+The task-local checklist should include the files in the current diff. Use
+Markdown links for file names. When the user says a file has been checked, mark
+that file as done. If only a specific concern inside a file has been checked,
+record it under reviewed conclusions instead of marking the whole file done.
+
+Do not maintain a permanent repo-level review ledger by default. The current
+task, uncommitted diff, and git checkpoint normally preserve enough state for
+small review-fix-commit loops. If a review genuinely spans sessions or multiple
+reviewers and cannot be reconstructed cheaply, create a temporary scoped review
+note; remove or archive it when that review closes.
 
 ## Core Abstractions
 
