@@ -1,6 +1,6 @@
 # HelixPipe 数据引擎正确性审计
 
-> 状态说明：本文是 2026-05-11 的历史审计归档，保留具体问题的原始分析和修复记录。当前仍需处理的问题请以 `../known_issues.md` 为准；阶段计划请看 `../roadmap.md`。
+> 状态说明：本文是 2026-05-11 的历史审计归档，保留具体问题的原始分析和修复记录。当前仍需处理的问题请以 `../implementation_gaps.md` 为准；未来能力请看 `../roadmap.md`。
 
 审计日期: 2026-05-11
 审计范围: `src/helixpipe/data_processing/services/` 全部核心服务模块

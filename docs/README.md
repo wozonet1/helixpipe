@@ -8,13 +8,13 @@
 
 - `project_structure.md`：当前仓库布局与代码放置规则；不重复术语、架构推导或历史迁移。
 - `current_focus.md`：当前正在推进的主线、下一组问题和最近 checkpoint 条件。
-- `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
-- `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
+- `research_positioning.md`：HelixPipe 的科研定位、生态位和长期愿景，不承担工程契约。
+- `roadmap.md`：尚未进入当前主线的未来能力与依赖顺序。
+- `implementation_gaps.md`：当前接受范围内，已有实现证据支持但尚未闭合的具体差距。
 - `awareness_model.md`：以 biology-aware 事实成立性、experiment-aware 实验有效性、持续服务实验
   的 graph-aware 和横切 computation-aware 推导主要架构边界的根模型。
 - `design_principles.md`：跨 ADR 的设计原则，用于解释 HelixPipe 为什么强调语义边界、薄 projection 和 component/action ownership。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
-- `baseline_export_principles.md`：外部 baseline 适配原则，固定 HelixPipe 与 NASNet-DTI、DrugBAN 等模型仓库之间的职责边界。
 
 ## 当前设计专题与证据索引
 
@@ -58,7 +58,7 @@ living docs（持续维护的当前文档）和仍有效的最新 ADR 共同表�
 
 ## 阅读原则
 
-1. 当前执行主线以 `current_focus.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `known_issues.md` 为准。
+1. 当前执行主线以 `current_focus.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `implementation_gaps.md` 为准。
 2. 历史归档只用于理解上下文，不应直接作为当前任务列表。
 3. 如果发现术语冲突，优先更新 `glossary.md`；如果当前架构边界变化，更新 owning living doc；如果这项变化改变了已接受的决定，新增 ADR 并标记旧 ADR 的状态，不重写旧 ADR 正文。
 4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `design_principles.md`，再从具体 ADR 指回该原则。

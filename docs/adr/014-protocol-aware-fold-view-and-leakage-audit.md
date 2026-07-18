@@ -146,7 +146,7 @@ leaky_background_edge
 
 - `docs/glossary.md`
 - `docs/project_structure.md`
-- `docs/baseline_export_principles.md`
+- `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`
 - `docs/adr/015-data-centric-graph-view-semantics.md`
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`

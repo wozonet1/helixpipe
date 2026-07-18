@@ -3,7 +3,7 @@
 > 本文件只回答“代码现在在哪里，以及新增代码应该放在哪里”。术语含义由
 > [`glossary.md`](glossary.md) 定义，架构推导由 [`awareness_model.md`](awareness_model.md)、
 > [`design_principles.md`](design_principles.md) 和 ADR 拥有；当前工作状态见
-> [`current_focus.md`](current_focus.md) 与 [`known_issues.md`](known_issues.md)。
+> [`current_focus.md`](current_focus.md) 与 [`implementation_gaps.md`](implementation_gaps.md)。
 
 ## 顶层布局
 
@@ -112,8 +112,9 @@ Diagnostics。
 ### Exporter
 
 仓库当前没有稳定的 `src/helixpipe/exporters/` 包。需要新增 exporter 时，目标位置是该独立目录，
-并遵守 [`baseline_export_principles.md`](baseline_export_principles.md)：exporter 只翻译已经确定
-的 artifact 和 manifest，不拥有 split、negative sampling、scope、LayerMode 或模型输入图裁剪。
+并遵守 [ADR-023](adr/023-layer-modes-scope-transitions-and-task-projections.md)：exporter 只翻译
+已经确定的 artifact 和 manifest，不拥有 split、negative sampling、scope、LayerMode 或模型
+输入图裁剪。
 
 ## `src/helixlib/`
 
@@ -164,7 +165,8 @@ docs/
 ├── design_principles.md     # 跨决定长期原则
 ├── glossary.md              # 当前术语契约
 ├── decision_map.md          # 决定到 owning ADR 的短索引
-├── known_issues.md          # 已确认的实现缺口
+├── research_positioning.md  # 科研定位、生态位与长期愿景
+├── implementation_gaps.md   # 当前接受范围内的实现差距
 ├── roadmap.md               # 未来方向
 ├── adr/                     # 有时间性的决策记录
 ├── notes/                   # 尚未固定的设计和外部证据

@@ -1,301 +1,200 @@
 # HelixPipe Research Positioning
 
-> 本文记录 HelixPipe 的研究定位、生态位和长期驱动力。它不是 API 契约，
-> 也不是短期实现计划；稳定工程概念仍以 `docs/glossary.md` 和
-> `docs/project_structure.md` 为准。
+> 本文件只说明 HelixPipe 为什么值得存在、处于什么生态位，以及什么长期科研问题驱动它。
+> 它不是架构契约、API 设计或实现计划。当前架构见 `awareness_model.md`、`design_principles.md`
+> 与 ADR；未来能力见 [`roadmap.md`](roadmap.md)。
 
-## Core Claim
+## 核心定位
 
-HelixPipe 不是另一个 GNN 框架、图数据库或通用训练平台。它关注的是：
+HelixPipe 关注的不是“如何在给定图上训练一个更强模型”，而是：
 
 ```text
-可信生物医学异构图实验视图的构造、诊断、修复、比较与解释。
+模型究竟在什么数据图和实验条件下被训练、验证和比较？
+这些条件是否可信、可复现、可比较、可解释？
 ```
 
-更具体地说，HelixPipe 的长期定位是：
+它的长期定位是：
 
 ```text
 programmable graph experiment compiler
   + scientific observability plane
 ```
 
-也就是：用户带来自己的 biomedical relation records、外部资源和声明式实验配置；
-HelixPipe 负责编译 canonical identity、typed relation facts、physical graph、
-augmentation candidates、task / fold views 和 model-specific export views，并在这个
-过程中提供科研级下钻、诊断、checkpoint、fold-specific visibility 和 provenance 查询。
+这里的“编译”强调：用户声明的科研意图需要被转化为明确、可检查、可重放的数据图条件；这里的
+“科学可观测性”强调：研究者需要理解这些条件怎样形成、怎样变化，以及它们如何限制科研结论。
+这两个词描述产品与研究方向，不承诺某套具体类、目录、查询后端或执行方式。
 
-HelixPipe 的泛化能力不来自提前内置所有资源，而来自抽象轴的选择。当前 vocabulary
-已经把 identity、relation facts、graph views、protocol visibility、audit evidence 和
-export projection 拆成相对稳定的概念；因此，新的 PPI、GO、pathway、disease-gene、
-protein function 或 gene perturbation 场景应优先通过 domain package / adapter 接入，
-而不是重写 core vocabulary。
+## 为什么是实验编译工具链
 
-它的核心问题不是“如何在给定图上训练一个更强模型”，而是：
+HelixPipe 使用“编译”描述自己，不只是因为数据处理会依次经过多个步骤。更关键的是，它需要把
+研究者表达的科研意图，转化为不依赖某个模型仓库或储存后端的规范化实验语义，再把这些语义
+落实为具体的数据转换、查询和模型输入：
 
 ```text
-模型到底是在什么数据图条件下被训练和评估的？
-这些条件是否可信、可复现、可比较、可解释？
+科研意图
+  -> 规范化实验语义
+  -> 可检查的数据图转换
+  -> 不同查询、储存与模型目标
 ```
 
-## Why A Compiler Toolchain
+中间的规范化语义必须保持稳定。否则，同一种 split、augmentation、fold 或模型可见范围会在
+不同脚本和模型仓库中被重复解释，名称相同的实验也可能实际面对不同的数据世界。
 
-HelixPipe 使用“编译器”描述自己，不只是因为 pipeline 会依次运行多个步骤，而是因为它正在
-形成一套以稳定中间表示为核心的实验编译工具链：
+因此，HelixPipe 需要同时守住两端：它既要理解研究者声明的实验约束，也要确保这些约束进入
+具体模型输入时没有发生语义漂移。但这不意味着它需要重写数据库、图算法库或训练框架；这些
+系统负责机械执行，HelixPipe 负责可复现的实验含义和转换边界。
+
+这与通用编译器依靠稳定中间表示连接多种源语言和目标机器有结构上的相似之处。区别在于，
+HelixPipe 编译的不是程序指令，而是模型能够读取的数据世界、答案集合和实验约束。这个类比
+用于说明研究与产品定位，不规定具体架构实现。
+
+## 科研问题
+
+在生物医学异构图研究中，图通常不是天然、唯一且固定的输入。实体身份、关系来源、增强资源、
+研究范围、任务协议、训练可见关系和负样本选择都会改变模型实际面对的数据世界。
+
+如果这些条件散落在脚本和模型仓库中，即使最终指标可以复现，也很难回答：
+
+- 两个模型是否真的使用了同一批研究对象和答案集合；
+- augmentation 是补充了合法证据，还是引入了 shortcut 或泄漏；
+- pruning / sampling 改善的是图条件，还是悄悄改变了问题难度；
+- 一个结果依赖哪些来源、关系、范围和实验协议；
+- 模型失败来自模型能力，还是来自数据图结构与任务构造。
+
+HelixPipe 的研究对象因此不是单个模型，而是：
 
 ```text
-用户实验语言
-  YAML / preset / Selector / Ontology
-        ↓
-规范化的中间表示
-  PipelineDefinition / ComputationHub / GraphViewDefinition / 产物身份
-        ↓
-转换动作
-  采样 / split / 增强 / 可见性分配 / 修复
-        ↓
-执行后端
-  SQL / DataFrame / DuckDB / 索引 / checkpoint / 产物储存
-        ↓
-目标输出
-  不同模型需要的训练、验证和测试格式
+可构造、可诊断、可比较、可追溯的数据图实验条件。
 ```
 
-这里的“中间表示”指已经脱离用户便利写法、但仍不绑定具体储存和模型格式的核心实验语义。
-外部实验协议、CV preset 和少量布尔开关先被展开为不可变 policy 与 PipelineDefinition。
-`GraphViewDefinition` 表示某种特定条件下对研究子图的全局只读定义；同一个 per-fold
-PipelineDefinition 按 fold_key 实例化，FoldPlan 再以稳定 keyed parallel hub 组织已经成立的
-PipelineComputations。这些定义可以被编译为 SQL、内存表查询或其他后端操作，但后端选择不能
-改变它们的实验含义。
+## Data-Centric 的含义
 
-这套结构中：
+这里的 data-centric（以数据条件为研究中心）不只是“先把数据清洗干净”。它把数据图及其形成
+条件本身视为科研对象：
 
-- Registry 和 Ontology 提供字段、类型、词汇、层级和主体身份，作用类似类型与符号系统；
-- Selector 和外部实验协议构成用户可理解的前端语言；
-- PipelineDefinition、ComputationHub、GraphViewDefinition 和查询表达式构成稳定的中间表示；
-- component 是拥有策略、转换、迭代和写入责任的编译动作；
-- exporter 把已经确定的实验 View 转换成不同模型需要的目标格式；
-- Audit 和 diagnostics 提供科研级的执行诊断、来源解释和产物检查。
+- 可以通过明确规则构造，而不是被当作天然固定输入；
+- 可以诊断其结构与实验条件，而不只观察最终模型分数；
+- 可以通过受控选择、增强或修复形成新的实验世界；
+- 可以比较变化前后究竟改变了什么；
+- 可以追溯变化依据、来源和对后续结果的影响。
 
-HelixPipe 必须同时拥有足够的前端和后端边界。如果它只解析用户配置，却把 split、fold、
-增强和可见性留给各模型仓库重新解释，实验语义仍会漂移；如果它只提供图储存和查询，
-却不理解 cold-start、答案角色、背景可见性和泄露控制规则，就无法保证科研实验的合法性。
-
-这种前后端覆盖不意味着 HelixPipe 要重新实现数据库、图训练框架或完整训练运行时。它拥有
-的是领域语义、稳定中间表示、转换责任和后端协议；具体储存、查询优化和模型计算继续交给
-SQL 引擎、表式后端、DGL / PyG 和模型仓库。
-
-LLVM 提供了一个有帮助的结构类比：二者都依靠稳定中间表示连接多种前端表达与后端目标。
-但 HelixPipe 不是 LLVM 的生物医学复刻。LLVM 编译程序指令，HelixPipe 编译的是模型能够
-读取的数据世界、答案集合、实验约束和可追溯产物。这个类比用于解释架构，不作为依赖或
-宣传口号。
-
-因此，HelixPipe 的关键边界不是某个固定 pipeline 顺序或 DataFrame 布局，而是：
+研究问题也因此从“哪个模型分数更高”扩展为：
 
 ```text
-科研实验语义与具体储存、查询和模型执行之间的可编译契约。
+哪些数据图条件让某种模型能力成立？
+这些条件怎样限制模型的泛化、稳定性和可解释性？
 ```
 
-## Data-Centric Meaning
+## 生态位
 
-在 HelixPipe 中，data-centric 不只是“把数据清洗好”。更深的含义是：
+HelixPipe 位于数据资源、图工具和模型训练之间：
+
+| 相邻生态 | 主要解决的问题 |
+|---|---|
+| TDC 等 therapeutic ML 平台 | 提供现成数据集、任务、切分与评估入口 |
+| OpenBioLink 等 benchmark | 提供已经构造好的知识图谱 benchmark |
+| PyG / DGL | 执行图学习和张量计算 |
+| Neo4j / 图数据库 | 储存和查询图数据 |
+| 通用数据 / 训练 Pipeline | 承载数据流、训练编排和生产运行 |
+| HelixPipe | 把用户数据和科研协议编译成受控图实验条件，并提供科学证据与比较坐标 |
+
+HelixPipe 不需要替代这些工具。TDC 数据可以成为输入，图数据库可以成为查询后端，PyG / DGL
+可以成为训练运行时，不同 benchmark 或模型格式可以成为输出目标。
+
+它需要独立存在，是因为上述工具通常不会共同拥有以下问题：
+
+- biological records 如何成为可信 canonical graph facts；
+- 同一批 facts 如何形成可比较的研究范围和任务图；
+- split、augmentation、sampling 与模型可见结构如何保持实验合法；
+- 图条件变化如何被诊断、追溯和解释。
+
+## 为什么这个方向稀缺
+
+现有研究激励通常更容易奖励新模型、更大规模预训练、多模态能力或更高 benchmark 分数。
+相比之下，验证数据图条件是否合法、split 与 augmentation 是否泄漏、结构变化是否悄悄改变
+问题难度，需要跨越数据、图结构和实验协议，工作成本高，也不容易被包装成一个独立模型模块。
+
+这并不表示相关问题无人研究，而是说明它们往往分散在数据准备脚本、模型仓库和一次性实验
+检查中，缺少共同的实验语义与证据链。HelixPipe 的生态价值，正是把这些必要但分散的工作
+提升为可复用、可比较、可追溯的科研基础设施。
+
+## 长期价值
+
+HelixPipe 的价值不依赖某一种 GNN 架构长期流行。只要关系结构真实参与训练、检索、上下文构造、
+结构编码或评估，就需要回答数据图条件是否合法且可比较。
+
+drug、protein、disease、pathway、assay、文献和实验来源并不是彼此孤立的表格行。它们通过
+多种关系和证据相互约束，关系结构本身就是生物医学研究对象与证据组织方式。因此，异构图不只是
+某一代 GNN 的输入格式；只要模型继续利用关系结构，图的范围、来源、可见条件与实验合法性就
+仍然是长期问题。
+
+未来模型可能是 message-passing GNN、Graph Transformer、GraphRAG、多模态 foundation model，
+或 foundation model 与 graph adapter 的组合。模型形式会变化，但以下问题仍然存在：
+
+- 哪些关系是答案，哪些关系是上下文或增强证据；
+- 当前实验中哪些实体、关系、特征和外部资源可以被模型读取；
+- 结构或预训练资源是否跨 split 泄漏；
+- 图的连通、碎片化、集中和关系组成如何改变学习条件；
+- 同一组底层事实如何支持多个可比较的实验世界。
+
+因此，HelixPipe 的长期护城河不是重新实现通用图算法，而是：
 
 ```text
-数据图不是固定输入，而是可构造、可诊断、可修复、可比较、可审计的实验对象。
+domain semantics
++ evaluation protocol
++ scientific evidence
++ experiment observability and control
 ```
 
-因此，HelixPipe 关注的对象包括：
+## 可解释性立场
 
-- `FullPhysicalGraph`：record-grounded 的事实底座。
-- `DiagnosticsSnapshot`：图资产或图视图的可观测状态。
-- `RepairPolicy` / `RepairPlan`：对图视图的可解释干预。
-- `GraphViewDelta`：数据图变化的结构化比较。
-- `Protocol/Fold-conditioned View`：模型实际可见的数据世界。
-- seed / policy metadata：实验条件和调参关系的显式记录。
-- training result：在特定数据图条件下的模型表现。
+HelixPipe 不替代模型内部解释方法。它补充的是 data-side、graph-side 与 experiment-side
+explainability：
 
-这使得研究问题从“哪个模型分数高”扩展为：
+- 某项结果建立在哪些数据来源和关系事实上；
+- 哪些内容来自原始事实，哪些来自派生或增强；
+- 哪些内容在当前任务和 fold 中可以被模型读取；
+- 哪些选择、诊断和策略形成了最终实验条件；
+- 不同实验结果之间究竟改变了哪些数据图条件。
+
+换句话说：
 
 ```text
-什么样的数据图条件让模型能力成立？
-哪些 augmentation、pruning、split、seed 和 provenance 条件解释了模型边界？
+HelixPipe 不只解释模型输出；
+它解释模型输出得以成立的数据与实验条件。
 ```
 
-## Ecological Position
+## 长期研究方向
 
-HelixPipe 处在一个夹层生态位：
+当实验条件、图诊断和模型结果具有稳定身份后，多次实验可以形成新的研究证据：
 
 ```text
-TDC:
-  therapeutic ML datasets / tasks / splits / evaluators / leaderboards
-
-OpenBioLink:
-  biomedical KG benchmark construction and link prediction evaluation
-
-DGL / PyG:
-  graph learning runtime / backend
-
-Neo4j / graph database:
-  graph storage and query backend
-
-large-scale production ML pipeline:
-  feature store, training orchestration, monitoring, A/B testing
-
-HelixPipe:
-  programmable graph experiment compiler + scientific observability plane
+(graph conditions, protocol, augmentation, diagnostics)
+  -> model behavior and performance
 ```
 
-TDC 降低使用现成 therapeutic ML tasks 和 datasets 的成本。OpenBioLink 提供已构造的
-biomedical KG benchmark 和标准 link prediction evaluation。DGL / PyG 可以训练图模型，
-Neo4j 等图数据库可以存储和查询图。
+这允许研究者进一步考察：
 
-HelixPipe 的位置不同：它关注用户自有 records / resources 如何被编译成受控 graph
-experiment views，并导出给上述生态消费。TDC dataset 可以成为 HelixPipe 的输入前端；
-OpenBioLink-style triples 可以成为一种导出格式；DGL / PyG graph 可以成为 exporter target。
-它们不是 HelixPipe 的直接替代物。
+- 哪些图条件对应更稳定的模型表现；
+- augmentation 在不同协议下何时仍然合法且有效；
+- 图的连通、碎片化和结构集中怎样影响泛化与方差；
+- 数据来源、关系组成与模型错误模式之间有什么联系；
+- 哪些诊断只描述结构，哪些证据能够支持实验决策。
 
-通用图工具可以训练或存储图，但不会自动定义可信 DTI / 生物医学异构图实验视图。
-大厂 pipeline 可以承载数据流、特征、训练和在线实验，但它们的第一目标通常是线上
-业务指标、系统稳定和迭代效率，而不是离线科学 benchmark 的图视图语义、可审计证据链
-和 protocol-conditioned graph construction。
+更长期的开放问题是：当这类证据积累到足够规模后，是否能够据此提出依据更充分的图范围、
+增强或修复建议。它目前只是研究方向，不是自动替研究者决策的产品承诺。
 
-因此，HelixPipe 的护城河不是通用工程平台能力，而是：
+这些问题说明 HelixPipe 的 data-centric 路线具有科研价值，但不构成近期实现承诺。
 
-```text
-domain semantics moat
-evaluation protocol moat
-scientific evidence moat
-observability and control moat
-```
+## 明确边界
 
-这意味着 HelixPipe 的价值不只是“更严谨的数据处理”。它的核心承诺是：用户接入自己的
-数据和资源后，可以原生继承 identity normalization、relation typing、split / leakage
-policy、augmentation visibility、diagnostics、checkpoint 和 exporter projection，而不是为
-每个模型仓库重写一次数据加载和实验协议。
+HelixPipe 不以以下目标作为自身生态位：
 
-## Why This Is Rare
+- 通用 GNN / foundation model 训练框架；
+- 通用图数据库或 SQL 引擎；
+- 覆盖所有生物医学资源的一站式数据平台；
+- 自动替研究者给出普适的“图健康”结论；
+- 以更多内部抽象替代成熟的图算法、储存和绘图库。
 
-这个方向不一定讨巧。主流论文激励仍然经常偏向：
-
-- 新模型结构。
-- 更大预训练 / foundation model。
-- 多模态融合。
-- SOTA benchmark。
-- 更高跑分。
-
-而 HelixPipe 追问的是：
-
-- 数据图本身是否健康？
-- split / fold / augmentation 是否引入隐性泄漏？
-- 相似边是在帮助泛化，还是制造 shortcut？
-- pruning 是移除噪声，还是删掉困难样本？
-- seed 是否参与了 policy tuning？
-- 最终模型分数对应的 graph view 条件是什么？
-
-这些问题成本高、不容易包装成单个模型模块，也不保证短期跑分最好看。但它们对生物医学
-异构图学习的可信评估非常重要。
-
-## Long-Term Paradigm Anchor
-
-HelixPipe 的长期判断不是“某个具体 GNN 架构会一直流行”，而是：
-
-```text
-异构关系结构会长期作为生物医学机器学习的实验对象、证据组织方式和计算资源存在。
-```
-
-drug、protein、disease、pathway、assay、文献、结构、序列和实验来源并不是单表样本，
-也不只是可以被压缩成 embedding 的孤立对象。它们天然通过不同类型的关系和证据相互绑定。
-异构图提供的是这类多实体、多关系、多来源、多模态证据的结构层。
-
-因此，HelixPipe 关注的 split、leakage、edge role、entity / relation eligibility、
-provenance、fold visibility 和 task view legality，不是某个 GCN/GAT 实现的附属细节。
-只要模型真实利用图结构，这些指标就仍然是实验合法性和结果解释的基础约束。
-
-未来模型形态可能从 message passing GNN 演化为 Graph Transformer、GraphRAG、多模态
-graph foundation model，或 foundation model + graph adapter 的混合系统。即使如此，只要
-图结构参与检索、编码、message passing、结构位置编码、augmentation 或训练上下文构造，
-框架仍然需要回答：
-
-- 哪些关系是 label，哪些关系是 context / retrieval / augmentation evidence？
-- 当前 fold 中哪些 node / edge / modality 对模型可见？
-- 结构编码、相似性边、预训练 embedding 或多模态属性是否跨 split 泄漏？
-- isolated node、degree distribution、component structure 和 relation-type distribution
-  是否改变了当前任务的训练条件？
-- 同一批底层 facts 如何被投影成合法的 physical、augmented、task 或 export view？
-
-换句话说，HelixPipe 抓住的不是“追一个模型热点”，而是：
-
-```text
-关系型数据成为学习对象之后，数据语义和实验合法性必须被显式编译、审计和投影。
-```
-
-## Relation To AI4Bio And Foundation Models
-
-如果更多大模型或 AI4Science 组进入生物信息、DTI 或药物发现领域，它们更可能默认采用
-model-centric 或 foundation-model-centric 叙事，例如更大模型、更强表征、多模态融合、
-zero-shot / few-shot 或生成能力。
-
-这些方向可能与 HelixPipe 间接竞争，但不一定直接竞争。HelixPipe 的问题意识是：
-
-```text
-这些模型声称的能力，是在什么 graph view、split protocol、augmentation legality 和
-provenance 条件下成立的？
-```
-
-也就是说，HelixPipe 可以成为 model-centric 工作的可信实验图构造层和评估解释层。
-
-## Explainability
-
-HelixPipe 的可解释性重点不是替代模型内部解释，而是补全 data-side / graph-side /
-experiment-side explainability。
-
-它可以回答：
-
-- 某条预测附近的信息来自哪些数据源和 record。
-- 哪些边是原始事实边，哪些是 `derived_by` 某个 augmentation policy 的增强边。
-- 某条边在当前 fold / protocol 下是否合法可见。
-- 哪些增强候选因 leakage policy 被阻断。
-- pruning Component 消费了哪个 MetricComputation、采用什么 policy 和 repair reason 改变了模型可见图。
-- 某个 source dataset、edge type、node category 对最终 graph view 和预测表现有什么贡献。
-
-因此：
-
-```text
-HelixPipe does not only explain model outputs;
-it explains the data conditions under which model outputs become possible.
-```
-
-## Long-Term Vision
-
-长期来看，每次固定 seed、固定 fold、固定 policy 的 graph view run 都可以成为一条
-meta-analysis 样本：
-
-```text
-(graph diagnostics, augmentation policy, pruning policy, fold protocol)
-  -> model performance
-```
-
-这可以支持更进一步的问题：
-
-- 什么样的 graph diagnostics 条件对应更稳定的 DTI 预测？
-- 哪些 augmentation 在 CV2 / CV3 / CV4 下仍然合法且有效？
-- graph health metrics 与模型方差、错误模式或泛化边界之间有什么关系？
-- 是否可以学习或推荐更好的 pruning / augmentation policy？
-
-这个愿景不应成为近期实现负担。它的价值在于说明 HelixPipe 的 data-centric 路线不是简单
-工程洁癖，而是在把数据图构造过程本身变成可研究、可比较、可解释的对象。
-
-## Practical Discipline
-
-为了避免愿景膨胀，HelixPipe 的近期实现应保持克制：
-
-- 先服务真实 pipeline step，而不是一次性实现完整理想系统。
-- 每个新对象都要明确它是 artifact、diagnostics、repair、delta、task view 还是 exporter adapter。
-- Full graph 作为事实底座，protocol / fold-specific 控制优先通过 view / mask / repair plan 表达。
-- MetricResult 应成为 graph structure 计算值的 SSOT；Diagnostics 只组织最终观察结果。Repair/prune
-  若改变主干，应由 Component 显式消费 MetricComputation 作为 policy evidence。
-- Exporter 只做训练运行适配，不拥有实验设计。
-
-核心目标始终是：
-
-```text
-构造可信、可诊断、可修复、可比较、可解释的生物医学异构图实验视图。
-```
+架构和实现可以随证据演进，只要始终保护同一个核心承诺：让科研数据图条件可声明、可检查、
+可比较、可追溯。

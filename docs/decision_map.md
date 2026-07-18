@@ -24,7 +24,7 @@
 ### D02. Baseline repo 是薄消费者，HelixPipe 拥有 split / leakage / provenance
 
 - **Decision:** HelixPipe 负责 split、negative sampling、node mapping、leakage policy、fold identity 和 manifest provenance；baseline repo 只消费导出的任务视图。
-- **Owned by:** `docs/research_positioning.md`, `docs/baseline_export_principles.md`
+- **Owned by:** `docs/research_positioning.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
 - **Why it matters:** 保证 benchmark 公平性和可审计性，避免每个 baseline 内部重复生成不可比较的 fold。
 - **Status:** accepted
 
