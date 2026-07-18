@@ -126,18 +126,22 @@ OMX operating manuals into this file.
      questions that can be derived directly from the accepted top-level design.
 
   5. Checkpoint progress
-     During an ongoing design sequence, give a rough percentage for how close
-     the current document batch is to the next reasonable commit/checkpoint.
-     Base it on the remaining design questions, not implementation progress.
+     Report coarse progress only after the maintainer has confirmed that a
+     design question is genuinely settled. Use it as occasional encouragement
+     toward the next reasonable commit/checkpoint, not as a mandatory status
+     field in every response.
   ```
 
   This is a default output shape, not a requirement to discuss only one fact per
   turn. The preferred rhythm is one to three tightly coupled questions per
   round when their common root is already stable. Do not artificially serialize
   small deductions that follow directly from accepted architecture. The
-  checkpoint percentage is only a low-cost orientation signal; keep it coarse,
-  do not build a detailed progress model for it, and revise it freely as new
-  blocking questions are discovered.
+  checkpoint progress is a motivational orientation signal, not a precise
+  project-control metric. Do not report it during clarification, correction of
+  an agent misunderstanding, exploration of counterexamples, or rework. Keep
+  internal recalibration private instead of announcing percentage regressions.
+  When a stable question is completed, report progress coarsely from confirmed
+  conclusions and the few remaining design questions.
 - Apply a root-alignment gate to new or redefined concepts. Confirm the concept's
   governing meaning before deriving schemas, APIs, migration plans, or distant
   consequences from it. If the root is not aligned, stop after understanding
