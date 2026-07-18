@@ -6,7 +6,7 @@
 
 ## How to Use This File
 
-- 先读 `docs/current_week_plan.md` 理解当前执行主线。
+- 先读 `docs/current_focus.md` 理解当前执行主线。
 - 再读 `docs/design_principles.md` 理解跨 ADR 的设计原则。
 - 再读本文件定位已经接受的设计决策，避免重复讨论已经稳定的边界。
 - 需要完整论证时，转到 `Owned by` 指向的 ADR、glossary 或 project doc。
@@ -73,7 +73,7 @@
 ### D07. Step warnings 只兜底编排 / dispatch / contract 异常
 
 - **Decision:** `AuditWarning` 用于 step 编排、dispatch、contract 衔接或 overview projection 中观察到的非正常情况，不替代 record-level facts，也不自动并入业务 drop reason。
-- **Owned by:** `docs/current_week_plan.md`, `docs/glossary.md`, `docs/review_ledger.md`
+- **Owned by:** `docs/glossary.md`
 - **Why it matters:** 未知 entity type 等问题不应伪装成 component drop；常规业务丢弃仍由 component 解释。
 - **Status:** accepted
 
@@ -105,14 +105,14 @@
 ### D11. `validate_entities` 当前表达 entity eligibility aspect
 
 - **Decision:** 当前 `validate_entities` step 不只是狭义 ID validate，而是 physical graph 前的 entity eligibility / 准入严谨性 aspect。Molecule identity / structure validation 与 molecule property filtering 应拆成不同 component，但可同属这个 step。
-- **Owned by:** `docs/adr/012-component-step-pipeline-boundaries.md`, `docs/current_week_plan.md`, `docs/review_ledger.md`
+- **Owned by:** `docs/adr/012-component-step-pipeline-boundaries.md`, `docs/glossary.md`
 - **Why it matters:** 后续拆分 `MoleculeEntityValidator` 与 `MoleculePropertyFilterer` 时，过渡期仍需能呈现 step-level overview，但目标事实来源应迁移到 component-authored facts，同时让 component responsibility 更清楚。
 - **Status:** accepted; implementation in progress
 
 ### D12. Molecule filtering 应收敛为完整 component/action
 
 - **Decision:** molecule filtering 的目标结构是：component 内部构造 source-aware criteria / policy，调用机械 evaluator capability，再生成 component audit。Capability 不理解 `FilteringConfig` 或业务语义。
-- **Owned by:** `docs/current_week_plan.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
+- **Owned by:** `docs/adr/016-policy-computation-and-auditable-action-ownership.md`, `docs/glossary.md`
 - **Why it matters:** 让 drop reason 能追溯到具体条件、有效阈值和 source policy，同时维持 capability / component 的边界。
 - **Status:** accepted; implementation in progress
 
@@ -227,6 +227,6 @@
 
 1. 把当前完整语义写入 `docs/glossary.md`、`docs/project_structure.md` 等 living docs。若改变
    已接受 ADR 的答案，按 `docs/adr/README.md` 新增 ADR，并只在旧 ADR 顶部记录取代关系。
-2. 如果它影响当前执行路线，把迁移状态写入 `docs/current_week_plan.md`。
+2. 如果它影响当前执行路线，把迁移状态写入 `docs/current_focus.md`。
 3. 如果它只影响当前 diff 审查，把临时状态写入 `docs/review_ledger.md`。
 4. 在本文件追加一条短索引，指向真正拥有完整解释的文档。

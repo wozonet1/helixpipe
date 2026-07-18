@@ -429,7 +429,7 @@ docs/
 ├── awareness_model.md        # 推导主要架构边界的 awareness 根模型
 ├── design_principles.md      # 跨决定反复出现的架构原则
 ├── glossary.md               # 术语契约：entity/node/RelationRecord/EdgeType 等
-├── current_week_plan.md      # 当前一周执行计划
+├── current_focus.md          # 当前主线与最近 checkpoint
 ├── known_issues.md           # 当前仍然需要处理的问题
 ├── roadmap.md                # 阶段性路线图
 └── project_structure.md      # 本文件

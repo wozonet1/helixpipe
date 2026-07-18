@@ -6,7 +6,7 @@ OMX operating manuals into this file.
 
 ## Before Changing Code
 
-- Start by reading `docs/current_week_plan.md`.
+- Start by reading `docs/current_focus.md`.
 - For design-heavy work, explain the semantic boundary first: who owns the
   concept, why the boundary exists, and whether the object is a capability,
   component, step, pipeline, diagnostics layer, exporter, or core object.
@@ -78,7 +78,7 @@ OMX operating manuals into this file.
   Do not invent rejected alternatives or revisit conditions that were not
   actually established. Prefer a concrete counterexample or failure mode over
   a generic benefit statement. Keep the full derivation in the owning document;
-  `docs/decision_map.md` and `docs/current_week_plan.md` should retain only the
+  `docs/decision_map.md` and `docs/current_focus.md` should retain only the
   shortest rationale needed to locate and understand that decision.
 - 与维护者讨论设计时，默认使用尽可能通俗、直接的中文。必须使用英文术语、缩写或
   项目专有名词时，在第一次出现时立即用中文解释它具体指什么，并优先继续使用解释后的
@@ -185,7 +185,7 @@ OMX operating manuals into this file.
 
 ## Current Diagnostics Design Focus
 
-- For this worktree, after `docs/current_week_plan.md`, read ADR-017, ADR-018,
+- For this worktree, after `docs/current_focus.md`, read ADR-017, ADR-018,
   ADR-019, `docs/notes/references/graph_diagnostics_literature.md`,
   `docs/notes/references/graph_diagnostics_libraries.md`, and
   `docs/notes/design/graph_diagnostics.md` before continuing design

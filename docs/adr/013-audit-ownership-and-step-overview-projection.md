@@ -152,6 +152,6 @@ Diagnostics 的职责是观察已经确定的 artifact 或 graph view 是否健�
 
 - `docs/glossary.md`
 - `docs/project_structure.md`
-- `docs/current_week_plan.md`
+- `docs/current_focus.md`
 - `docs/adr/012-component-step-pipeline-boundaries.md`
 - `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`

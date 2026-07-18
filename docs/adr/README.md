@@ -5,7 +5,7 @@
 
 当前架构应优先从 living docs 阅读：
 
-- `docs/current_week_plan.md`
+- `docs/current_focus.md`
 - `docs/decision_map.md`
 - `docs/awareness_model.md`
 - `docs/design_principles.md`

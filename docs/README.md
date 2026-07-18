@@ -7,7 +7,7 @@
 ## 当前入口
 
 - `project_structure.md`：当前项目结构、包边界、输出契约和近期不再采用的结构假设。
-- `current_week_plan.md`：当前一周的执行计划，包含任务量、优先级和验收标准。
+- `current_focus.md`：当前正在推进的主线、下一组问题和最近 checkpoint 条件。
 - `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
 - `awareness_model.md`：以 biology-aware 事实成立性、experiment-aware 实验有效性、持续服务实验
@@ -58,7 +58,7 @@ living docs（持续维护的当前文档）和仍有效的最新 ADR 共同表�
 
 ## 阅读原则
 
-1. 当前一周执行以 `current_week_plan.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `known_issues.md` 为准。
+1. 当前执行主线以 `current_focus.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `known_issues.md` 为准。
 2. 历史归档只用于理解上下文，不应直接作为当前任务列表。
 3. 如果发现术语冲突，优先更新 `glossary.md`；如果当前架构边界变化，更新 owning living doc；如果这项变化改变了已接受的决定，新增 ADR 并标记旧 ADR 的状态，不重写旧 ADR 正文。
 4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `design_principles.md`，再从具体 ADR 指回该原则。

@@ -1,7 +1,7 @@
 # Review Ledger
 
 > 工作台文件：用于跟踪当前 diff 审查主线和临时停车场。稳定结论应沉淀到
-> `docs/glossary.md`、`docs/project_structure.md`、ADR 或 `docs/current_week_plan.md`；
+> `docs/glossary.md`、`docs/project_structure.md`、ADR 或 `docs/current_focus.md`；
 > 本文件可以在一轮工作完成后清空或归档。
 
 ## 当前审查
@@ -45,8 +45,8 @@
   - 解释 HelixPipe 作为实验编译工具链的前端、中间表示、后端与目标输出。
 - [ ] [docs/glossary.md](/e/zhucj/helixpipe_all/graph-diagnostics-design/docs/glossary.md)
   - 新增 Research Subgraph、GraphViewDefinition、FoldPlan，并修正旧 split component 语义。
-- [ ] [docs/current_week_plan.md](/e/zhucj/helixpipe_all/graph-diagnostics-design/docs/current_week_plan.md)
-  - 增加 2026-07-13 架构覆盖说明，推迟 split facts、旧 split 迁移和 Processor。
+- [ ] [docs/current_focus.md](/e/zhucj/helixpipe_all/graph-diagnostics-design/docs/current_focus.md)
+  - 只保留当前主线、直接前提、下一 checkpoint 和明确不做；完成历史由 ADR 与 git 保存。
 - [ ] [docs/project_structure.md](/e/zhucj/helixpipe_all/graph-diagnostics-design/docs/project_structure.md)
   - 保留当前目录事实，同时说明旧 task_graph_split 布局不再定义未来语义。
 
