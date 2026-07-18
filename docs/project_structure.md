@@ -162,10 +162,12 @@ tests/
 docs/
 ├── README.md                # 文档导航
 ├── current_focus.md         # 当前主线与最近 checkpoint
-├── awareness_model.md       # 架构推导根模型
-├── design_principles.md     # 跨决定长期原则
+├── architecture/
+│   ├── README.md            # 权威架构文档导航
+│   ├── awareness_model.md   # 架构推导根模型
+│   ├── design_principles.md # 跨决定长期原则
+│   └── decision_map.md      # 决定到 owning ADR 的短索引
 ├── glossary.md              # 当前术语契约
-├── decision_map.md          # 决定到 owning ADR 的短索引
 ├── research_positioning.md  # 科研定位、生态位与长期愿景
 ├── implementation_gaps.md   # 当前接受范围内的实现差距
 ├── roadmap.md               # 未来方向

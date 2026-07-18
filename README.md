@@ -1,165 +1,108 @@
-# HelixPipe: An Agent-Native, Declarative Knowledge Graph Compiler for Explainable AI4Science
+# HelixPipe
 
-`HelixPipe` 是一个面向 AI for Science（尤其是药物发现与靶点识别）量身定制的、智能体原生的、声明式异构图编译引擎。它专注于打通从“多源、肮脏、非结构化的生物化学底层数据库（Raw DBs）”到“高连通、无信息泄漏、立即可供深度学习框架（PyG/DGL）训练的异构知识图谱（Heterogeneous Graphs）”之间的最后一公里鸿沟。
+HelixPipe 是一个面向药物发现图实验的、配置驱动的数据与实验图编译项目。它试图把多源生物医学
+关系记录、实体解析规则、研究范围、数据增强和实验划分，编译为可审计、可复现、可比较的图实验
+产物。药物—靶点相互作用（DTI）是当前参考任务，但项目关注的是更一般的图实验有效性问题。
 
-传统数据清洗代码往往是面条式、不可重用的脚本，而 `HelixPipe` 采用**数据模型与物理策略完全解耦**的控制哲学。复杂的实验范式（如异构采样比例、冷启动剪枝、本体边路由、药理学归一化等）完全通过声明式的 YAML 配置文件定义。这使得人类科学家或 AI Agent 能够通过自然语言指令动态装配出高质量的学术级图数据。
+项目仍处于架构与实现同步迁移阶段。本文只介绍当前真实入口和稳定方向；完整语义以
+[`docs/`](docs/README.md) 中的 living docs（持续维护的当前文档）和最新有效 ADR 为准。
 
----
+## 项目要解决什么
 
-## 🏗️ 核心架构：节点与边的双核数据模型
+图学习实验的输入并不只是一个固定的边表。以下选择都会改变实验实际看到的数据世界：
 
-`HelixPipe` 的数据流构建在高度对称的**“双核数据模型（Dual-Core Data Model）”**之上。节点与关系被视为一等公民，由声明式的策略执行引擎进行统一管理。
+- 不同来源的实体和关系怎样解析为统一身份；
+- 哪些有效事实进入本次研究范围；
+- 是否启用某些任务无关的增强关系层；
+- train/test、fold、负样本和模型可见子图怎样形成；
+- 每次范围收紧后，图的结构是否仍适合当前科研问题；
+- 上述选择能否被追溯、复现并与其他实验公平比较。
 
-```
-              ┌─────────────────────────────────────────┐
-              │        Raw Data Sources (Processors)     │
-              │     (BindingDB, GtoPdb, BRENDA, STRING) │
-              └────────────────────┬────────────────────┘
-                                   │ (Normalize & Aggregate)
-                                   ▼
-             ┌───────────────────────────────────────────┐
-             │       HelixPipe Dual-Core Engine          │
-             │                                           │
-             │   ┌───────────────────────────────────┐   │
-             │   │   IDMapper (Node Metadata SSOT)   │   │
-             │   └───────────────────────────────────┘   │
-             │   ┌───────────────────────────────────┐   │
-             │   │  InteractionStore (Edge Warehouse)│   │
-             │   └───────────────────────────────────┘   │
-             └─────────────────────┬─────────────────────┘
-                                   │ (Enrich, Validate & Prune)
-                                   ▼
-              ┌─────────────────────────────────────────┐
-              │       Edge Ontology & Routing Table     │
-              │  (Evaluates and checks valid triplets)  │
-              └────────────────────┬────────────────────┘
-                                   │ (Compile to PyG / DGL)
-                                   ▼
-              ┌─────────────────────────────────────────┐
-              │    Agent-Ready Heterogeneous Graph      │
-              │  (graph.pt / nodes.csv / features.npy)  │
-              └─────────────────────────────────────────┘
-```
+HelixPipe 的目标是让这些选择成为显式、可查询的实验语义，而不是散落在临时脚本和 exporter
+中的隐含副作用。它报告诊断证据，但不以一个通用“图健康分数”替代研究者的科学判断。
 
-- **`IDMapper` (节点中心)：** 实体身份的唯一事实来源（SSOT），负责追踪每个实体的来源、多重子类型（如 `drug`, `ligand`）和映射生命周期。
-- **`InteractionStore` (边中心)：** 关系交互的中央仓库，提供了一套强大的、遵循不可变模式的 API（`query`, `difference`, `filter_by_entities`），彻底消灭了关系数据在传递中的状态污染。
+## 当前实现与设计状态
 
----
+当前仓库已经具有：
 
-## 🌟 关键特性与设计哲学
+- 基于 Hydra 的配置组合与命令行 override；
+- BindingDB、GtoPdb、BRENDA 和 STRING 的 source-facing Processors；
+- 实体身份、关系存储、实体校验和图编译的现有实现；
+- Audit 与 Diagnostics 的基础能力和小型 DTI 测试 fixtures；
+- PhysicalGraph 与 TaskGraph 编译路径的迁移基础。
 
-### 1. 🔌 极度灵活的“插件化”数据源接入 (Plug-and-Play Processors)
+当前已经接受、但仍在逐步落实的架构方向包括：
 
-`HelixPipe` 遵循**开闭原则（Open-Closed Principle）**。如果你需要接入一个全新的数据源（如 DrugBank 或自研私有数据），你或你的本地 AI Agent **无需修改任何一行核心流水线代码**。
-只需要继承 `BaseProcessor` 编写一个专用的翻译器类（Processor Plugin）：
+- Computation 与 Result 分层，以及可复现的逻辑依赖身份；
+- 可复用的只读 QueryView 与 Metric；
+- PhysicalGraph、FrozenResearchGraph、LayerMode 和 per-fold TaskGraph 的实验边界；
+- committed scope 收紧后的持续图诊断；
+- exporter 只翻译已经确定的实验产物，不暗中拥有 split、负采样或图裁剪策略。
 
-- 实现原始数据的加载、关系字段翻译、以及领域特定过滤（如亲和力阈值筛选）。
-- 一旦编写完成，只需在 `conf/dataset_collection/` 下进行注册，引擎会自动将其纳入全局合并、节点特征对齐与统一校验流水线中。
+因此，不应把文档中的全部目标语义理解为已经完成的公共 API。当前具体缺口见
+[`docs/implementation_gaps.md`](docs/implementation_gaps.md)。
 
-### 2. 🛡️ 完备的中心化数据校验与可观测性分析 (Validation & Observability)
+## 目标语义主线
 
-为了避免生物图数据常见的“脏数据流入导致模型性能虚高”的问题，`HelixPipe` 实施了多阶段、中心化的严苛质量控制体系：
+下面是当前设计所依据的整体数据流；其中研究子图、View、Metric 与 exporter 边界仍在迁移：
 
-- **统一结构验证：** 集成 `EntityValidator`，对所有实体的 SMILES 语法、蛋白质序列进行字符集校验，统一执行 canonical 规范化，拒绝无效分子和不匹配的 UniProt ID。
-- **在线一致性审计：** 内置 `diagnostics.py`，支持多线程向远程 PubChem (PUG REST) 和 UniProt KB 获取最新元数据，实时审计本地数据的一致性与准确率。
-- **拓扑可观测性：** 提供了专门的数据分析套件（`analyze_graph_topology.py`），在图数据交付前自动计算连通分量占比（LCC）、平均度数、无标度（Scale-Free）特性，确保数据质量“完全可视”。
-
-### 3. ✂️ 基于 K-Core 算法的图拓扑提纯 (Topological Pruning)
-
-普通的随机采样会切断多跳路径，在图里制造出大量只连有一条边的“叶子节点”和孤岛。这对于异构图神经网络（如 HGT）的注意力学习和路径可解释性（Explainability）是致命的。
-`HelixPipe` 引入了声明式的**关系特定 K-Core 算法**：
-
-- 用户可以显式指定在某个特定关系（如 `drug_protein_interaction`）中，特定节点类型（如 `drug`）的最低度数必须 $\ge 2$。
-- 引擎会在组装前通过迭代循环自动剥离低度数叶子节点，确保留下的每个节点都处于一条长连通路径的骨干网中。
-
-### 4. 🧪 领域感知的药理学归一化 (Domain-Aware Normalization)
-
-图神经网络的边权重代表信息流动的强度。`HelixPipe` 抛弃了粗暴的线性 Min-Max 归一化，根据边物理特性的不同实施精准归一化：
-
-- **亲和力边（DTI/LTI）：** 自动转换为**负对数结合常数 ($pKd/pKi$)**：$9.0 - \log_{10}(Kd)$。完美解决了高低亲和力的量级挤压问题（区分 10nM 与 100nM），并自动实现了“结合越强、权重越大”的药理学语义反转。
-- **置信度边（PPI）：** 使用绝对缩放（`combined_score / 1000`），无损保留 STRING 数据库的置信概率。
-- **相似性边（Similarity）：** 保持原始 Cosine 绝对相似度值，避免 Min-Max 破坏绝对化学相似性的物理基准。
-
-### 5. 🤖 智能体原生与 MCP 支持 (Agent-Native & MCP Tools)
-
-因为 `HelixPipe` 的所有重构（ADR-007, ADR-009, ADR-010）彻底实现了“意图”与“执行”的剥离，它天然适合作为 **Model Context Protocol (MCP)** 的工具。
-大语言模型（如 Claude）可以秒速理解 HelixPipe 的配置文件 Schema。用户只需对 Agent 说出一句意图，Agent 即可自动组合出正交的 YAML 规则，调用底层引擎，并将输出的 CSV 异构图自动通过内置的 `converters` 编译为可直接用于加载训练的 PyG `.pt` 图对象。
-
----
-
-## ⚙️ 声明式配置示例 (Declarative Config)
-
-一个典型的、体现本体解耦的 `exp_cold_start_test.yaml` 实验策略配置：
-
-```yaml
-# conf/data_params/exp_cold_start_test.yaml
-defaults:
-  - filtering: strict # 开启严格理化性质过滤
-  - sampling: colddrug_ligand_1-1_sample-0.1 # DTI与LTI配比采样策略
-  - bindingdb: bindingdb_strict
-  - gtopdb: default
-  - brenda: default
-  - stringdb: default
-  - _self_
-
-name: exp_cold_start_test
-
-# 拓扑剪枝控制：保留致密连通主干
-topology_pruning:
-  enabled: true
-  constraints:
-    - edge_type: "drug_protein_interaction"
-      node_type: "drug"
-      min_degree: 2 # 每一个 drug 在 DTI 中至少要结合 2 个 protein
-    - edge_type: "drug_protein_interaction"
-      node_type: "protein"
-      min_degree: 1
-
-# 相似度阈值绝对控制
-similarity_thresholds:
-  drug_drug_similarity: 0.85
-  ligand_ligand_similarity: 0.9
-  protein_protein_similarity: 0.95
+```text
+多源原始记录
+    ↓  audited canonicalization / validation / relation resolution
+PhysicalGraph
+    ↓  candidate selection / freeze
+FrozenResearchGraph
+    ↓  LayerMode + per-fold task projection
+TaskGraph / committed model-input graph
+    ↓  format-only translation
+外部模型仓库或实验消费者
 ```
 
----
+这里的 `PhysicalGraph` 表示经过审计编译后成立的图事实；`FrozenResearchGraph` 固定后续实验共同
+使用的研究总体；`TaskGraph` 表示某个 fold、角色与泄漏约束下的任务图。首次阅读这些术语时，
+可从 [`docs/glossary.md`](docs/glossary.md) 开始。
 
-## 🚀 快速开始
+## 运行入口
 
-### 1. 人类运行模式 (Manual Executing)
-
-激活你的 conda 环境，通过命令行覆盖或组装你的参数启动全管线：
+项目要求 Python 3.9 或更高版本，依赖声明见 [`pyproject.toml`](pyproject.toml)。准备好依赖与
+本地数据后，从仓库根目录运行：
 
 ```bash
-python src/helixpipe/run.py \
+PYTHONPATH=src python -m helixpipe.run --help
+```
+
+该命令会列出当前可组合的 Hydra 配置组和默认配置。实际运行可以使用命令行 override，例如：
+
+```bash
+PYTHONPATH=src python -m helixpipe.run \
   data_structure=bindingdb \
   dataset_collection=gtopdb_brenda_aux \
   relations=DPL_sim \
-  data_params=exp_cold_start_test \
-  training.k_folds=5
+  data_params=exp_cold_start_test
 ```
 
-### 2. 智能体运行模式 (Agentic MCP Mode)
+默认配置入口是 [`conf/config.yaml`](conf/config.yaml)。真实运行会读取 `data/` 下的本地数据，
+并按 Hydra 配置写入运行目录；运行前应检查数据路径、缓存路径、GPU 和并行参数是否适合当前环境。
 
-如果你已经通过 `converters/pyg_exporter.py` 开启了 MCP 端口：
+## 文档入口
 
-```text
-User: "Claude, please build me a GNN-ready HeteroData graph."
-      - Include BindingDB and GtoPdb interactions.
-      - Apply strict drug-molecular-weight filtering (150-550).
-      - Retain only high-affinity DTI edges (<100 nM).
-      - Perform K-Core pruning to ensure every drug has >= 2 targets.
-      - Convert the final results directly to PyTorch Geometric .pt format.
+- [`docs/README.md`](docs/README.md)：文档导航与推荐阅读顺序；
+- [`docs/current_focus.md`](docs/current_focus.md)：当前正在讨论和记录的设计主线；
+- [`docs/research_positioning.md`](docs/research_positioning.md)：科研定位、生态位与长期愿景；
+- [`docs/architecture/README.md`](docs/architecture/README.md)：当前权威架构文档；
+- [`docs/glossary.md`](docs/glossary.md)：当前术语契约；
+- [`docs/project_structure.md`](docs/project_structure.md)：代码放置规则；
+- [`docs/implementation_gaps.md`](docs/implementation_gaps.md)：已接受范围内尚未闭合的实现差距。
 
-Claude: (Thinking...)
-        1. Parse the user request to data_params.yaml structure.
-        2. Set bindingdb.affinity_threshold_nM=100.
-        3. Enable topology_pruning with drug min_degree=2.
-        4. Run HelixPipe pipeline tool with 'pyg' export flag.
-        ...
-        [Tool Output] -> "SUCCESS: PyG graph generated and saved at 'processed/.../graph.pt'"
+## 当前边界
 
-Claude: "I've successfully compiled your graph. It is fully connected and saved at
-        'processed/.../graph.pt'. You can directly load it in your training loop:
-        `data = torch.load('processed/.../graph.pt')`"
-```
+HelixPipe 当前不是：
+
+- 模型训练框架或完整 benchmark runner；
+- 图数据库或通用图查询产品；
+- 已完成的 PyG / DGL 一键导出平台；
+- 自动保证连通、无泄漏或科研有效性的黑盒工具；
+- 已经固定公共 API 的成熟发布版本。
+
+当前设计工作的重点，是研究子图选择、增强检查和 fold 验证所需的图诊断能力与可视证据，而不是
+具体界面设计。
