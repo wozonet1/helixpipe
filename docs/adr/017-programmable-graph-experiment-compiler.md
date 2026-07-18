@@ -180,7 +180,7 @@ HelixPipe 看起来像 dbt、LLVM / MLIR、Nextflow / Snakemake 的领域化混�
 
 - `docs/glossary.md`
 - `docs/research_positioning.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`
 - `docs/current_focus.md`
 - `docs/adr/011-strict-type-system-and-node-ontology.md`
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`

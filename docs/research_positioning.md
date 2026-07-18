@@ -1,8 +1,8 @@
 # HelixPipe Research Positioning
 
 > 本文件只说明 HelixPipe 为什么值得存在、处于什么生态位，以及什么长期科研问题驱动它。
-> 它不是架构契约、API 设计或实现计划。当前架构见 `awareness_model.md`、`design_principles.md`
-> 与 ADR；未来能力见 [`roadmap.md`](roadmap.md)。
+> 它不是架构契约、API 设计或实现计划。当前架构见
+> [`architecture/`](architecture/README.md) 与 ADR；未来能力见 [`roadmap.md`](roadmap.md)。
 
 ## 核心定位
 

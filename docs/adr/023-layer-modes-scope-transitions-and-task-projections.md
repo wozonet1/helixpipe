@@ -305,8 +305,8 @@ LayerMode 条件。Train target relations 是否进入 message-passing graph 属
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - `docs/adr/022-frozen-research-graph-augmentation-branches.md`
-- `docs/awareness_model.md`
-- `docs/design_principles.md`
+- `docs/architecture/awareness_model.md`
+- `docs/architecture/design_principles.md`
 - `docs/glossary.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`
 - `docs/notes/design/graph_diagnostics.md`

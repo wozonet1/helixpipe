@@ -547,4 +547,4 @@ View、动作写入、Selector 共享与存储解耦边界。
 - `docs/adr/022-frozen-research-graph-augmentation-branches.md`
 - `docs/glossary.md`
 - `docs/project_structure.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`

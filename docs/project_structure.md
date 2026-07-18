@@ -1,8 +1,9 @@
 # HelixPipe 仓库布局与代码放置规则
 
 > 本文件只回答“代码现在在哪里，以及新增代码应该放在哪里”。术语含义由
-> [`glossary.md`](glossary.md) 定义，架构推导由 [`awareness_model.md`](awareness_model.md)、
-> [`design_principles.md`](design_principles.md) 和 ADR 拥有；当前工作状态见
+> [`glossary.md`](glossary.md) 定义，架构推导由
+> [`architecture/awareness_model.md`](architecture/awareness_model.md)、
+> [`architecture/design_principles.md`](architecture/design_principles.md) 和 ADR 拥有；当前工作状态见
 > [`current_focus.md`](current_focus.md) 与 [`implementation_gaps.md`](implementation_gaps.md)。
 
 ## 顶层布局

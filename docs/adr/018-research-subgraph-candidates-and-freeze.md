@@ -214,6 +214,6 @@ Diagnostics 观察候选和冻结产物是否满足结构要求；Audit 解释�
 - `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
 - `docs/adr/022-frozen-research-graph-augmentation-branches.md`
-- `docs/design_principles.md`
+- `docs/architecture/design_principles.md`
 - `docs/research_positioning.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`

@@ -2,7 +2,7 @@
 
 > 本文件是当前架构的 living document（持续维护的当前文档）。它记录 HelixPipe 用来推导主要
 > 架构边界的 awareness（认识层 / 显式关注维度），而不是新增 pipeline stage、class hierarchy
-> 或运行时 API。具体 ADR 的历史决定和后续修订关系仍由 `docs/adr/` 保存。
+> 或运行时 API。具体 ADR 的历史决定和后续修订关系仍由 [`docs/adr/`](../adr/) 保存。
 
 ## 1. Awareness 是架构决定的起点
 
@@ -51,7 +51,7 @@ fact 是否正确。它包括：
 
 - task、label、target 和 evaluation scope；
 - fold / split、cold-start、negative sampling 和 leakage policy；
-- model-visible data、feature visibility 和 exporter contract；
+- model-visible data、relation `LayerMode`、feature visibility 和 exporter contract；
 - 不同实验条件是否共享正确的比较 population 与坐标。
 - 当前选择的研究对象与对比方式究竟能够支持哪一种结论。
 
@@ -75,15 +75,16 @@ derived fact 及其 provenance；但逐 pair 的未生成原因只有在真实�
 biology-aware 细节浮现。
 
 当前 Graph/task Metric 系统从完成 biology -> canonical graph 编译后的 nodes / edges 开始工作，
-因此其 MetricComputation 都是 graph-aware：fold、task、visibility 和实验角色可以作为
-experiment-aware 坐标约束它读取哪个 QueryView，但 Metric 的原生问题仍是“这个图条件是什么”。
+因此其 MetricComputation 都是 graph-aware：fold、task、LayerMode、Query / Committed Scope
+Transition 和实验角色可以作为 experiment-aware 坐标约束它读取哪个 QueryView，但 Metric 的
+原生问题仍是“这个图条件是什么”。
 `AuditView` 和 audit summary 则是 biology-aware facts 的 query / projection，不属于这套
 Graph/task MetricComputation。
 
 Diagnostics 以 QueryView 和 Metric 为主体进行调用、比较与汇总，因此同样是 graph-aware workflow。
 MetricResult 即使被 Component 消费为 policy evidence，Metric 也不会因此改成 experiment-aware；
-它仍然提供图条件证据。由 owning Component 按 experiment-aware policy 决定是否推进 scope、
-visibility 或其他实验主干。
+它仍然提供图条件证据。由 owning Component / Pipeline 按 experiment-aware policy 决定是否产生
+新的数据世界，或把某个 bound QueryView 承诺为下游模型输入图。
 
 ### 2.4 Governing awareness 随生命周期切换
 
@@ -94,8 +95,8 @@ Awareness 不是 pipeline stage，但每段生命周期应有明确的 governing
 | --- | --- | --- |
 | source records -> canonical facts / PhysicalGraph compilation | biology-aware | experiment-aware 只提出后续所需 provenance 或信息要求；graph-aware 要等 canonical graph 成立后才有原生对象 |
 | research-subgraph sample、candidate 诊断、选择与 freeze | experiment-aware | graph-aware 检查每个候选与冻结图世界；biology-aware 保留事实与下钻基底 |
-| split / fold、启发式 negative sampling、per-fold TaskGraph、model subgraph | experiment-aware | graph-aware 对每次 scope、visibility、sampling population 和模型可见子图结果提供检查与 policy evidence；biology-aware 事实仍可追溯但不重新裁决 |
-| model-specific export | experiment-aware | exporter 保留既定 task / fold / visibility 契约；若仍控制模型训练子图，graph-aware 查询与检查继续存在 |
+| split / fold、启发式 negative sampling、per-fold TaskGraph、model subgraph | experiment-aware | graph-aware 追溯 Query Scope Transitions，并对每次 LayerMode、Committed Scope Transition、sampling population 和模型输入子图结果提供检查与 policy evidence；biology-aware 事实仍可追溯但不重新裁决 |
+| model-specific export | experiment-aware | exporter 保留既定 task / fold / LayerMode / Committed Scope Transition 契约；若仍需改变模型训练子图，应先在 exporter 上游建立新 committed scope 并完成检查 |
 
 因此，biology-aware 在最初 compilation 中毫无疑问地占主导，并以事实成立性支撑所有后续产物；
 它不是 experiment-aware 的子集。Canonical graph 成立后，experiment-aware 与 graph-aware
@@ -107,26 +108,30 @@ Awareness 不是 pipeline stage，但每段生命周期应有明确的 governing
 
 ### 2.5 Graph-aware 是 canonical graph 之后的持续检查线
 
-Canonical graph 成立后，每一个会建立新的图数据世界，或改变 graph scope、visibility、
-sampling population、edge set、model-visible subgraph 的 Computation result，都必须能够成为
-graph-aware QueryView / Metric 的检查对象。框架应为该边界声明适用的 Metric preset；若本次
-明确不需要检查，应记录不适用或跳过的原因。
+Canonical graph 成立后，每一个会建立新的图数据世界、绑定新的 LayerMode、建立 Committed
+Scope Transition、改变 sampling population、edge set 或 model-input subgraph 的 Computation result，都
+必须能够成为 graph-aware QueryView / Metric 的检查对象。框架应为该边界声明适用的 Metric
+preset；若本次明确不需要某项检查，应记录不适用或跳过的原因。若输入和适用 Computation identity
+完全相同，可以复用既有 MetricResult；持续检查义务不等于强制重算。
 
 这条普遍性不表示每一步都运行全部 Metric，也不表示每种算法都拥有独立 Diagnostics stage。
 Graph-aware 检查附着在已成立的数据世界和转换结果上，而不是附着在算法名称上。
 
-Augmentation 尤其不能被重新画成单独检查阶段。Task-independent augmentation 已经作为
-FrozenResearchGraph 内的 sibling data world 存在：
+Augmentation 尤其不能被重新画成单独检查阶段。Task-independent augmentation relation layers
+已经随 FrozenResearchGraph 保存；具体 GraphViewComputation 再绑定解析后的 LayerMode：
 
 ```text
 FrozenResearchGraph
-  |- base-visible graph world
-  `- augmented-visible graph world
+  + LayerMode(base)
+      -> bound QueryView
+  + LayerMode(base + selected augmentation layers)
+      -> bound QueryView
 ```
 
-Base 与 augmented worlds 都进入同一套后续 graph-aware 检查节奏，可以绑定相同 MetricDefinition
-进行同坐标比较；不需要额外建立“augmentation diagnostics pipeline”。Fold-specific augmentation
-同样作为 per-fold sibling / delta graph world 被检查，而不是成为 fold 主干前后的独立通用阶段。
+两种 bound graph conditions 都进入同一套后续 graph-aware 检查节奏，可以绑定相同
+MetricDefinition 进行同坐标比较；不需要额外建立“augmentation diagnostics pipeline”。
+Fold-specific augmentation 同样作为 per-fold sibling / delta graph world 被检查，而不是成为
+fold 主干前后的独立通用阶段。
 
 ## 3. 横切的 computation-aware
 
@@ -203,110 +208,63 @@ checkpoint 恢复和精确失效是正确依赖模型的机械收益，不是 aw
 计算成本可以支持这一边界，但不是决定它的第一理由。即使逐 pair 解释完全免费，只要科研问题
 仍停留在 graph-aware 的集合和结构层，框架也不应默认显露不需要的 biology-aware 细节。
 
-## 5. QueryView、Data World Derivation 与 Scope Relation
+## 5. LayerMode、QueryView、数据世界派生与 Scope Transition
 
-这三个概念描述不同维度：
+这四个概念描述不同维度：
 
+- `LayerMode` 是具体 GraphViewComputation 绑定时规范化的读取许可：base relations 加选定的
+  task-independent augmentation relation layers。它不包含 role、target、negative sample、
+  Selector 或 feature 语义。
 - `QueryView` 是某种 awareness 下的临时观察：“本次只读取、计算或知道这一部分。”
 - `Data World Derivation`（数据世界派生）表示 owning Component / Pipeline 根据输入数据世界和
   完整 Action 产生新的输出数据世界。它可以排除无效 records、改变表示、增加 derived facts，
   或产生供后续依赖的较窄世界；不预设变化方向，也不表示原地修改。
-- `Scope Relation`（范围关系）在 research / task graph 生命周期中，只比较同一
-  `FrozenResearchGraph` 的 frozen membership（冻结成员集合）有多少被后续 lineage 承诺继续使用：
-  可以保持 `preserve`，也可以收紧 `narrow`，但不能扩大。若需要重新使用更宽的成员集合，必须
-  从仍包含这些对象的更早 producer 建立 sibling lineage，而不是让当前 lineage 发生反向
-  Scope Relation。这里的 scope 不包含 augmentation layer 是否可见，也不等于当前物理
-  materialization 中有多少 derived facts。
+- `Scope Transition`（范围转变）在 research / task graph 生命周期中，描述同一
+  `FrozenResearchGraph` 的 frozen membership（冻结成员集合）从上游 `ScopeState` 到下游
+  `ScopeState` 怎样变化。ScopeState 联合包含 entity members 和 canonical base relation
+  members；两者都相等为 `preserving`，都不扩大且至少一项变小为 `narrowing`，并要求保留关系的
+  端点仍在保留实体集合中。Transition 是由前后状态推导出的关系元数据，不是 Action 或
+  Computation。Scope-bearing GraphViewComputation 产生只读 `Query Scope Transition`；owning
+  Component / Pipeline 正式采纳结果 ScopeState 时才建立 `Committed Scope Transition`。
+  若需要重新使用更宽的成员集合，必须从仍包含这些对象的更早 producer 建立 sibling lineage，
+  而不是让当前 lineage 发生反向 Scope Transition。这里的 scope 不包含 augmentation layers、
+  negative samples、derived label values、role assignments 或临时 QueryView results；作为
+  positive target 的 canonical base relation 本身仍属于 base relation membership。
 
-QueryView 始终只读，不自行推进 SequentialComputationHub。它可以最终停在 Diagnostics，也可以
-被 Component 当作 graph-aware policy evidence。只有 owning Component / Pipeline Computation
-产生新的 Data World Derivation，才会建立新的主干 producer / hub；若该输出承诺较小的 base
-frozen membership 子集，其 Scope Relation 才是 `narrow`。QueryView 临时过滤出较小结果不构成
-scope 收紧。
+QueryView 始终只读，不自行推进 SequentialComputationHub。Scope-bearing GraphViewComputation
+可以产生 `preserving` 或 `narrowing` Query Scope Transition，并通过自身 ComputationID 与 View
+dependency chain 被持久化和追溯。MetricComputation 依赖已绑定 QueryViewComputationIDs，组合
+Metric 还可以依赖其他 MetricComputationIDs；这些 evidence dependencies 不建立 Committed Scope
+Transition。
+
+只有 owning Component / Pipeline Computation 产生新的 Data World Derivation，或正式把 bound
+QueryView 的结果 ScopeState 采纳为下游 authoritative scope，才会建立新的主干 producer / hub 或
+Committed Scope Transition。物理物化与语义 commit 分离：持久化 QueryViewResult 仍然只读，
+lazy Pipeline 也可以在逻辑 Computation 中声明 committed transition。不需要另一种“主干 View”
+类型。
 
 `Sibling Fork`（同源分叉）描述一个共同 producer 被多个可比较 lineage 引用，也不是需要执行、
 产生 Result 的动作。Augmentation 的 augmented sibling 可以从共同 base world 派生新增 layer /
 delta，而 base sibling 继续引用原 producer。若 task-independent augmentation layer 已随
-FrozenResearchGraph 保存，freeze 后的 base-visible / augmented-visible QueryViews 只改变
-visibility，不再执行一次 augmentation，也不改变共同 frozen membership。
+FrozenResearchGraph 保存，freeze 后只需在具体 GraphViewComputation 上绑定不同 LayerMode；
+这不再执行一次 augmentation，也不改变共同 frozen membership。
 
 “永久收紧范围”只表示在该 lineage 的后续依赖中生效，不表示原地删除上游数据。其他 sibling
-branch 仍可引用更早的数据世界；每个 branch 成立后，再分别遵守自己的 Scope Relation。
+branch 仍可引用更早的数据世界；每个 branch 成立后，再分别遵守自己的 Committed Scope
+Transitions。
 
 AuditView 与 graph-facing QueryView 都属于 query：前者查询 biology-aware record facts，后者
 查询 canonical / derived graph facts。它们可以共享 Selector、查询组合和后端机械能力，但
 awareness 决定了查询对象、合法问题和结果解释。
 
-## 6. Derived Decisions / 派生决定反向索引
+## 6. 与其他架构文档的关系
 
-本节提供从 awareness 到当前原则和历史决定的反向导航。ADR 顶部进一步区分
-`decision-time reasoning` 与 `retrospective mapping`；这里不重复 ADR 的状态、取代关系或完整
-推导。
+- [`design_principles.md`](design_principles.md) 把本模型转化为跨决定长期成立的工程原则；
+- [`decision_map.md`](decision_map.md) 从当前决定指向 owning living doc 或 ADR；
+- [`docs/adr/`](../adr/) 保存决定形成时的问题、推导、取舍和后续取代关系。
 
-### 6.1 Biology-aware
-
-- Governing ADR:
-  [ADR-012](adr/012-component-step-pipeline-boundaries.md)、
-  [ADR-013](adr/013-audit-ownership-and-step-overview-projection.md) 的仍有效历史动机、
-  [ADR-021](adr/021-audit-fact-ledger-and-projection-boundary.md)。
-- Supporting ADR:
-  [ADR-015](adr/015-data-centric-graph-view-semantics.md)、
-  [ADR-016](adr/016-policy-computation-and-auditable-action-ownership.md)、
-  [ADR-017](adr/017-programmable-graph-experiment-compiler.md)、
-  [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)。
-- Governing principles: Principle 1、2、3、4、6。
-- Supporting principles: Principle 5。
-- 主要派生对象：canonical identity、source provenance、record-level `AuditFact`、`AuditLedger`
-  与 `AuditView`。
-
-### 6.2 Experiment-aware
-
-- Governing ADR:
-  [ADR-014](adr/014-protocol-aware-fold-view-and-leakage-audit.md)、
-  [ADR-017](adr/017-programmable-graph-experiment-compiler.md)、
-  [ADR-018](adr/018-research-subgraph-candidates-and-freeze.md)、
-  [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md)。
-- Supporting ADR:
-  [ADR-012](adr/012-component-step-pipeline-boundaries.md)、
-  [ADR-015](adr/015-data-centric-graph-view-semantics.md)、
-  [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)。
-- Governing principles: Principle 9。
-- Supporting principles: Principle 1、8、12。
-- 主要派生对象：protocol、fold、visibility、leakage、research scope、比较坐标、
-  `Scope Relation` 与 `Sibling Fork`。
-
-### 6.3 Graph-aware
-
-- Governing ADR:
-  [ADR-015](adr/015-data-centric-graph-view-semantics.md)。
-- Supporting ADR:
-  [ADR-014](adr/014-protocol-aware-fold-view-and-leakage-audit.md)、
-  [ADR-017](adr/017-programmable-graph-experiment-compiler.md)、
-  [ADR-018](adr/018-research-subgraph-candidates-and-freeze.md)、
-  [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)、
-  [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md)。
-- Supporting principles: Principle 5、12。
-- 主要派生能力：connectivity、coverage、fragmentation、degree / hub、augmentation
-  diagnostics，以及 graph-facing `QueryView` / `Metric`。
-
-### 6.4 Computation-aware
-
-- Governing ADR:
-  [ADR-016](adr/016-policy-computation-and-auditable-action-ownership.md)、
-  [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)、
-  [ADR-020](adr/020-computation-identity-dependency-hubs-and-reproducibility.md)。
-- Supporting ADR:
-  [ADR-017](adr/017-programmable-graph-experiment-compiler.md)、
-  [ADR-021](adr/021-audit-fact-ledger-and-projection-boundary.md)、
-  [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md)。
-- Governing principles: Principle 5、7、8、10、11、12。
-- Supporting principles: Principle 2、3、6、9。
-- 主要派生对象：`Definition / Policy -> bound Computation -> Result`、`Data World Derivation`、
-  Computation identity、Parallel / Sequential Hub、Pipeline checkpoint 和语义失效规则。
-
-完整原则及其 `Governing / Supporting / Native question / Derivation` 见
-[`design_principles.md`](design_principles.md)。`decision_map.md` 只保留本根模型的短入口，
-不复制这份矩阵。
+本文件不再维护 awareness 到每篇 ADR、每条原则和每个派生对象的重复矩阵。需要从决定反查
+依据时使用 Decision Map；需要理解完整历史推导时进入 owning ADR。
 
 ## 7. 架构不变量
 
@@ -314,15 +272,18 @@ awareness 决定了查询对象、合法问题和结果解释。
 2. Biology-aware 保护事实成立性，experiment-aware 保护实验有效性；二者不构成包含关系。
 3. Source -> canonical graph compilation 由 biology-aware 主导；computation-aware 始终横切。
 4. Canonical graph 之后的 Metric 与 Diagnostics 保持 graph-aware，即使结果成为 policy evidence。
-5. 每个 post-compile graph world 或范围 / 可见性 / 采样 / 模型子图转换结果，都必须具有
-   graph-aware 检查入口；适用 Metric 可以按边界选择，不要求全量执行。
+5. 每个 post-compile graph world、LayerMode、Committed Scope Transition、采样或模型子图结果，都
+   必须具有 graph-aware 检查入口；适用 Metric 可以按边界选择，不要求全量执行，身份相同时
+   可以复用既有结果。
 6. Augmentation 是 sibling data worlds，不拥有独立通用检查阶段；各分支进入相同检查节奏。
 7. Graph-aware 服务于 experiment-aware，但在后续生命周期中持续并行出现，不是一次性阶段。
 8. 非主导 awareness 的对象只有在当前问题需要具体身份、命运或证据时才显式浮现。
 9. Policy / Definition、bound Computation 和 Result / materialization 必须保持分层。
 10. 逻辑失效只由已声明的行为相关依赖决定；物理 Result 状态不创建第二套科研身份。
-11. QueryView 不自行改变主干；Data World Derivation 由 owning Component / Pipeline 产生，
-    Scope Relation 只描述同一 FrozenResearchGraph frozen membership 的保持或收紧。
+11. QueryView 不自行改变主干；Data World Derivation 由 owning Component / Pipeline 产生。
+    Scope-bearing GraphViewComputation 可以产生只读 Query Scope Transition；只有 owning
+    Component / Pipeline 正式采纳结果 ScopeState 时才建立 Committed Scope Transition。两者都
+    可以追溯，但只有后者改变下游主干范围。
 
 ## 8. 不采用的解释
 
@@ -349,5 +310,5 @@ awareness 决定了查询对象、合法问题和结果解释。
 - 某类重要架构边界无法由领域 awareness、跨 awareness 显露规则和 computation-aware 共同解释；
 - 下游无法在不让 Result / storage 成为逻辑依赖身份的情况下正确重放计算。
 
-具体 Audit、View、Metric、Scope、augmentation 和 fold ADR 正文与本模型的语义对齐，仍作为
-独立文档修订任务处理。本文件只维护当前根模型与反向索引，不在这里改写历史 ADR 正文。
+具体 Audit、View、Metric、Scope、augmentation 和 fold 的后续变化继续通过新 ADR 记录；本文件
+只维护当前根模型与反向索引，不倒灌改写历史 ADR 正文。

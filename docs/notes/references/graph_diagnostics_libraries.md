@@ -400,4 +400,4 @@ dependency decision: undecided / optional / core / rejected
 ```
 
 当某项借鉴形成稳定架构结论后，再写入 owning ADR、glossary 或设计文档，并在
-`docs/decision_map.md` 添加短指针。本文件本身不作为接受依据。
+`docs/architecture/decision_map.md` 添加短指针。本文件本身不作为接受依据。

@@ -17,8 +17,8 @@ Transition 顶层语义已经稳定。当前工作从架构恢复转向两条有
 
 这里只提供当前推导入口，不复述完整决定：
 
-- awareness 根模型：[`awareness_model.md`](awareness_model.md)
-- 当前决定索引：[`decision_map.md`](decision_map.md)
+- awareness 根模型：[`architecture/awareness_model.md`](architecture/awareness_model.md)
+- 当前决定索引：[`architecture/decision_map.md`](architecture/decision_map.md)
 - 统一 QueryView、Metric 与 action 边界：
   [`ADR-019`](adr/019-unified-semantic-view-and-action-boundary.md)
 - Computation identity、Hub、Result 与 checkpoint：
@@ -43,10 +43,10 @@ Transition 顶层语义已经稳定。当前工作从架构恢复转向两条有
 - 根 `README.md`：项目是什么、面向谁、如何开始；
 - `docs/README.md`：文档导航；
 - `research_positioning.md`：科研定位、生态位与长期愿景；
-- `awareness_model.md`：主要架构边界从什么问题推导；
-- `design_principles.md`：跨决定长期成立的原则；
+- `architecture/awareness_model.md`：主要架构边界从什么问题推导；
+- `architecture/design_principles.md`：跨决定长期成立的原则；
 - `glossary.md`：当前术语的准确含义；
-- `decision_map.md`：当前决定到 owning ADR 的短索引；
+- `architecture/decision_map.md`：当前决定到 owning ADR 的短索引；
 - `adr/`：决定形成时的问题、推导与取舍；
 - `project_structure.md`：代码现在应放在哪里；
 - 本文件：当前正在推进什么；

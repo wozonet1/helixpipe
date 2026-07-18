@@ -210,6 +210,6 @@ fact 内容复用主要只能节省存储，还会丢失 component input 与因�
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
 - `docs/adr/022-frozen-research-graph-augmentation-branches.md`
-- `docs/design_principles.md`
+- `docs/architecture/design_principles.md`
 - `docs/glossary.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`

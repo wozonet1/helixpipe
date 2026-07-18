@@ -10,7 +10,7 @@ OMX operating manuals into this file.
 - For design-heavy work, explain the semantic boundary first: who owns the
   concept, why the boundary exists, and whether the object is a capability,
   component, step, pipeline, diagnostics layer, exporter, or core object.
-- For architecture-level design, read `docs/awareness_model.md` and derive the
+- For architecture-level design, read `docs/architecture/awareness_model.md` and derive the
   boundary from the governing awareness before proposing objects or APIs.
   Identify the awareness's native subject and user question, then decide whether
   another awareness's native details must explicitly surface through Audit,
@@ -19,10 +19,13 @@ OMX operating manuals into this file.
   implementation convenience as the root reason when the awareness model
   already determines the boundary.
 - After canonical graph compilation, treat graph-aware checks as a continuing
-  validation line for each graph world and each scope, visibility, sampling, or
-  model-subgraph result. Select applicable Metric presets per boundary instead
-  of requiring every Metric everywhere. Augmentation is a sibling graph-world
-  fork, not a standalone diagnostics stage.
+  validation line for each graph world and each LayerMode, committed graph
+  scope, sampling, or model-subgraph result. Reuse an existing MetricResult
+  when the applicable bound computation identity is unchanged; otherwise run
+  the applicable Metric preset before model or export consumption. Explicitly
+  record an inapplicable / skipped reason instead of silently omitting the
+  diagnostics boundary. Augmentation is a sibling graph-world fork, not a
+  standalone diagnostics stage.
 - For design-heavy or boundary-sensitive code changes, stop after inspection
   and a concrete change proposal; wait for the maintainer's explicit approval
   before editing implementation files. Routine read-only inspection and
@@ -33,7 +36,7 @@ OMX operating manuals into this file.
 - When a design discussion stabilizes into an accepted boundary, record the
   current rule in the owning living doc. If the decision deserves a durable
   decision record, create a new ADR with the full explanation, then add a short
-  pointer to `docs/decision_map.md`. Do not duplicate long rationale there.
+  pointer to `docs/architecture/decision_map.md`. Do not duplicate long rationale there.
 - Before creating or revising an ADR, read `docs/adr/README.md`. ADRs preserve
   the problem, derivation, and decision as understood at that time; living docs
   preserve the complete current architecture. If a later decision changes an
@@ -78,7 +81,7 @@ OMX operating manuals into this file.
   Do not invent rejected alternatives or revisit conditions that were not
   actually established. Prefer a concrete counterexample or failure mode over
   a generic benefit statement. Keep the full derivation in the owning document;
-  `docs/decision_map.md` and `docs/current_focus.md` should retain only the
+  `docs/architecture/decision_map.md` and `docs/current_focus.md` should retain only the
   shortest rationale needed to locate and understand that decision.
 - 与维护者讨论设计时，默认使用尽可能通俗、直接的中文。必须使用英文术语、缩写或
   项目专有名词时，在第一次出现时立即用中文解释它具体指什么，并优先继续使用解释后的
@@ -208,12 +211,13 @@ OMX operating manuals into this file.
   switch among record, resolved-relation, and topology-edge layers; provenance
   and Audit provide the drill-down path back to source records.
 - `SubjectSelector`, `GraphOperator`, `GraphPredicate`,
-  `GraphViewDefinition`, metric-facing facade, and calculation plan are the
-  current conceptual vocabulary. Names and APIs explicitly marked deferred in
-  the working notes are not accepted implementation contracts.
+  `GraphViewDefinition`, `LayerMode`, metric-facing facade, and calculation
+  plan are the current conceptual vocabulary. Names and APIs explicitly marked
+  deferred in the working notes are not accepted implementation contracts.
 - Reuse mature libraries and backends for mechanical graph algorithms, query
   execution, storage, and drawing. HelixPipe owns experimental identity, scope,
-  visibility, provenance, comparison coordinates, and reproducible semantics.
+  LayerMode, task projections, provenance, comparison coordinates, and
+  reproducible semantics.
 
 ## Review Workflow
 
@@ -306,10 +310,18 @@ while a sequential hub records causal mainline order. Hubs do not execute and
 do not own ResultBundles. Pipeline definitions canonicalize Step nesting into a
 Component / hub DAG; Step names and nesting are not identity inputs.
 
-`GraphViewDefinition` always produces a read-only QueryView branch. A View or
-Metric can provide policy evidence to a Component, but only the owning Component
-can advance the sequential mainline. Do not create a second "mainline View"
-kind or promote diagnostics results into the mainline by themselves.
+`GraphViewDefinition` defines a reusable read-only query formula and remains
+independent of a concrete LayerMode. A bound GraphViewComputation resolves the
+allowed base and task-independent augmentation relation layers and produces a
+QueryView branch. A View or Metric can provide policy evidence to a Component,
+but only the owning Component can advance the sequential mainline. When an
+owning Pipeline fixes a bound View as the committed downstream model-input
+graph, it establishes a Committed Scope Transition, not a second "mainline
+View" kind. A scope-bearing GraphViewComputation may also establish a read-only
+Query Scope Transition. Both are derived relationship metadata with
+`preserving` or `narrowing` kind, not Actions or Computations. Query / Metric
+dependency chains remain traceable even when they never advance the mainline.
+Do not promote diagnostics results into the mainline by themselves.
 
 Metric is reusable read-only computation machinery, not Diagnostics by itself.
 Diagnostics is a workflow composed primarily from QueryViews and Metrics that
@@ -367,8 +379,8 @@ One stage may contain multiple pipelines.
   data-change `AuditFact` values.
 - If a source record is kept, dropped, resolved, filtered, or materially sampled
   by a data-affecting Component, that Component owns the AuditFact explanation,
-  not an exporter. Normal research-scope selection and fold visibility belong
-  in manifest / provenance / Metrics and must not be rewritten as drop
+  not an exporter. Normal research-scope selection and fold task projections
+  belong in manifest / provenance / Metrics and must not be rewritten as drop
   AuditFacts.
 
 ## Current File Layout Direction
@@ -419,26 +431,44 @@ core-object relocation.
   no-augmentation / augmentation comparisons. Candidate inspection and user or
   policy selection happen before this freeze boundary. Task-independent
   augmentation layers needed for candidate selection are stored with this
-  self-contained artifact; Views decide whether base or augmented layers are
-  visible.
+  self-contained artifact; each bound GraphViewComputation resolves a LayerMode
+  containing base relations plus selected augmentation relation layers, while
+  GraphViewDefinition remains the reusable query formula.
 - `TaskGraph`: task-specific experimental view: fold, train/test role, masks,
   labels, negative samples, evaluation scope, pool scope, cold-start sets.
 
-There is no required standalone augmentation pipeline. Base-visible and
-augmented-visible experiments are sibling branches from the same frozen
-research graph. Fold-specific or leakage-constrained enhanced edges stay inside
-the per-fold task graph pipeline as task-local deltas.
+There is no required standalone augmentation pipeline. Base and base-plus-
+augmentation experiments bind different LayerModes on the same frozen research
+graph. Fold-specific or leakage-constrained enhanced edges stay inside the
+per-fold task graph pipeline as task-local deltas.
 
 Sample / select / freeze happens before fold split. All folds share one frozen
 research graph and use one FoldTaskGraph PipelineDefinition instantiated as
 independent per-fold PipelineComputations. FoldPlan is a thin parallel keyed hub
 over those computations, not a Pipeline, Result, or dependency of its children.
 
-Along one comparable mainline graph layer, scope can only stay equal or narrow;
-augmentation is modeled as a sibling fork, not in-place expansion. Facts rejected
-during compilation belong to Audit and never enter PhysicalGraph. Valid physical
-facts omitted from one research subgraph, and frozen facts hidden in one fold,
-remain valid facts and must not be rewritten as drop AuditFacts.
+Per-fold roles come from named QueryViews over a shared split assignment, not
+from globally copied row-level role fields or from the Definition formula alone.
+Existing canonical positive relations may be exposed as named target Views;
+negative samples require an explicit producer Computation. Exporters consume the
+already committed model-input graph, named target sets, and diagnostics evidence.
+If a format requires further graph-member removal, establish a model-specific
+committed scope and applicable diagnostics upstream instead of hiding the change
+inside the exporter.
+
+Along one comparable mainline graph layer, scope can only stay equal or narrow.
+ScopeState jointly tracks canonical entity and canonical base-relation
+membership, and retained relation endpoints must remain in the entity set.
+Scope-bearing GraphViewComputations create read-only Query Scope Transitions;
+an owning Component / Pipeline creates a Committed Scope Transition only when
+it semantically adopts the result ScopeState as an authoritative downstream
+scope. Physical materialization does not decide that distinction. Transitions
+are `preserving` or `narrowing`, and only Committed Scope Transitions trigger
+the downstream diagnostics obligation. Augmentation is modeled as a sibling
+fork and LayerMode difference, not in-place scope expansion. Facts rejected
+during compilation belong to Audit and never enter PhysicalGraph. Valid
+physical facts omitted from one research subgraph, and frozen facts hidden in
+one fold, remain valid facts and must not be rewritten as drop AuditFacts.
 
 ## Verification
 

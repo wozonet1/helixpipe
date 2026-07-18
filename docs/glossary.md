@@ -379,7 +379,7 @@ normalization_params
 ## Awareness Model / 认识模型
 
 Awareness 是 HelixPipe 用来生成重要架构决定的认识层 / 显式关注维度，不是事后标签或固定
-pipeline stage。完整模型见 `docs/awareness_model.md`。
+pipeline stage。完整模型见 `docs/architecture/awareness_model.md`。
 
 `biology-aware` 保护具体 source record、entity、relation、identity 与 provenance 的
 **事实成立性（factual validity）**：一项输入在当前证据、身份、领域语义和编译 policy 下，

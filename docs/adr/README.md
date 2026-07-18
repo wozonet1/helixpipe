@@ -6,9 +6,9 @@
 当前架构应优先从 living docs 阅读：
 
 - `docs/current_focus.md`
-- `docs/decision_map.md`
-- `docs/awareness_model.md`
-- `docs/design_principles.md`
+- `docs/architecture/decision_map.md`
+- `docs/architecture/awareness_model.md`
+- `docs/architecture/design_principles.md`
 - `docs/glossary.md`
 - `docs/project_structure.md`
 - 当前仍有效的最新 ADR
@@ -86,15 +86,15 @@ Current awareness mapping:
 - Mapping note: YYYY-MM-DD retrospective index; original body is unchanged.
 ```
 
-ADR-011 以前默认不回填头部。只有某项旧决定与当前 awareness 模型的关系对理解架构不可缺少时，
-才由 `docs/awareness_model.md` 的反向索引指向它。若一篇 ADR 的多个根决定必须由完全不同的
+ADR-011 以前默认不回填头部。只有某项旧决定与当前架构的关系对理解不可缺少时，才由
+`docs/architecture/decision_map.md` 从当前决定指向它。若一篇 ADR 的多个根决定必须由完全不同的
 governing awareness 才能解释，应先检查它是否混合了本应分开的决策所有权。
 
 ## ADR 与 living docs 的分工
 
 - ADR 回答：“当时为什么作出这个决定，后来由谁改变？”
 - living docs 回答：“现在实现和设计应遵守什么？”
-- `docs/decision_map.md` 只保存当前决定的短索引和 owner，不复制完整推导。
+- `docs/architecture/decision_map.md` 只保存当前决定的短索引和 owner，不复制完整推导。
 - working notes 保存尚未稳定的接口、命名、后端和实现探索。
 - roadmap 保存已经认可但尚未进入当前实现主线的未来能力。
-- known issues 只保存能够从当前代码或当前契约确认的具体缺口，不保存一般愿景。
+- implementation gaps 只保存能够从当前代码或当前契约确认的具体缺口，不保存一般愿景。

@@ -1,46 +1,22 @@
 # HelixPipe Design Principles
 
-> 本文件记录跨 ADR 反复出现的设计原则。它不替代 `glossary.md`、ADR 或
-> `project_structure.md`；它的作用是帮助维护者和 agent 理解为什么 HelixPipe
+> 本文件记录跨 ADR 反复出现的设计原则。它不替代 [`glossary.md`](../glossary.md)、ADR 或
+> [`project_structure.md`](../project_structure.md)；它的作用是帮助维护者和 agent 理解为什么 HelixPipe
 > 经常选择更严格的语义边界，而不是只追求短期实现方便。
 >
 > 每条编号原则必须包含 `Awareness Derivation`，明确 governing awareness、原生问题和直接推导；
 > supporting awareness 只在它确实改变推导时列出。无法完成这项推导的条目，应先检查它是否只是
 > 实现偏好、是否缺少根动机，或当前 awareness 模型是否仍有缺口。
 
----
+## 使用方式
 
-## Root Model: Architecture Decisions Start From Awareness / 架构决定从 awareness 出发
+会改变科研对象、实验可见世界、解释责任、依赖身份或复现边界的设计，先按
+[`awareness_model.md`](awareness_model.md) 确定主导 awareness、原生观察对象和用户问题，再使用
+本文件判断哪些跨决定原则必须保持。这里不重复 awareness 之间的关系、生命周期切换、显露规则
+或术语定义。
 
-**Rule:** 会改变科研对象、实验可见世界、解释责任、依赖身份或复现边界的设计，必须先指出
-主导 awareness、原生观察对象和用户问题，再判断是否需要让其他 awareness 的原生细节显式浮现。
-
-### What It Means In HelixPipe
-
-Biology-aware 保护具体 source record、identity、relation 与 provenance 的事实成立性；
-experiment-aware 以较窄含义保护实验目的、公平性、严谨性、可比较性和复现性。二者不构成
-包含关系。Graph-aware 在目标上服务于 experiment-aware，但从 canonical graph 成立后持续通过
-View、Metric、Diagnostics 和 policy evidence 与它并行出现，而不是一次性阶段。横切的
-computation-aware 则固定
-Definition / Policy、bound Computation 与 Result / materialization 的分层。
-
-这种持续性表现为 graph-aware 检查附着于每个 post-compile graph world 或 scope / visibility /
-sampling / model-subgraph 转换结果。Augmentation 是 base / augmented sibling worlds，不因算法
-名称单独建立检查阶段；各分支复用同一 Metric 体系。
-
-完整推导方法、领域关系、跨 awareness 显露规则，以及 QueryView、Data World Derivation、
-Scope Relation 与 Sibling Fork 的区分见 `docs/awareness_model.md`。本文件后续原则应被理解为
-该根模型的具体后果，而不是互不相关的局部偏好。
-
-### Common Wrong Move
-
-- 先按成本、后端或当前代码形状决定边界，再用 awareness 为结论补理由。
-- 把 graph-aware 当作独立于 experiment-aware 的通用图健康目标。
-- 因为整个框架服务实验，就把 biology-aware 的事实成立性归入 experiment-aware。
-- 把缓存、lazy execution 或 SQL 下推当作 computation-aware 的根动机。
-- 默认显露所有非主导 awareness 对象，导致当前科研问题被迫承担不需要的逐对象解释。
-
----
+每条原则只保存其跨 ADR 仍然成立的规则、直接推导、常见错误和少量当前例子。具体决定的完整
+问题与取舍仍由 ADR 保存；当前决定索引见 [`decision_map.md`](decision_map.md)。
 
 ## 1. Boundary Design Should Make Misuse Uninteresting
 
@@ -181,7 +157,8 @@ component 自由定义 selector metadata 的理由。
 - 把 relation record、resolved edge、task label edge 都混成 audit subject 的不同本体类别。
 - 为 relation selector 引入以 row id / graph edge id 为核心的身份模型，而不是从两端 entity、relation type 和 source / evidence 解释它。
 - 给 selector 加自由 metadata 字段，导致同一类 entity / relation 的选择语义由不同 component 临时定义。
-- 在 task graph 阶段把 fold-local visibility 决策回写成 physical graph validity。
+- 在 task graph 阶段把 fold-local task projection 或 model-input scope 决策回写成 physical graph
+  validity。
 - 把 graph artifact metadata 当成 record-level audit fact。
 
 ### Current Examples
@@ -325,8 +302,8 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 外部实验协议是面向用户的声明接口，不是内部 component 长期共同解释的隐式配置。CV preset、
 默认 pipeline 和少量布尔开关应先经过规范化、冲突检查和 dry-run（只预览、不提交），再生成
-明确的 split / visibility policy、FoldTaskGraphPipelineDefinition 与 per-fold computations，最后
-由 FoldPlan 组织 children。后续 component 不重新解释 CV 名称或原始 YAML。
+明确的 split assignment、LayerMode、FoldTaskGraphPipelineDefinition 与 per-fold computations，
+最后由 FoldPlan 组织 children。后续 component 不重新解释 CV 名称或原始 YAML。
 
 不可变不表示计划之间不能演进。用户确认预览、选择候选研究子图或派生下一阶段 View 时，
 框架应生成新的计划或 View，并保留来源关系，而不是原地修改旧对象。静态打印解释规则；需要
@@ -341,8 +318,9 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 ### Current Examples
 
-- ADR-019: 外部实验协议通过 dry-run 生成不可变 split / visibility policy；同一个 per-fold
-  PipelineDefinition 按 fold_key 实例化，FoldPlan 再以 parallel hub 组织 children。
+- ADR-019 / ADR-023: 外部实验协议通过 dry-run 生成不可变 split assignment 与解析后的
+  LayerMode；同一个 per-fold PipelineDefinition 按 fold_key 实例化，FoldPlan 再以 parallel hub
+  组织 children。
 - ADR-018: 候选研究子图报告可以先交给用户选择；确认后生成新的冻结研究子图，而不原地
   修改物理图或候选 View。
 - GraphViewDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。
@@ -360,24 +338,25 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 - Supporting: computation-aware
 - Native question: 为了让实验公平、可比较、可复现，HelixPipe 必须保存什么，而哪些只是
   可替换的机械执行？
-- Derivation: 身份、scope、visibility、protocol、provenance 和比较坐标属于框架；
+- Derivation: 身份、scope、LayerMode、protocol、provenance 和比较坐标属于框架；
   不保存这些语义的新层只是在包装机械能力，不足以成为 core abstraction。
 
 ### What It Means In HelixPipe
 
-HelixPipe 应拥有 canonical identity、图状态与查询全集、候选与冻结边界、fold / visibility /
-leakage、策略与来源、checkpoint 身份、诊断坐标和 export projection 等实验语义。通用图算法、
-过滤与连接、数据库执行、图布局、绘图和模型训练运行时通常应交给成熟库或后端。
+HelixPipe 应拥有 canonical identity、图状态与查询全集、候选与冻结边界、fold / LayerMode /
+Query 与 Committed Scope Transition / leakage、策略与来源、checkpoint 身份、诊断坐标和 export
+projection 等实验语义。通用图算法、过滤与连接、数据库执行、图布局、绘图和模型训练运行时通常
+应交给成熟库或后端。
 
 外部库的能力仍可能需要一层 HelixPipe adapter 或编译边界。这层抽象即使代码很薄，只要它把
-外部机械能力绑定到稳定的实体身份、关系类型、View 范围、可见性、来源或重放契约，就是必要
+外部机械能力绑定到稳定的实体身份、关系类型、View 范围、LayerMode、来源或重放契约，就是必要
 工作；反过来，包装层若没有增加这些语义，只是改名或转发通用操作，就不应扩张为新的核心抽象。
 
 新增抽象在进入 core 前至少应能回答：
 
 1. 去掉它会丢失哪一种 HelixPipe 实验语义？
 2. 外部图算法、SQL / DataFrame、可视化或训练库是否已经提供相同的机械能力？
-3. 如果已经提供，本层是否增加了稳定的身份、类型、范围、可见性、来源、验证或重放契约？
+3. 如果已经提供，本层是否增加了稳定的身份、类型、范围、LayerMode、来源、验证或重放契约？
 4. 如果没有增加，是否可以改为直接调用、薄适配或后端编译，而不建立新的核心对象？
 
 ### Common Wrong Move
@@ -390,7 +369,8 @@ leakage、策略与来源、checkpoint 身份、诊断坐标和 export projectio
 ### Current Examples
 
 - Diagnostics 可以复用 NetworkX 等图算法，但应在 HelixPipe 选定的图状态、关系范围和诊断坐标上执行，并返回统一的诊断结果。
-- View 可以编译到 SQL / DataFrame 后端；HelixPipe 定义查询全集、主体身份、可见性与组合语义，而不重新实现数据库。
+- View 可以编译到 SQL / DataFrame 后端；HelixPipe 定义查询全集、主体身份、LayerMode 与组合
+  语义，而不重新实现数据库。
 - Exporter 可以生成 DGL / PyG 可消费的对象；HelixPipe 保存实验 View 与来源契约，而不重新实现模型训练运行时。
 - Cytoscape 等工具可以消费 View、执行机械集合操作和可视化；它们不拥有研究子图、fold 或增强实验条件的语义。
 
@@ -535,12 +515,19 @@ Composition / Plan 概念抹平它们。
 ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为 Component / Hub DAG，因此 Step 的
 名称、嵌套和展示顺序不会污染科研身份。
 
-`GraphViewDefinition` 始终产生只读 QueryView。QueryView 与 Metric 可以为 Component 提供策略
-证据，但只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。对于同一
-FrozenResearchGraph 的可比较 lineages，Scope Relation 只比较后续承诺使用的 frozen membership，
-可以 preserve 或 narrow；QueryView 临时过滤不构成 Scope Narrowing。Augmentation 则从共同
-base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧派生 layer / delta；
-freeze 后的 base-visible / augmented-visible QueryViews 只改变 visibility。
+`GraphViewDefinition` 始终只定义可复用只读公式；绑定具体 Data、Context 与 LayerMode 的
+GraphViewComputation 才产生 QueryView。QueryView 与 Metric 可以为 Component 提供策略证据，但
+只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。对于同一
+FrozenResearchGraph，scope-bearing GraphViewComputation 可以产生只读 Query Scope Transition，
+联合比较 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`。
+Metric 通过 QueryViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进主干。
+Augmentation 从共同 base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧
+派生 layer / delta；freeze 后由具体 GraphViewComputation 绑定解析后的 LayerMode。
+
+Owning Component / Pipeline 正式采纳结果 ScopeState 时，才建立 Committed Scope Transition；
+不新增“主干 View”类型。物理物化不决定 semantic commit。每个新 graph world 或 Committed Scope
+Transition 都必须在 model / export 消费前完成适用 graph-aware diagnostics；输入与计算身份相同
+时可以复用结果，Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。
 
 所有 fold 共享同一 FrozenResearchGraph，并由同一个 FoldTaskGraphPipelineDefinition 实例化为
 独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的
@@ -553,15 +540,20 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
 - 让 child Computation 引用外层 FoldPlan / Pipeline，形成 plan 与 child 的循环依赖。
 - 把无序 siblings 放进 list 后让偶然顺序改变身份，或把相互冲突的写动作错误声明为并行。
 - 创建“主干 View”让只读查询自行改变后续数据世界。
+- 把 Query Scope Transition 和 Committed Scope Transition 合并，使 Metric / Diagnostics 内部
+  查询递归触发主干 diagnostics 义务。
 - 为 augmentation 单独建立通用 Pipeline，重复已经随 FrozenResearchGraph 保存的 augmentation
   layers，并破坏同一研究子图上的 base / augmented 公平比较。
 - 把未选研究子图 fact 或 fold-hidden fact 写成 drop AuditFact，混淆无效编译记录、研究范围选择和
-  task visibility。
+  task projection。
+- 把 LayerMode 写进 GraphViewDefinition，或让 exporter 在没有新 scope 与 diagnostics 的情况下
+  继续删除模型输入图成员。
 
 ### Current Examples
 
 - `FoldPlan = {fold_key: FoldTaskGraphPipelineComputationID}` 是 parallel hub。
-- ADR-022 保存 augmentation sibling derivation、Scope Relation 与 per-fold augmentation ownership。
+- ADR-022 保存 augmentation sibling derivation 与 per-fold augmentation ownership；ADR-023
+  固定 LayerMode、联合 ScopeState、committed model-input graph 与持续 diagnostics 义务。
 - 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
 - Metric 是只读机械能力。MetricResult 若作为终点就是 Diagnostics evidence；若被 Component 消费，
   就是 policy evidence，推进主干的仍是 Component。

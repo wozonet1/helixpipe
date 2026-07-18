@@ -107,9 +107,11 @@ experiment-aware 选择 View、参照和比较方式
 增强信息是否足以形成所需实验条件，并且它在相同冻结研究对象上改变了谁和什么结构？
 ```
 
-检查应在同一个 FrozenResearchGraph 的 base-visible 与 augmented-visible sibling graph worlds
-之间进行同坐标、配对比较。它可以观察增强关系的覆盖、每节点候选关系数量、连接集中、
-已有结构重复、实体类型差异，以及对连通、度数和局部结构的影响。具体公式与阈值尚未固定。
+检查应在同一个 FrozenResearchGraph 上，通过绑定 `LayerMode(base)` 与
+`LayerMode(base + selected augmentation layers)` 的 QueryViews 进行同坐标、配对比较。
+GraphViewDefinition 保持同一公式，LayerMode 只改变本次允许读取的关系层。检查可以观察增强关系
+的覆盖、每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部
+结构的影响。具体公式与阈值尚未固定。
 
 ### 3.3 Fold 与协议验证
 
@@ -119,9 +121,15 @@ experiment-aware 选择 View、参照和比较方式
 模型在各 fold 中实际可见的图条件是否符合协议，并足以形成公平、可比较和可复现的实验？
 ```
 
-这一类在明确的 per-fold TaskGraph QueryViews 上复用图结构指标，并增加 fold visibility、
-cold-start、目标边、negative sampling、leakage 和跨-fold稳定性等协议坐标。候选结构报告
-不能替代 fold 验证，fold-hidden valid facts 也不因此成为 drop AuditFact。
+这一类在 per-fold Pipeline 已承诺的 model-input graph 上复用图结构指标，并对命名 train /
+validation / test target sets 增加 partition、cold-start、目标边、negative sampling、leakage 和
+跨-fold稳定性等协议检查。候选结构报告不能替代 fold 验证，fold-hidden valid facts 也不因此
+成为 drop AuditFact。
+
+当前采用一个持续检查不变量：PhysicalGraph 之后，每个新 graph world 或 committed downstream
+graph scope 都必须在 model / export 消费前完成适用 graph-aware diagnostics。若输入与适用
+Computation identity 完全相同，可以复用已有 MetricResult；若某项 Metric 不适用，应记录 skip
+reason，而不是静默省略整个 diagnostics boundary。
 
 ## 4. 当前优先级
 
@@ -142,12 +150,12 @@ cold-start、目标边、negative sampling、leakage 和跨-fold稳定性等协�
 
 随后设计：
 
-- fold visibility 与 cold-start 条件；
+- committed model-input graph、Committed Scope Transition 与 cold-start 条件；
 - 目标边包含与 leakage；
 - negative sample 的组成、难度和潜在结构捷径；
 - train / validation / test 图条件差异；
 - 跨-fold结构波动；
-- base / augmented 条件是否共享正确的比较 population。
+- 不同 LayerMode 条件是否共享正确的 split assignment 与 target population。
 
 这些问题不能永久延后，但不要求与候选指标在同一轮全部敲定。
 

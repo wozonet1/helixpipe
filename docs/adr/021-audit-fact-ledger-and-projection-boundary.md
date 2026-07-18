@@ -156,6 +156,6 @@ AuditFact、Ledger row、summary 或 ResultRef。
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
-- `docs/design_principles.md`
+- `docs/architecture/design_principles.md`
 - `docs/glossary.md`
-- `docs/decision_map.md`
+- `docs/architecture/decision_map.md`
