@@ -4,6 +4,11 @@
 
 **日期：** 2026-07-17
 
+**Awareness basis：**
+
+- Governing: computation-aware
+- Recorded as: decision-time reasoning
+
 #### **背景 (Context)**
 
 HelixPipe 已经分别确定 Component / Step / Pipeline、研究子图冻结、统一只读 View、Metric、
@@ -77,8 +82,9 @@ checksum 只用于完整性、隐藏非确定性检测和可选物理去重；�
 
 - `ParallelComputationHub` 使用稳定 keyed mapping 组织互不依赖、合并兼容的 children。成员展示
   顺序不进入身份；key 与 child ID 进入身份。
-- `SequentialComputationHub` 记录有因果顺序的主干 transition。顺序进入身份；下游可以只引用
-  最新 hub，再沿 DAG 查询完整 ancestry。
+- `SequentialComputationHub` 记录有因果顺序的主干 Data World Derivations。顺序进入身份；
+  下游可以只引用最新 hub，再沿 DAG 查询完整 ancestry。Hub 只记录这些派生关系，不执行
+  Component / Pipeline Action，也不自行产生数据世界。
 
 相互冲突或互相读取的动作不能放入同一个 Parallel Hub。它们必须成为前后 Sequential Hub 中的
 动作，或合并成一个拥有完整冲突策略的 Component。
@@ -202,6 +208,8 @@ fact 内容复用主要只能节省存储，还会丢失 component input 与因�
 - `docs/adr/015-data-centric-graph-view-semantics.md`
 - `docs/adr/018-research-subgraph-candidates-and-freeze.md`
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
+- `docs/adr/022-frozen-research-graph-augmentation-branches.md`
 - `docs/design_principles.md`
 - `docs/glossary.md`
 - `docs/decision_map.md`

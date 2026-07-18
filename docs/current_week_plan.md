@@ -17,6 +17,32 @@ Augmentation 是 base / augmented sibling graph worlds，不建立独立检查�
 Definition / Policy -> bound Computation -> Result / materialization，并明确声明式语义与逻辑
 依赖先于物理执行成立；lazy execution、缓存和后端替换只是由此得到的机械收益。
 
+随后补齐 awareness 的双向导航：ADR-012～022 在顶部区分 decision-time reasoning 与
+retrospective mapping；每条 Design Principle 都记录 governing awareness、原生问题和直接推导；
+`awareness_model.md` 反向索引对应 ADR 与原则。`decision_map.md` 仍只保留根模型短入口。
+
+Audit、augmentation、QueryView / Data World Derivation / Scope Relation 的 ADR 正文语义对齐
+仍留给后续单独审查；
+本轮只增加 awareness 元数据和导航，不借此改写历史决定。
+
+## 2026-07-17 ADR 时间性与所有权恢复
+
+ADR 现在采用“正文基本不可变、后续决定由新 ADR 拥有”的生命周期规则，详见
+`docs/adr/README.md`。ADR 编号保持稳定，按正式记录顺序递增；真实决策时间通过形成日期、
+补录日期和取代关系表达，不重排既有编号。
+
+ADR-012～018 已恢复各自原始问题、推导与决定，只在顶部列出仍有效部分、失效部分和当前 owner。
+当前 Fact / Ledger 审计模型由 ADR-021 正式取代 ADR-013；FrozenResearchGraph 内的
+task-independent augmentation layers、augmentation sibling derivation、frozen membership 的
+Scope Relation 与 per-fold augmentation ownership 由 ADR-022 正式拥有。
+ADR-019、ADR-020 继续
+分别拥有统一 View / Metric / action 边界和 Computation identity / Data World Derivation / Hub /
+Result / checkpoint。
+
+ADR-017 后来追加的 feature visibility、task recipe、metapath View、候选表式后端和下游
+diagnostics targets 已迁入 roadmap。它们仍是经过讨论认可的长期方向，但不是旧定位 ADR 提前
+知道的正文，也不是当前 diagnostics MVP 的实现承诺。
+
 ## 2026-07-17 独立审查与 ADR-020
 
 新增 ADR-020 正式拥有 Computation identity、ComputationHub、Result / Artifact binding、lazy logical
@@ -36,11 +62,11 @@ Artifact、manifest、checkpoint 和 checksum 不形成第二套科研依赖身�
 后置 Diagnostics；fold visibility 不回写 AuditFact；现行文档不再让 Step 或旧 summary 承担事实
 产出。三个非阻塞旧表述也已同步修正。
 
-第三轮复审继续清理三个正式文档残留：ADR-018 不再执行 Definition；DiagnosticsSnapshot /
-report manifest / run index 单向引用 producer 与 MetricResults，producer manifest 不回写后置
-诊断；MetricDefinition 只声明所需 View rules，而 MetricComputation 的依赖固定为已绑定 QueryView
-ComputationIDs。Working notes 的 Data / Context 双槽位和 Component policy-evidence 用词也同步
-修正。
+第三轮复审继续清理三个正式文档残留：当前架构只执行绑定具体数据世界的
+GraphViewComputation，而不直接执行 Definition；DiagnosticsSnapshot / report manifest / run
+index 单向引用 producer 与 MetricResults，producer manifest 不回写后置诊断；MetricDefinition
+只声明所需 View rules，而 MetricComputation 的依赖固定为已绑定 QueryView ComputationIDs。
+完整当前规则由 ADR-019、ADR-020 拥有；ADR-018 已恢复为带取代说明的历史决定。
 
 下一步只剩最终 diff 审查和 docs checkpoint 提交；最终 class/API/schema、delta run、backend 与
 diagnostics 指标仍按 ADR / working notes 明确延后。
@@ -82,9 +108,11 @@ constrained augmentation 留在 per-fold Pipeline 内作为 task-local delta。
 
 GraphViewDefinition 始终产生只读 QueryView，不更新主干。Metric 是只读计算机械能力；只有以
 QueryView / Metric 为主体并最终停在观察结果的组合才是 Diagnostics。MetricComputation 可以成为
-Component 的 policy evidence，但只有完整 ComponentComputation 能推进 sequential hub。除 augmentation fork
-外，同一可比较 graph layer 上的主干范围只能保持或收紧。这是架构不变量，不新增通用
-ScopeTransition action。
+Component 的 policy evidence，但只有完整 ComponentComputation 能产生 Data World Derivation 并
+推进 sequential hub。Scope Relation 只比较同一 FrozenResearchGraph 的 frozen membership，
+可以 preserve 或 narrow；QueryView 临时过滤不构成 Scope Narrowing。Augmentation 通过 sibling
+fork 在 augmented lineage 派生 layer / delta，freeze 后的 base / augmented QueryViews 只改变
+visibility。以上都是语义关系，不新增同名通用 action / class / ID。
 
 Audit、research-scope selection 与 fold visibility 必须分层：编译中被排除的 record 进入 Audit，
 且从未成为 PhysicalGraph fact；未选研究子图的 valid physical facts 仍可被其他研究选择；fold 中
@@ -95,7 +123,7 @@ provenance 或 diagnostics。
 diagnostics 问题仍未开启。
 
 > 更新时间：2026-07-15。本文保留 2026-07-02 执行计划的历史细节；下面新增的架构覆盖说明
-> 是当前优先级。旧内容仅在不与覆盖说明、ADR-018 和 ADR-019 冲突时继续有效。
+> 是当前优先级。旧内容仅在不与覆盖说明和 ADR-019～ADR-022 冲突时继续有效。
 
 ## 2026-07-15 源输入与逻辑 artifact 身份更新
 
@@ -286,7 +314,7 @@ research-scope selection 与 fold visibility 不属于 data-change AuditFact，�
 ## 2026-07-10 前主目标
 
 > 以下 M1/M2 是旧主线的历史执行计划，不是当前实现指令。旧 summary 迁移已经完成；当前契约以
-> 本文顶部状态、ADR-013 和 ADR-020 为准。
+> 本文顶部状态、ADR-020 和 ADR-021 为准。
 
 做出一个最小但真实的 audit-view 样板，使用户可以追问：
 

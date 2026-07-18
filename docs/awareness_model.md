@@ -203,22 +203,35 @@ checkpoint 恢复和精确失效是正确依赖模型的机械收益，不是 aw
 计算成本可以支持这一边界，但不是决定它的第一理由。即使逐 pair 解释完全免费，只要科研问题
 仍停留在 graph-aware 的集合和结构层，框架也不应默认显露不需要的 biology-aware 细节。
 
-## 5. QueryView 与 Scope Transition
+## 5. QueryView、Data World Derivation 与 Scope Relation
 
-`QueryView` 和 `Scope Transition` 的差别也由 awareness 推导：
+这三个概念描述不同维度：
 
 - `QueryView` 是某种 awareness 下的临时观察：“本次只读取、计算或知道这一部分。”
-- `Scope Transition` 在当前 research / task graph 生命周期中通常是 experiment-aware 的主干效果：
-  “后续依赖世界只在这个范围内继续。”
+- `Data World Derivation`（数据世界派生）表示 owning Component / Pipeline 根据输入数据世界和
+  完整 Action 产生新的输出数据世界。它可以排除无效 records、改变表示、增加 derived facts，
+  或产生供后续依赖的较窄世界；不预设变化方向，也不表示原地修改。
+- `Scope Relation`（范围关系）在 research / task graph 生命周期中，只比较同一
+  `FrozenResearchGraph` 的 frozen membership（冻结成员集合）有多少被后续 lineage 承诺继续使用：
+  可以保持 `preserve`，也可以收紧 `narrow`，但不能扩大。若需要重新使用更宽的成员集合，必须
+  从仍包含这些对象的更早 producer 建立 sibling lineage，而不是让当前 lineage 发生反向
+  Scope Relation。这里的 scope 不包含 augmentation layer 是否可见，也不等于当前物理
+  materialization 中有多少 derived facts。
 
 QueryView 始终只读，不自行推进 SequentialComputationHub。它可以最终停在 Diagnostics，也可以
-被 Component 当作 graph-aware policy evidence。`Scope Transition` 可以依据这些证据，但推进
-主干的是 owning Component 的 experiment-aware policy。它首先是语义效果，不要求新增同名 class
-或 ID；执行该效果的 Component / Pipeline Computation 产生新的主干 producer / hub。
+被 Component 当作 graph-aware policy evidence。只有 owning Component / Pipeline Computation
+产生新的 Data World Derivation，才会建立新的主干 producer / hub；若该输出承诺较小的 base
+frozen membership 子集，其 Scope Relation 才是 `narrow`。QueryView 临时过滤出较小结果不构成
+scope 收紧。
 
-“永久改变范围”只表示在该 lineage 的后续依赖中生效，不表示原地删除上游数据。其他 sibling
-branch 仍可引用更早的数据世界。Augmentation expansion 采用显式 sibling fork；每个 branch
-成立后，再分别遵守自己的 scope 约束。
+`Sibling Fork`（同源分叉）描述一个共同 producer 被多个可比较 lineage 引用，也不是需要执行、
+产生 Result 的动作。Augmentation 的 augmented sibling 可以从共同 base world 派生新增 layer /
+delta，而 base sibling 继续引用原 producer。若 task-independent augmentation layer 已随
+FrozenResearchGraph 保存，freeze 后的 base-visible / augmented-visible QueryViews 只改变
+visibility，不再执行一次 augmentation，也不改变共同 frozen membership。
+
+“永久收紧范围”只表示在该 lineage 的后续依赖中生效，不表示原地删除上游数据。其他 sibling
+branch 仍可引用更早的数据世界；每个 branch 成立后，再分别遵守自己的 Scope Relation。
 
 AuditView 与 graph-facing QueryView 都属于 query：前者查询 biology-aware record facts，后者
 查询 canonical / derived graph facts。它们可以共享 Selector、查询组合和后端机械能力，但
@@ -259,8 +272,8 @@ awareness 决定了查询对象、合法问题和结果解释。
   [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)。
 - Governing principles: Principle 9。
 - Supporting principles: Principle 1、8、12。
-- 主要派生对象：protocol、fold、visibility、leakage、research scope、比较坐标和
-  `Scope Transition`。
+- 主要派生对象：protocol、fold、visibility、leakage、research scope、比较坐标、
+  `Scope Relation` 与 `Sibling Fork`。
 
 ### 6.3 Graph-aware
 
@@ -288,8 +301,8 @@ awareness 决定了查询对象、合法问题和结果解释。
   [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md)。
 - Governing principles: Principle 5、7、8、10、11、12。
 - Supporting principles: Principle 2、3、6、9。
-- 主要派生对象：`Definition / Policy -> bound Computation -> Result`、Computation identity、
-  Parallel / Sequential Hub、Pipeline checkpoint 和语义失效规则。
+- 主要派生对象：`Definition / Policy -> bound Computation -> Result`、`Data World Derivation`、
+  Computation identity、Parallel / Sequential Hub、Pipeline checkpoint 和语义失效规则。
 
 完整原则及其 `Governing / Supporting / Native question / Derivation` 见
 [`design_principles.md`](design_principles.md)。`decision_map.md` 只保留本根模型的短入口，
@@ -308,7 +321,8 @@ awareness 决定了查询对象、合法问题和结果解释。
 8. 非主导 awareness 的对象只有在当前问题需要具体身份、命运或证据时才显式浮现。
 9. Policy / Definition、bound Computation 和 Result / materialization 必须保持分层。
 10. 逻辑失效只由已声明的行为相关依赖决定；物理 Result 状态不创建第二套科研身份。
-11. QueryView 不自行改变主干；Scope Transition 是主干语义效果，不是只读查询。
+11. QueryView 不自行改变主干；Data World Derivation 由 owning Component / Pipeline 产生，
+    Scope Relation 只描述同一 FrozenResearchGraph frozen membership 的保持或收紧。
 
 ## 8. 不采用的解释
 

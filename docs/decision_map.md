@@ -31,14 +31,14 @@
 ### D03. Core abstraction chain 是 Capability -> Component -> Step -> Pipeline
 
 - **Decision:** Capability 提供机械能力；Component 是最小 audit responsibility unit；Step 是局部 aspect / audit question 编排器；Pipeline 是 run-level / artifact lifecycle 编排器。
-- **Owned by:** `docs/glossary.md`, `docs/adr/012-component-step-pipeline-boundaries.md`
+- **Owned by:** `docs/glossary.md`, `docs/adr/012-component-step-pipeline-boundaries.md`, `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - **Why it matters:** 文件放置、复用边界、audit ownership 和 view 下钻路径都依赖这条链。
 - **Status:** accepted
 
 ### D04. Step 按局部 concern 组合，Pipeline 按完整产物闭合
 
 - **Decision:** Step 是围绕 local aspect / audit question 的递归组合编排器；Pipeline 是产生语义自洽、可独立 checkpoint 产物的根级组合 Computation。Primary concern 切换可以提示新的产物边界，但 Pipeline 不仅因为关注点名称变化而成立。
-- **Owned by:** `docs/glossary.md`, `docs/adr/012-component-step-pipeline-boundaries.md`
+- **Owned by:** `docs/glossary.md`, `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
 - **Why it matters:** 解释为什么 validate / filter 可以在同一 Step 下但仍是不同 Component，也避免把任意 Step 分组提升为复现边界，或把 data layer / artifact layer 误当成固定线性 stage。
 - **Status:** accepted
 
@@ -52,21 +52,21 @@
 ### D06. AuditLedger / AuditFact 是当前审计主轴
 
 - **Decision:** 旧的 `AuditTrail` / `AuditStepSummary` / `AuditComponentSummary` / `DropEvent` / `AuditCollector` 已从实现主线删除。当前实现以 `AuditLedger` 保存 run-level facts，以 `AuditFact` 表达 component-authored record-level evidence；audit context 仍只是坐标 helper。
-- **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
+- **Owned by:** `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 迁移窗口内不为旧 summary API 保留兼容壳，避免审计模型继续双轨；overview/counts/samples 应由 ledger query / projection 生成。
 - **Status:** accepted
 
 ### D06a. `AuditFact` 是未来 audit-view 的细颗粒度事实底座
 
 - **Decision:** View API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；counts / samples / overview 是 projection，不承担事实层职责。`DropEvent` 已删除，不再作为中间事件模型保留。
-- **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`
+- **Owned by:** `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 保持底层事实丰富、中层 summary 薄、上层查询自由度由框架 view API 提供，避免每个 step / pipeline 发明不可迁移的厚重中层结构。
 - **Status:** accepted; implementation started
 
 ### D06b. Summary 是 View API 的 projection，不是流程内事实层
 
 - **Decision:** `AuditLedger` 保存 append-only facts 和 run metadata；summary / count / sample / temporary overview metadata 都是 projection，不作为长期 API。`AuditViewRecipe` 是可保存、可复用、可覆盖的查询定义，但 v0 先推迟 recipe 和 artifact join，优先把 facts 做扎实。
-- **Owned by:** `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/glossary.md`, `docs/design_principles.md`
+- **Owned by:** `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/glossary.md`, `docs/design_principles.md`
 - **Why it matters:** Pipeline / step / component 应专注于产生领域数据、artifacts 和 `AuditFact`；用户自由度最终来自框架级 view / projection，而不是每个流程单元自己发明厚重 summary schema。
 - **Status:** accepted; implementation started
 
@@ -126,7 +126,7 @@
 ### D14. `AuditFact` 使用 context + selector-shaped subject + component-local event
 
 - **Decision:** 未来 `AuditFact` 的核心结构是 `context + subject_selector + event + metadata`。`context` 复用 audit context 坐标；`subject_selector` 是 `EntitySelector | RelationSelector`，不另起 `AuditSubject` 或 subject wrapper。Selector 是全框架 biological subject language：entity 以 `auth_ids` 等生物/数据原生字段描述，relation 以 source entity、target entity、relation type、source / evidence 字段描述，`LogicID`、row id 和 graph edge id 是 backend 转换或调试结果。`event_type` 可跨 component 查询，但 `event_code` / `condition_code` 默认是 component-local；结构化证据进入 `event.detail`，未稳定信息才进入 `AuditFact.metadata`。
-- **Owned by:** `docs/glossary.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
+- **Owned by:** `docs/glossary.md`, `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
 - **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；View API 的自由度应来自 context selector、subject selector、event selector 和 projection。
 - **Status:** accepted; implementation deferred
 
@@ -140,7 +140,7 @@
 ### D16. 研究子图通过候选、增强感知检查与选择后冻结
 
 - **Decision:** 物理图保留完整可信事实；采样组件可以生成多个封闭候选研究子图，并对每个候选同时检查物理结构和内部增强条件。系统可以在候选报告后暂停，等待用户选择，再冻结正式研究子图。当前条件性增益验证允许选择增强条件较强但结构健康的候选；未选中不等于无效。冻结研究子图是后续 folds 的共同全集，并保存候选选择所需的 task-independent augmentation layers；base / augmented 是否可见由具体 `GraphViewDefinition` 决定，不建立必需的独立 Augmentation Pipeline。
-- **Owned by:** `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- **Owned by:** `docs/adr/018-research-subgraph-candidates-and-freeze.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`
 - **Why it matters:** 让规模控制、增强实验条件、用户选择和科研结论范围保持可解释，同时保证无增强 / 有增强实验共享同一基础研究子图。
 - **Status:** accepted; implementation deferred
 
@@ -196,7 +196,7 @@
 ### D24. Audit 随 component result bundle 产生并复用
 
 - **Decision:** 单条 `AuditFact` 是带 component computation 上下文的局部行为记录，不建立独立内容身份。每个 component computation 联合产生 data output、audit segment、provenance 与必要统计；复用以整个 compilation 或 component result bundle 为单位。策略阶段固定因果编排 DAG，AuditLedger 再按 plan 组合 segments。未来可允许用户指定 base run，复用相同前缀并重跑变化后缀；base run 不进入新 ComputationID，增量执行必须与完整重跑语义等价，record-level delta 只由显式支持的 component 提供，当前不作为主要实现目标。
-- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/013-audit-ownership-and-step-overview-projection.md`
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
 - **Why it matters:** 只有与可整体跳过执行边界一致、且能在执行前由已声明依赖算出 key 的块状复用才能减少计算。单条 fact 必须产生后才能比较内容，至多节省少量存储，还会错误合并来自不同 input / plan context 的行为证据；component result bundle 则可在执行前复用相同前缀、传递失效变化后缀。Audit 又不能独立逆向重建 normalize、resolve 或 aggregate 后的数据，因此必须与业务输出和 provenance 原子命中、失效和恢复。
 - **Status:** accepted; component bundle and delta execution APIs deferred
 
@@ -214,18 +214,19 @@
 - **Why it matters:** 该边界让依赖封装、复现粒度、checkpoint 和图产物阶段保持一致；Step 可以按复杂度任意嵌套而不会仅因重命名或重分组使科研身份失效，Pipeline 则向下游隐藏内部上下文，同时保留可查询的 Computation ancestry。逻辑 checkpoint 可以采用 base + delta 的物理形式，不要求重复复制全量数据。
 - **Status:** accepted; pipeline result contract and concrete class names deferred
 
-### D27. 主干范围单调收紧，augmentation 采用 sibling fork
+### D27. 数据世界派生、范围关系与 augmentation sibling fork 分层
 
-- **Decision:** 除 augmentation 外，同一主干分支在可比较 graph layer 上只能保持或收紧可见范围；这是一条架构不变量，不新增通用 ScopeTransition action。Augmentation 从同一 FrozenResearchGraph 形成 base-visible / augmented-visible sibling branches，各分支随后继续收紧。编译中被排除的 records 进入 Audit 且从未成为 PhysicalGraph facts；未选研究子图的有效 physical facts 和 fold-hidden frozen facts 分别属于范围选择与 task visibility，不写成 drop AuditFact。
-- **Owned by:** `docs/adr/015-data-centric-graph-view-semantics.md`, `docs/adr/018-research-subgraph-candidates-and-freeze.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
-- **Why it matters:** 这把无效记录、合法但未选事实和 fold 内不可见事实保持为三个不同层次，也保证 base / augmented 与跨 fold 对比共享同一研究 population，而不会被隐式扩图或重复采样污染。
+- **Decision:** Owning data-affecting Component / Pipeline 通过 Data World Derivation 产生新数据世界；QueryView 只读，不自行推进主干。Scope Relation 只比较同一 FrozenResearchGraph 的 frozen membership 有多少被后续 lineage 承诺继续使用，可以 preserve 或 narrow，不包含 augmentation layer visibility 或 derived fact 数量。Frozen membership 是该冻结研究图选定的 canonical entities 与 canonical base relations，不建立第二个 Base 对象或身份。Augmentation 从共同 base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧派生 layer / delta；freeze 后的 base-visible / augmented-visible QueryViews 只改变 visibility。编译中被排除的 records 进入 Audit 且从未成为 PhysicalGraph facts；未选研究子图的有效 physical facts 和 fold-hidden frozen facts 分别属于范围选择与 task visibility，不写成 drop AuditFact。
+- **Owned by:** `docs/awareness_model.md`, `docs/glossary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`
+- **Why it matters:** 这把数据内容的增加/排除、frozen membership 的保持/收紧、layer visibility 和 lineage 分叉拆成不同关系；既保留 compile-time invalidity 与正常研究范围选择的区别，也保证 base / augmented 与跨 fold 对比共享同一个 FrozenResearchGraph。
 - **Status:** accepted; concrete pipeline and result schemas deferred
 
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：
 
-1. 把完整语义写入 `docs/glossary.md`、相关 ADR 或 `docs/project_structure.md`。
+1. 把当前完整语义写入 `docs/glossary.md`、`docs/project_structure.md` 等 living docs。若改变
+   已接受 ADR 的答案，按 `docs/adr/README.md` 新增 ADR，并只在旧 ADR 顶部记录取代关系。
 2. 如果它影响当前执行路线，把迁移状态写入 `docs/current_week_plan.md`。
 3. 如果它只影响当前 diff 审查，把临时状态写入 `docs/review_ledger.md`。
 4. 在本文件追加一条短索引，指向真正拥有完整解释的文档。

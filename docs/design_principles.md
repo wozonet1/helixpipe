@@ -28,9 +28,9 @@ Definition / Policy、bound Computation 与 Result / materialization 的分层�
 sampling / model-subgraph 转换结果。Augmentation 是 base / augmented sibling worlds，不因算法
 名称单独建立检查阶段；各分支复用同一 Metric 体系。
 
-完整推导方法、领域关系、跨 awareness 显露规则和 QueryView / Scope Transition 区分见
-`docs/awareness_model.md`。本文件后续原则应被理解为该根模型的具体后果，而不是互不相关的
-局部偏好。
+完整推导方法、领域关系、跨 awareness 显露规则，以及 QueryView、Data World Derivation、
+Scope Relation 与 Sibling Fork 的区分见 `docs/awareness_model.md`。本文件后续原则应被理解为
+该根模型的具体后果，而不是互不相关的局部偏好。
 
 ### Common Wrong Move
 
@@ -536,9 +536,11 @@ ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为 Component / 
 名称、嵌套和展示顺序不会污染科研身份。
 
 `GraphViewDefinition` 始终产生只读 QueryView。QueryView 与 Metric 可以为 Component 提供策略
-证据，但只有 Component 能推进 sequential mainline。除 augmentation fork 外，同一可比较 graph
-layer 的主干范围只能保持不变或收紧；augmentation 则从同一 FrozenResearchGraph 形成 base-visible
-与 augmented-visible sibling branches，各分支之后继续收紧。
+证据，但只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。对于同一
+FrozenResearchGraph 的可比较 lineages，Scope Relation 只比较后续承诺使用的 frozen membership，
+可以 preserve 或 narrow；QueryView 临时过滤不构成 Scope Narrowing。Augmentation 则从共同
+base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧派生 layer / delta；
+freeze 后的 base-visible / augmented-visible QueryViews 只改变 visibility。
 
 所有 fold 共享同一 FrozenResearchGraph，并由同一个 FoldTaskGraphPipelineDefinition 实例化为
 独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的
@@ -559,7 +561,7 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
 ### Current Examples
 
 - `FoldPlan = {fold_key: FoldTaskGraphPipelineComputationID}` 是 parallel hub。
-- ADR-022 保存 augmentation sibling fork、scope 单调收紧与 per-fold augmentation ownership。
+- ADR-022 保存 augmentation sibling derivation、Scope Relation 与 per-fold augmentation ownership。
 - 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
 - Metric 是只读机械能力。MetricResult 若作为终点就是 Diagnostics evidence；若被 Component 消费，
   就是 policy evidence，推进主干的仍是 Component。

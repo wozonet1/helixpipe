@@ -4,9 +4,17 @@
 
 **日期：** 2026-07-13
 
+**Awareness basis：**
+
+- Governing: computation-aware
+- Supporting: biology-aware、graph-aware、experiment-aware
+- Recorded as: decision-time reasoning；2026-07-17 的修订把 Definition、bound Computation 与
+  Result 的关系纳入同一推导。
+
 **修订：** 2026-07-17。GraphViewDefinition 是可复用只读规则，由 GraphViewComputation 绑定具体
 数据世界；FoldPlan 收敛为组织 per-fold PipelineComputations 的 parallel dependency hub，
-cross-fold binder 先展开 children，再绑定给不认识 FoldPlan 的 Metric。
+cross-fold binder 先展开 children，再绑定给不认识 FoldPlan 的 Metric；QueryView 与 owning
+Component 产生的 Data World Derivation 保持分离。
 
 #### **背景 (Context)**
 
@@ -410,24 +418,35 @@ Physical Graph、Frozen Research Graph、base / augmented visibility branch 和 
 算法主线不依赖 AuditFact 承载正常数据或控制流程：
 
 ```text
-执行路径：
-用户策略 -> QueryView / MetricComputation -> Component -> Algorithm -> 新产物
+主干派生路径：
+用户策略 -> owning Component -> Algorithm
+         -> 新 data world / artifact -> 新 producer / Sequential Hub
+
+只读证据依赖：
+QueryView / MetricComputation -> Component policy decision
 
 观察路径：
 Component -> AuditFact -> AuditView -> 用户
 QueryView / Metric -> terminal Diagnostics -> MetricResult / Report -> 用户
 ```
 
-Algorithm 的机械执行证据由 owning Component 解释为 AuditFact；Diagnostics 不追加 data-change
-AuditFact。若 Component 消费 MetricComputation 并改变主干，该 Metric 属于上面的执行路径，而不
-属于 terminal Diagnostics。
+Algorithm 将领域产物和机械执行证据返回 owning Component。只有当这些证据解释 source record
+的命运，或解释 data-affecting Component 所做的实质改变时，Component 才 author 相应的
+data-change AuditFact；其他运行统计、约束结果和结构证据进入 Result、provenance 或 Metric。
+Terminal Diagnostics 不追加 data-change AuditFact。
+
+MetricComputation 始终是只读的 graph-aware Computation。若 Component 消费其结果并推进主干，
+MetricResult 是 policy evidence；产生 Data World Derivation、推进 Sequential Hub 和 author
+AuditFact 的责任仍属于 owning Component。QueryView 临时过滤出较小结果也不改变主干；只有
+Component / Pipeline 把同一 FrozenResearchGraph 中较小的 frozen membership 子集固定为新的
+下游数据世界时，输入、输出之间的 Scope Relation 才是 `narrow`。
 
 进入图实验阶段后，sampled、assigned、visible、blocked、ignored 等 research-scope / task
 visibility 决策不表示 record 或 physical fact 无效，应进入 PipelineResult manifest、provenance
 或 Metrics，而不是 fold-scoped data-change AuditFact。真正创建或改变 graph facts 的 owning
-Component 仍可以按 ADR-013 author 对应 AuditFact，但不能借此把正常范围选择伪装成 drop。
+Component 仍可以按 ADR-021 author 对应 AuditFact，但不能借此把正常范围选择伪装成 drop。
 
-AuditFact 的具体 event 扩展由 ADR-013 的后续修订负责。本 ADR 只固定：Audit 是统一
+AuditFact 的具体 event 扩展由 ADR-021 负责。本 ADR 只固定：Audit 是统一
 View 体系下的观察对象，不是算法执行控制面。
 
 ##### **9. HelixPipe 是 SQL 与图实验语义之间的桥梁**
@@ -516,6 +535,9 @@ View、动作写入、Selector 共享与存储解耦边界。
 - `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
 - `docs/adr/017-programmable-graph-experiment-compiler.md`
 - `docs/adr/018-research-subgraph-candidates-and-freeze.md`
+- `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
+- `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
+- `docs/adr/022-frozen-research-graph-augmentation-branches.md`
 - `docs/glossary.md`
 - `docs/project_structure.md`
 - `docs/decision_map.md`

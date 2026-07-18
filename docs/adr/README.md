@@ -1,0 +1,100 @@
+# HelixPipe ADR Lifecycle
+
+本目录保存 HelixPipe 的 Architecture Decision Records（架构决策记录）。ADR 的职责是保留
+某项决定在当时面对的问题、推导和取舍；它不是当前完整架构的唯一说明书。
+
+当前架构应优先从 living docs 阅读：
+
+- `docs/current_week_plan.md`
+- `docs/decision_map.md`
+- `docs/awareness_model.md`
+- `docs/design_principles.md`
+- `docs/glossary.md`
+- `docs/project_structure.md`
+- 当前仍有效的最新 ADR
+
+## 编号与日期
+
+ADR 编号是稳定引用身份，按正式记录顺序递增，不因后来发现某项决定形成得更早而重排。
+ADR 可以分别记录：
+
+- **决策形成日期**：该决定实际稳定下来的时间；
+- **正式补录日期**：该决定被补写成 ADR 的时间。
+
+后续 ADR 可以取代更早形成、但编号更小或更大的决定。时间关系由日期和取代关系表达，不通过
+重命名既有 ADR 表达。
+
+## 状态
+
+- **Proposed**：仍在评审，尚未成为项目约束。
+- **Accepted**：当前有效。
+- **Superseded by ADR-xxx**：核心决定已被后续 ADR 取代；正文保留为历史记录。
+- **Partially superseded by ADR-xxx**：部分决定仍有效，部分已由后续 ADR 接管。
+- **Amended by ADR-xxx**：原决定仍有效，后续 ADR 增加了新的约束或局部后果。
+- **Rejected**：曾正式考虑但没有采用。
+
+若 ADR 被部分或完全取代，应在正文顶部简短列出：
+
+```text
+仍然有效：
+- ...
+
+已不再有效：
+- ...
+
+当前规则：
+- 见 ADR-xxx。
+```
+
+状态说明只负责导航，不在旧 ADR 中重复后续 ADR 的完整模型。
+
+## 不可变性规则
+
+Accepted ADR 原则上保持不可变。允许直接修改的内容仅包括：
+
+- 错字、断链和错误引用；
+- 不改变原决定的局部澄清；
+- 顶部状态、取代关系和一两句后续局部后果。
+
+如果后续决定改变了原问题的答案，应新增 ADR，而不是把新推导回填进旧正文。旧 ADR 应继续
+保留当时的术语、约束、拒绝路径和实现背景，即使这些内容已经不再指导当前实现。
+
+新增 ADR 应明确它取代或修订哪些旧决定，并保存足够动机，使没有参与讨论的读者能够重新推导
+当前边界。不要为了术语同步让旧 ADR 显得提前知道未来。
+
+## Awareness 关联
+
+ADR-012 及之后的 ADR 应在顶部说明其根问题由哪一种 awareness 推导。这个信息用于保存决定的
+认识起点，不是给正文每个子结论机械贴标签。
+
+新 ADR 必须使用：
+
+```text
+Awareness basis:
+- Governing: 真正决定问题对象、用户问题和证据形式的主要 awareness
+- Supporting: 只有确实改变关键推导时才列出
+- Recorded as: decision-time reasoning
+```
+
+旧 ADR 若当时已经以相同关注方式推导，可以继续使用 `Awareness basis`，并说明当前名称何时
+形成。若只是后来能够用 awareness 重新解释，则使用：
+
+```text
+Current awareness mapping:
+- Governing: ...
+- Supporting: ...
+- Mapping note: YYYY-MM-DD retrospective index; original body is unchanged.
+```
+
+ADR-011 以前默认不回填头部。只有某项旧决定与当前 awareness 模型的关系对理解架构不可缺少时，
+才由 `docs/awareness_model.md` 的反向索引指向它。若一篇 ADR 的多个根决定必须由完全不同的
+governing awareness 才能解释，应先检查它是否混合了本应分开的决策所有权。
+
+## ADR 与 living docs 的分工
+
+- ADR 回答：“当时为什么作出这个决定，后来由谁改变？”
+- living docs 回答：“现在实现和设计应遵守什么？”
+- `docs/decision_map.md` 只保存当前决定的短索引和 owner，不复制完整推导。
+- working notes 保存尚未稳定的接口、命名、后端和实现探索。
+- roadmap 保存已经认可但尚未进入当前实现主线的未来能力。
+- known issues 只保存能够从当前代码或当前契约确认的具体缺口，不保存一般愿景。

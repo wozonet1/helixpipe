@@ -1,18 +1,30 @@
 ### **ADR-014: 确立 protocol-aware fold view 与 leakage audit 语义**
 
-**状态：** 已接受；component 分解部分已被 ADR-019 取代
+**状态：** 已被 ADR-019、ADR-021 部分取代 (Partially superseded)
 
 **日期：** 2026-07-02
 
-> **后续修订（2026-07-13）：** 本 ADR 关于 HelixPipe 拥有 protocol / fold / leakage
-> 语义、fold 是 View 维度、当前不可见不等于物理事实无效的结论继续有效。第 2、3 节中
-> `TaskRecordPartitioner -> EvaluableLabelSplitter -> BackgroundLeakageFilter` 的拆分记录
-> 了当时实现，不再作为未来 component 边界。ADR-019 将 fold 角色与可见性收束为一个完整
-> 动作，由 per-fold PipelineComputation 绑定不可变 `GraphViewDefinition`；FoldPlan 只在这些
-> children 成立后以 keyed parallel hub 组织它们。
->
-> **2026-07-17 补充：** fold-hidden FrozenResearchGraph facts 属于 task visibility，不产生 drop
-> AuditFact；原因进入 per-fold manifest / provenance / Metrics。
+**Awareness basis：**
+
+- Governing: experiment-aware
+- Supporting: graph-aware
+- Recorded as: decision-time reasoning；当时以 protocol-aware fold view 表达该实验关注。
+
+**仍然有效：**
+
+- HelixPipe 拥有 protocol、fold identity、negative sampling 与 leakage policy；
+- fold 是实验 View 的维度，不是一个独立 Component；
+- 当前 fold 不可见不表示 PhysicalGraph fact 无效。
+
+**已不再有效：**
+
+- `TaskRecordPartitioner -> EvaluableLabelSplitter -> BackgroundLeakageFilter` 是未来固定的
+  Component / Step 边界；
+- fold-hidden edge 通过 drop audit 表达；
+- Step summary 是 fold view 的稳定结果。
+
+当前 fold View、FoldPlan 和 visibility action 见 ADR-019；正常 visibility 与 data-change
+AuditFact 的边界见 ADR-021。以下正文保留当时实现模型。
 
 #### **背景 (Context)**
 
@@ -65,21 +77,18 @@ fold_count = 5
 split_protocol = cold
 ```
 
-在当时实现中，Component 责任来源包括：
+Component 继续表示责任来源，例如：
 
 - `TaskRecordPartitioner`
 - `EvaluableLabelSplitter`
 - `BackgroundLeakageFilter`
 - future `NegativeSampler`
 
-这份列表只描述当时实现。长期查询仍应支持按 fold 和实际责任动作下钻，但不要求保留这三个
-component 边界。
+这样 `AuditTrail` 未来可以同时支持 per-fold 查询、cross-fold 比较和 component-level drilldown。
 
 ##### **3. SplitRecordsStep 是 fold view 的局部编排器**
 
 `split_records` step 回答的是：“当前 sampled relation records 如何形成一个 protocol-conditioned fold view？”
-
-以下链条记录当时实现，已被 ADR-019 的 `GraphViewDefinition` / FoldPlan 设计取代：
 
 它可以由多个紧密互补的 component 组成：
 
@@ -89,25 +98,19 @@ TaskRecordPartitioner
   -> BackgroundLeakageFilter
 ```
 
-这些对象在当时实现中存在顺序依赖。未来不再要求它们作为三个完整 component 逐层修改
-数据；统一动作可以通过相互约束的只读 View 生成答案角色与各阶段模型可见图。
+这些 component 存在顺序依赖，但共同回答同一个审计问题，因此属于同一个 step。Step 顶层 summary 表达 fold view overview；component summaries 保留内部细节。
 
 ##### **4. Background leakage filtering 是实验可见图控制**
 
 Background edges 不是简单的训练集补充。它们会进入 train graph 或 message passing context，因此在 cold-start protocol 下必须服从 leakage policy。
 
-当 strict cold-start 要求隐藏 cold-start entities 时，任何连接 cold-start entity 的 background edge
-都不应进入 train-visible QueryView。被阻断、masked 或 assigned 到其他用途的关系仍是有效的
-FrozenResearchGraph fact，不产生 drop AuditFact。其 visibility reason 应进入 per-fold
-PipelineResult manifest / provenance，并可由只读 Metric / Diagnostics 查询，例如：
+当 strict cold-start 要求隐藏 cold-start entities 时，任何连接 cold-start entity 的 background edge 都不应进入 train graph。被阻断的边应以稳定 reason code 审计，例如：
 
 ```text
 leaky_background_edge
 ```
 
-`leaky_background_edge` 在这里是 task visibility reason，不是 compilation drop reason。只有 source
-record 在 biology -> graph compilation 中未能成为 PhysicalGraph fact 时，才由 Component-authored
-AuditFact 解释其缺席。
+这类 drop 不表示 physical graph 中的 relation fact 无效；它只表示该 fact 在当前 fold view 中不可见。
 
 ##### **5. Seed 应记录为 fold view 条件**
 
@@ -129,23 +132,22 @@ AuditFact 解释其缺席。
 **正面影响：**
 
 - DTI benchmark 的 split / fold / leakage 语义集中在 HelixPipe，减少 baseline adapter 漂移。
-- Fold view 可以被 manifest / provenance、diagnostics 和未来 `GraphViewDelta` 查询统一识别。
+- Fold view 可以被 audit、diagnostics 和未来 `GraphViewDelta` 查询统一识别。
 - Background leakage policy 成为可解释实验条件，而不是隐藏在 split 脚本中的过滤细节。
-- 当前 fold view 中“不可见不等于无效”的规则被固定为 task visibility 语义，并与 `ADR-015`
-  的 graph-view 总边界保持一致。
+- 当前 fold view 中“不可见不等于无效”的规则被固定为 leakage audit 语义，并与 `ADR-015` 的 graph-view 总边界保持一致。
 
 **负面影响/权衡：**
 
-- Task graph split 比普通 train/test split 更复杂，需要保留 view metadata、provenance 和可查询
-  Metric evidence。
+- Task graph split 比普通 train/test split 更复杂，需要保留 view metadata 和 component summaries。
 - Baseline 适配需要遵守外部 fold 输入契约，不能简单复用 baseline 原始内部 split。
 - Augmentation 进入模型可见图前需要额外 materialization policy，短期会增加实现步骤。
 
 #### **关联文档**
 
 - `docs/glossary.md`
-- `docs/adr/019-unified-semantic-view-and-action-boundary.md`
 - `docs/project_structure.md`
 - `docs/baseline_export_principles.md`
 - `docs/adr/013-audit-ownership-and-step-overview-projection.md`
 - `docs/adr/015-data-centric-graph-view-semantics.md`
+- `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`

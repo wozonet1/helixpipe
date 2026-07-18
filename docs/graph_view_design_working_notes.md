@@ -679,26 +679,33 @@ hub；它们应改为时序依赖，或合并为一个拥有完整冲突策略�
 SequentialComputationHub，它就是 policy evidence；Metric 仍不成为主干写入者。当前跨 fold 汇总
 停在观察结果，因此属于 Diagnostics workflow。
 
-除 augmentation 外，同一主干分支在可比较的 graph layer 上遵守范围单调收紧：
+Owning data-affecting Component / Pipeline 通过 `Data World Derivation` 产生新的主干数据世界。
+这个派生可以排除、转换或增加数据，不预设变化方向。另一个独立维度 `Scope Relation` 只比较
+同一 FrozenResearchGraph 的可比 lineages 为后续承诺使用的 frozen membership：
 
 ```text
-visible(next) subset-or-equal visible(previous)
+scope(next) = scope(previous)  -> preserve
+scope(next) ⊂ scope(previous)  -> narrow（后一个范围只保留前一个范围中的一部分）
 ```
 
-这是对系统行为的架构约束，不是新增一个通用 `ScopeTransition` action。等号必须允许，因为某次
-过滤或验证可以没有实际丢弃。普通 QueryView 可以任意分叉查询，但不会因此改变后续共同输入。
+Scope 不包含 augmentation layer visibility 或 derived fact 数量。普通 QueryView 可以任意分叉
+查询，但不会因此改变后续共同输入；只有 Component / Pipeline 把较小的 frozen membership 子集
+固定为新下游数据世界时，Scope Relation 才是 `narrow`。这些都是语义关系，不新增同名通用
+action / class / ID。
 
-Augmentation 是唯一需要明确建模为 sibling fork 的扩展方向，而不是对同一主干就地扩张：
+Augmentation 通过 `Sibling Fork` 与数据世界派生共同表达，而不是同一主干的 scope 扩张：
 
 ```text
-FrozenResearchGraph
-  |- base-visible branch
-  `- augmented-visible branch
+common base producer
+  |- base lineage: reuse base producer
+  `- augmented lineage:
+       AugmentationComponent(base producer) -> layer / delta
 ```
 
 研究子图候选选择必须能看见可用的 task-independent augmentation facts，因此这些 augmentation
-layers 已随 FrozenResearchGraph 的自洽产物保存；无增强 / 有增强实验由 `GraphViewDefinition`
-决定是否可见，而不需要单独的通用 Augmentation Pipeline。每个 sibling branch 随后继续收紧。
+layers 已随 FrozenResearchGraph 的自洽产物保存；freeze 后无增强 / 有增强实验由
+`GraphViewDefinition` 决定是否可见，而不需要再次执行 augmentation 或建立单独的通用
+Augmentation Pipeline。每个 sibling lineage 随后分别遵守 preserve / narrow Scope Relation。
 Fold-specific 或 leakage-constrained augmentation 留在对应 FoldTaskGraph Pipeline 内，必要时以
 task-local delta 表达。不同 fold 也是共享同一 FrozenResearchGraph 的平行分支，彼此不要求存在
 包含关系。
@@ -767,7 +774,7 @@ PhysicalGraph Pipeline
 先 sample / select / freeze，再 split。所有 fold 共享同一个 FrozenResearchGraph；fold 之间只因
 split assignment、mask、visibility、cold-start、leakage policy、fold-specific negative sampling
 或 task-local augmentation 不同。不能为了每个 fold 重新采样研究子图，否则跨 fold 比较混入了
-population 变化。模型实际可见图可以不同，但都是同一冻结研究图的投影。
+frozen membership 变化。模型实际可见图可以不同，但都是同一 FrozenResearchGraph 的投影。
 
 同一个 `FoldTaskGraphPipelineDefinition` 按稳定 `fold_key` 实例化为多个独立
 PipelineComputation。把全部 folds 塞进一个 PipelineResult 会让失效、恢复和消费边界过粗；反过来，

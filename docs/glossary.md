@@ -414,6 +414,43 @@ Computation；Result / materialization 只保存执行后的读取与物理绑�
 当前主导 awareness 可以依赖其他 awareness 的事实，但只有科研问题需要对方的具体身份、命运
 或证据时，才通过 Audit、provenance 或 drill-down 让这些细节显式浮现。
 
+## Data World Derivation / 数据世界派生
+
+`Data World Derivation` 指 owning data-affecting Component / Pipeline 根据输入数据世界和完整
+Action 产生新输出数据世界的逻辑派生关系。它可以排除无法成为 canonical fact 的 records、
+改变表示、增加 derived facts，或产生较窄的后续世界；因此它不预设增加或减少方向，也不表示
+对输入对象原地修改。输出世界由新的 producer ComputationID 标识，物理上仍可共享 base
+checkpoint、delta、索引或其他等价载荷。
+
+Terminal Diagnostics 和普通 QueryView 不产生 Data World Derivation。QueryView / Metric 可以为
+owning Component 提供 policy evidence，但只有该 Component / Pipeline 的完整 Computation 能产生
+新的主干 producer 和 SequentialComputationHub。
+
+## Scope Relation / 范围关系
+
+`Scope Relation` 在 research / task graph 生命周期中，只比较同一 `FrozenResearchGraph` 的
+frozen membership 有多少被后续 lineage 承诺继续使用。输出可以保持输入范围（`preserve`），
+也可以成为其真子集（`narrow`），但不能扩大。若需要更宽的成员集合，必须从仍包含这些对象的
+更早 producer 建立 sibling lineage，不能让当前 branch 重新引入此前排除的 base subjects /
+facts。
+
+Scope 不包含 augmentation layer 是否可见，也不等于当前 materialization 中 derived facts 的
+数量。QueryView 临时过滤出较小结果不构成 Scope Narrowing；只有 owning Component / Pipeline
+把较小的 frozen membership 子集固定为后续共同数据世界时，输出与输入之间才形成 `narrow`
+关系。
+
+## Sibling Fork / 同源分叉
+
+`Sibling Fork` 指多个可比较 lineage 引用同一个共同 producer 的依赖关系。Fork 不是
+Computation、Action 或 Result，不要求为保留 base branch 执行一次无效果复制。一个 sibling
+可以继续引用原 producer，另一个 sibling 可以通过新的 Data World Derivation 增加 derived
+layer / delta。
+
+Augmentation 是典型 sibling fork：base lineage 复用共同 base world，augmented lineage 由 owning
+augmentation Component 派生新增内容。若 task-independent augmentation layer 已随
+FrozenResearchGraph 保存，后续 base-visible / augmented-visible QueryViews 只是选择
+visibility，不再产生新数据世界，也不改变共同 frozen membership。
+
 ## Physical Graph
 
 `Physical Graph` 指经过 Processor、IDMapper、RelationRecord 过滤、EdgeOntology 路由和基础 score 处理后得到的物理底图。
@@ -459,6 +496,13 @@ Physical graph 应满足一个重要不变量：
 研究子图可以由多个候选经过物理结构和内部增强条件检查后产生。候选报告可以交给用户或
 自动策略选择；确认后生成带稳定身份的冻结研究子图，再进入正式 split。用于比较无增强与
 有增强的实验应共享同一个冻结研究子图。
+
+`FrozenResearchGraph` 是该冻结研究子图的自洽 checkpoint 产物。它的 `frozen membership`
+（冻结成员集合）指本次研究选定的 canonical entities / nodes 与 canonical base relations /
+edges。Augmentation layers、negative samples、fold role / mask 和 QueryView 临时结果都不属于
+frozen membership。Frozen membership 只是 FrozenResearchGraph 内部的语义契约，不建立第二个
+对象或身份。FrozenResearchGraph 还可以稳定保存或引用 task-independent augmentation layers、
+选择依据和 provenance。
 
 候选、统计、随机种子和选择依据是正常实验产物。View 负责只读展示和比较；采样 component
 负责生成候选、重新采样、接收选择和冻结。完整语义由 ADR-018 记录。
@@ -545,7 +589,8 @@ fold-conditioned repair plan 一起决定。
 
 View 始终是主干之外的 QueryView（查询视图）。它可以被 Metric 读取，也可以作为 Component 的
 策略证据，但不会自行推进 sequential mainline；只有消费它的完整 ComponentComputation 才能
-改变后续共同读取的数据世界。不建立另一种名称相近的“主干 View”。
+产生新的 Data World Derivation。若输出把较小的 frozen membership 子集固定为后续共同数据
+世界，对应 Scope Relation 才是 `narrow`。不建立另一种名称相近的“主干 View”。
 
 `GraphViewDefinition` 保存 Registry / Ontology / expression semantics 版本、返回对象类型和对
 查询全集的要求；具体 GraphViewComputation 同时绑定作为 Data 的 graph-producing producer
@@ -1330,6 +1375,6 @@ Metric result 中的分量、社区或自定义 group ID 只在本次 metric run
 ```text
 RelationRecord / Entity: 输入事实如何被编译，由 audit 解释
 PhysicalGraph: finalized 物理图是什么样，由 diagnostics 诊断
-FrozenResearchGraph base / augmented branch: 共同研究 population 及增强可见性是否合理，由 diagnostics 诊断
+FrozenResearchGraph base / augmented branch: 共同 frozen membership 及增强可见性是否合理，由 diagnostics 诊断
 per-fold TaskGraph: 图被切成实验任务后是否可信，由 diagnostics 诊断
 ```

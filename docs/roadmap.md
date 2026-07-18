@@ -116,6 +116,95 @@
 4. DTI reference workflow 稳定。
 5. 性能优化在正确性和接口稳定之后再做。
 
+### 已确认的长期能力方向
+
+以下方向来自 ADR-017 之后对扩展边界的进一步讨论。它们已经被认为与 HelixPipe 的长期定位
+一致，但不是当前 diagnostics MVP 的实现承诺。具体接口、后端和排期仍需由真实 workload 验证。
+
+#### Feature provenance 与用户声明的可见性
+
+预训练 embedding、外部 feature、GO / KG-derived feature 和相似度矩阵都属于模型可见的数据
+条件。HelixPipe 不替研究者断言某个预训练资源在所有科研语境中都安全，而应逐步提供：
+
+- feature / embedding 的 source inputs、family、模型或资源版本、生成策略与风险说明；
+- protocol / fold / cold-start / temporal 条件下的用户声明 visibility policy；
+- framework-enforced 的可见性执行；
+- per-fold manifest / provenance 与 diagnostics 中的实际可见资产记录；
+- feature-level ablation 和 `user_review_required` 风险标记。
+
+长期原则是：
+
+```text
+user-declared, framework-enforced, provenance-recorded
+```
+
+#### Task recipe 与显式 policy compilation
+
+异构关系在不同任务中可能分别承担 label、context、augmentation、membership、similarity、
+evidence 或潜在 shortcut 角色。该角色不应固化为全局 ontology 字段。
+
+长期可以提供 task recipe / preset，把高层科研意图编译成显式底层配置，例如：
+
+- `evaluation_scope`
+- `pool_scope`
+- background / leakage policy
+- feature visibility policy
+- derived-view recipes
+- exporter settings
+- diagnostics checks
+
+底层 config 仍是权威、可审查、可复现的输入；recipe 只是更友好的入口。编译结果必须进入
+manifest，不能成为不可追踪的隐式行为。
+
+#### Schema-derived / metapath Views
+
+部分异构图模型不直接消费完整 task graph，而需要 schema-level path template 形成的派生视图，
+例如：
+
+```text
+protein -> GO_term -> protein
+drug -> protein -> GO_term -> protein
+drug -> disease -> gene/protein
+```
+
+同一 recipe 可能产出 weighted edge list、adjacency matrix、random-walk corpus、typed subgraph、
+feature aggregation 或 exporter-only projection。长期 View 扩展面应允许插件声明 derived relation
+schema、source View、visibility 条件、threshold / top-k / degree cap 与 provenance；具体
+materializer 不应由各 exporter 私自实现。
+
+这一方向需要在 fold visibility 之后执行，并防止高频 GO term、hub node 或高阶路径造成组合爆炸。
+
+#### 本地表式查询后端
+
+`AuditFact`、relation records、resolved edges、fold-visible edges、MetricResult tables 和 derived
+View materializations 都可以自然投影为表。DuckDB 是当前值得验证的本地分析后端候选，可用于：
+
+- audit / fact query；
+- relation / edge filtering、join 和 aggregation；
+- fold-visible View 查询；
+- resource contribution 与 diagnostics tables；
+- join-based metapath materialization；
+- CSV / Parquet checkpoint 的本地可复现查询。
+
+DuckDB 不是 GNN 训练后端，也不是已经确定的基础依赖。长期应先定义 backend protocol，使业务层
+不依赖具体 SQL 产品；只有真实原型证明收益后再决定默认后端。PyG / DGL / sparse tensor /
+GraphBLAS 等仍负责训练或通用图计算机械能力。
+
+#### 下游 diagnostics target 的渐进扩展
+
+RelationRecord / Entity 编译过程主要由 Audit 解释，不为了层级对称强行增加 diagnostics target。
+Diagnostics 从已经成立的图或训练产物开始按需扩展：
+
+- `PhysicalGraphDiagnostics`：事实图的规模、类型、degree、component、source contribution；
+- FrozenResearchGraph base / augmented branch diagnostics：增强覆盖、edge explosion、hub
+  broadcast、source dominance；
+- per-fold TaskGraph diagnostics：split、label/background visibility、leakage 与 shortcut 风险；
+- Sampling diagnostics：正负样本分布、conflict、false-negative risk 与 entity coverage；
+- Context/Subgraph diagnostics：模型上下文的 size、relation、anchor connectivity 和 hub budget。
+
+动作本身仍由 Component / policy / sampler 拥有。Diagnostics 只读观察产物；若系统需要依据
+Metric evidence 自动 reject、resample 或 fail，应由 owning Component 显式推进主干。
+
 ### 数据规模风险
 
 STRING/PPI 这类辅助数据源可能让图规模急剧膨胀。短期策略不是重写引擎，而是先把数据入口控制好：

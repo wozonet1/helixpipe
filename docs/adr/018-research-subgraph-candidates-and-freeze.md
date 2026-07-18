@@ -1,12 +1,31 @@
 ### **ADR-018: 确立研究子图候选、增强感知检查与冻结边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已被 ADR-019、ADR-020、ADR-021、ADR-022 部分取代 (Partially superseded)
 
 **日期：** 2026-07-13
 
-**修订：** 2026-07-17。冻结研究图现包含候选选择所需的 task-independent augmentation layers；
-base / augmented 作为 sibling visibility branches，不要求独立通用 Augmentation Pipeline；
-GraphViewDefinition 只保存规则，GraphViewComputation 绑定具体冻结研究图。
+**Awareness basis：**
+
+- Governing: experiment-aware
+- Supporting: graph-aware
+- Recorded as: decision-time reasoning；候选、检查、选择和冻结均从可支持的科研主张反推。
+
+**仍然有效：**
+
+- 先生成多个研究子图候选，再检查、选择并冻结；
+- 候选选择必须与可以支持的科研主张一致；
+- 正式 folds 与无增强 / 有增强对比共享同一冻结研究范围；
+- 未选候选和研究范围外对象仍然是有效 PhysicalGraph facts。
+
+**已不再有效：**
+
+- `GraphViewDefinition` 自身绑定具体冻结研究图并可直接执行；
+- FoldPlan 直接组织 Definitions 或向 child 提供条件；
+- 正常候选选择由 Audit 记录为 data-change 事实；
+- task-independent augmentation 在 freeze 之后形成统一线性阶段。
+
+当前 Definition / Computation、FoldPlan 与依赖方向见 ADR-019、ADR-020；Audit 边界见 ADR-021；
+冻结研究图内 augmentation branches 见 ADR-022。以下正文保留原始决定。
 
 #### **背景 (Context)**
 
@@ -124,11 +143,11 @@ View 负责只读展示、比较和查询候选及其报告；采样组件负责
 - 冻结研究子图上的任务无关增强候选；
 - 经过 split 和 fold 可见性规则后真正进入模型输入的增强关系。
 
-##### **7. 冻结研究子图是 GraphViewComputation 的共同全集，增强计算与读取条件分离**
+##### **7. 冻结研究子图是 GraphViewDefinition 的共同全集，增强计算与读取条件分离**
 
-`GraphViewDefinition` 是表示某种特定条件下全局图 View 的可复用不可变查询规则，不绑定具体
-冻结研究子图。具体 `GraphViewComputation` 把 Definition 与同一个 FrozenResearchGraph producer
-绑定，并由查询规则决定当前可以读取哪些实体、关系、特征和增强资产。
+`GraphViewDefinition` 是表示某种特定条件下全局图 View 的不可变核心对象。它绑定冻结研究
+子图，并定义当前可以读取哪些实体、关系、特征和增强资产；它保存查询定义，不内嵌实际图
+数据。
 
 默认依赖关系是：
 
@@ -138,12 +157,9 @@ View 负责只读展示、比较和查询候选及其报告；采样组件负责
   -> 候选内部增强检查与报告
   -> 用户或策略选择
   -> 冻结研究子图
-  -> 冻结产物同时保存候选选择所需的任务无关增强 layers
-  -> 外部实验协议 / split 动作生成 per-fold TaskGraph
-  -> per-fold result 暴露命名 GraphViewDefinition
-  -> 取得 GraphViewDefinition
-  -> 绑定 Data producer + Sequential Context Hub，建立 GraphViewComputation
-  -> 执行 GraphViewComputation
+  -> 任务无关的增强候选
+  -> 外部实验协议 / split 动作生成命名 GraphViewDefinition
+  -> 执行 GraphViewDefinition
   -> 模型输入或答案结果
 ```
 
@@ -151,27 +167,14 @@ View 负责只读展示、比较和查询候选及其报告；采样组件负责
 某个具体 View 可读”。增强关系是否进入训练、验证或测试输入，由对应
 `GraphViewDefinition` 的包含、排除和组合条件决定。
 
-同一个 FoldTaskGraphPipelineDefinition 按 fold_key 产生多个独立 PipelineComputation；所有 fold
-共享同一个冻结研究子图。FoldPlan 只以稳定 keyed mapping 组织这些已经成立的 per-fold
-computations；它不是 split / 可见性算法，也不被 child fold 反向引用。
+FoldPlan 只负责把多个 `GraphViewDefinition` 放入具有明确含义的字段，并检查它们之间的
+约束；它不是可见性算法本身，也不取代 `GraphViewDefinition` 对全局有条件读的表达责任。
 
-##### **8. 候选统计、选择证据与 Audit 必须分层**
+##### **8. 候选统计是实验产物，Audit 只解释选择动作**
 
 候选子图、增强候选和结构统计属于正常实验产物，不需要为了可查询而复制成大量 AuditFact。
-Diagnostics 观察候选和冻结产物是否满足结构要求；候选选择、未选候选、规则与报告身份保存到
-FrozenResearchGraph PipelineResult 的 manifest / provenance / decision evidence。未被当前研究选中
-不表示 physical fact 无效，因此不能写成 data-change AuditFact。
-
-Audit 仍解释 compilation Component 如何处理 source records，以及产生或过滤 augmentation facts 的
-Component 行为；它不把正常的 research-scope selection 或 fold visibility 改写成 record invalidity。
-
-##### **9. Augmentation 是冻结研究图内的 sibling visibility fork**
-
-候选研究子图在被选择前已经需要检查 task-independent augmentation 条件，因此冻结产物必须能够
-稳定引用或恢复对应 augmentation layers。无增强与有增强实验从同一个 FrozenResearchGraph 形成
-base-visible / augmented-visible sibling branches，由 `GraphViewDefinition` 决定可见性，不要求
-额外建立一个通用 Augmentation Pipeline。Fold-specific 或 leakage-constrained augmentation 则留在
-对应 FoldTaskGraph Pipeline 内作为 task-local delta。
+Diagnostics 观察候选和冻结产物是否满足结构要求；Audit 解释采样组件实际执行了什么选择、
+哪些候选被接受或未被采用，以及依据的规则和报告身份。
 
 #### **非目标 (Non-Goals)**
 
@@ -208,6 +211,9 @@ base-visible / augmented-visible sibling branches，由 `GraphViewDefinition` �
 - `docs/adr/015-data-centric-graph-view-semantics.md`
 - `docs/adr/017-programmable-graph-experiment-compiler.md`
 - `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
+- `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`
+- `docs/adr/022-frozen-research-graph-augmentation-branches.md`
 - `docs/design_principles.md`
 - `docs/research_positioning.md`
 - `docs/decision_map.md`
