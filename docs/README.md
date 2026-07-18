@@ -17,6 +17,16 @@
 - `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。
 - `baseline_export_principles.md`：外部 baseline 适配原则，固定 HelixPipe 与 NASNet-DTI、DrugBAN 等模型仓库之间的职责边界。
 
+## 当前设计专题与证据索引
+
+- `graph_diagnostics_design_working_notes.md`：当前图诊断科研指标设计记录，组织可复用的
+  graph-aware 原子指标与候选选择、augmentation 检查、fold 验证三类 experiment-aware 诊断；
+  它不是 ADR 或最终 API 契约。
+- `graph_diagnostics_literature_notes.md`：图诊断论文、论文直接结论、项目启发和适用限制的
+  临时文献地图。
+- `graph_diagnostics_library_landscape_notes.md`：图算法、profiling、图比较、split 检查和
+  可视分析工具的临时软件版图。
+
 ## 架构决策
 
 - `adr/README.md`：ADR 的编号、状态、不可变性和修订规则。

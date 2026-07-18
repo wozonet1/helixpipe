@@ -1,7 +1,24 @@
 # HelixPipe 当前执行计划
 
-> 更新时间：2026-07-17。独立架构审查发现的身份、Definition binding、Step causality、fold metric
-> binding、repair ownership、fold visibility Audit 和旧 summary 主线冲突已经纳入当前修订。
+> 更新时间：2026-07-18。图诊断设计开始从已稳定的 View / Metric / Computation 架构转向
+> experiment-aware 科研问题与指标地图。
+
+## 2026-07-18 图诊断科研指标地图
+
+新增 `docs/graph_diagnostics_design_working_notes.md`，把当前诊断能力组织为两层：底层是规模与
+组成、连通与碎片化、度数与连接集中、路径 / 邻域 / 结构瓶颈四类可复用 graph-aware 原子指标；
+上层是候选选择、augmentation 检查和 fold / 协议验证三类 experiment-aware 诊断。上层选择并
+组合相同原子证据，同时绑定明确 QueryView、参考分布、base / augmented sibling 或 per-fold
+实验坐标，不建立三套 Metric 系统。
+
+当前优先完成候选选择与内部 augmentation 条件所需的规模、连通、度数、集中、冗余和同坐标
+比较；随后设计 fold visibility、cold-start、目标边、negative sampling、leakage 与跨-fold
+稳定性。路径瓶颈、结构捷径、同配性及其他模型条件较强的问题保留在长期地图中，进入具体
+专题时再核对原论文的任务和模型假设。
+
+后续每个指标专题先固定科研问题、观察对象、证据形状、比较方式和解释边界，再讨论公式、
+阈值、API、后端或界面。下一轮从连通与碎片化开始。本 checkpoint 不清理
+`graph_view_design_working_notes.md`；其已正式化内容的迁移与退役留给后续独立整理。
 
 ## 2026-07-17 Awareness 根模型
 
