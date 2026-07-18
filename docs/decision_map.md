@@ -24,7 +24,7 @@
 ### D02. Baseline repo 是薄消费者，HelixPipe 拥有 split / leakage / provenance
 
 - **Decision:** HelixPipe 负责 split、negative sampling、node mapping、leakage policy、fold identity 和 manifest provenance；baseline repo 只消费导出的任务视图。
-- **Owned by:** `docs/research_positioning.md`, `docs/project_structure.md`
+- **Owned by:** `docs/research_positioning.md`, `docs/baseline_export_principles.md`
 - **Why it matters:** 保证 benchmark 公平性和可审计性，避免每个 baseline 内部重复生成不可比较的 fold。
 - **Status:** accepted
 
@@ -225,8 +225,9 @@
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：
 
-1. 把当前完整语义写入 `docs/glossary.md`、`docs/project_structure.md` 等 living docs。若改变
-   已接受 ADR 的答案，按 `docs/adr/README.md` 新增 ADR，并只在旧 ADR 顶部记录取代关系。
+1. 把当前完整语义写入对应的 owning living doc；只有代码放置规则变化时才更新
+   `docs/project_structure.md`。若改变已接受 ADR 的答案，按 `docs/adr/README.md` 新增 ADR，
+   并只在旧 ADR 顶部记录取代关系。
 2. 如果它影响当前执行路线，把迁移状态写入 `docs/current_focus.md`。
 3. 如果它只影响当前 diff 审查，把临时状态写入 `docs/review_ledger.md`。
 4. 在本文件追加一条短索引，指向真正拥有完整解释的文档。

@@ -6,7 +6,7 @@
 
 ## 当前入口
 
-- `project_structure.md`：当前项目结构、包边界、输出契约和近期不再采用的结构假设。
+- `project_structure.md`：当前仓库布局与代码放置规则；不重复术语、架构推导或历史迁移。
 - `current_focus.md`：当前正在推进的主线、下一组问题和最近 checkpoint 条件。
 - `roadmap.md`：当前阶段、考研碎片时间阶段、Alpha 阶段的路线图。
 - `known_issues.md`：当前仍需要处理的问题和风险，按优先级整理。
