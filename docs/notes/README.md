@@ -9,7 +9,7 @@
 - `docs/adr/` 保存重要决定形成时面对的问题、推导和取舍。
 - `docs/notes/design/` 保存仍在推进、尚未固定或明确延后的设计。
 - `docs/notes/references/` 保存外部证据与项目启发，不自动构成 HelixPipe 设计结论。
-- `docs/archive/` 保存已经退出活跃工作的历史快照；Git 历史继续保存所有已提交版本。
+- 已退出活跃工作的过程由 git 历史保存，不为方便浏览自动复制为长期 archive。
 
 ## Design notes
 

@@ -48,18 +48,9 @@ living docs（持续维护的当前文档）和仍有效的最新 ADR 共同表�
 - `adr/README.md`
 - `architecture/decision_map.md` 中与当前问题相关的决定及其 owning ADR
 
-## 风险备忘
-
-- `risks/model_risks.md`：HGT + alpha-entmax 可解释 DTI 模型方向的技术风险备忘。它偏模型与论文论证，不是 HelixPipe core 的当前任务入口。
-
-## 历史归档
-
-- `archive/bug_audit.md`：2026-05-11 的数据引擎正确性审计，保留原始分析和修复记录。
-- `archive/weekly_plan.md`：2026-05-11 到 2026-05-12 的历史周计划，已经不符合当前项目目标，只保留背景价值。
-
 ## 阅读原则
 
 1. 当前执行主线以 `current_focus.md` 为准；未来能力以 `roadmap.md` 为准；当前可确认的具体缺口以 `implementation_gaps.md` 为准。
-2. 历史归档只用于理解上下文，不应直接作为当前任务列表。
+2. 已退出活跃工作的过程由 git 历史保存，不在当前导航中保留重复快照。
 3. 如果发现术语冲突，优先更新 `glossary.md`；如果当前架构边界变化，更新 owning living doc；如果这项变化改变了已接受的决定，新增 ADR 并标记旧 ADR 的状态，不重写旧 ADR 正文。
 4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `architecture/design_principles.md`，再从具体 ADR 指回该原则。
