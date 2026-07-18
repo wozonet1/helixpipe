@@ -186,9 +186,11 @@ OMX operating manuals into this file.
 ## Current Diagnostics Design Focus
 
 - For this worktree, after `docs/current_week_plan.md`, read ADR-017, ADR-018,
-  ADR-019, `docs/graph_diagnostics_literature_notes.md`,
-  `docs/graph_diagnostics_library_landscape_notes.md`, and
-  `docs/graph_view_design_working_notes.md` before continuing design work.
+  ADR-019, `docs/notes/references/graph_diagnostics_literature.md`,
+  `docs/notes/references/graph_diagnostics_libraries.md`, and
+  `docs/notes/design/graph_diagnostics.md` before continuing design
+  work. Read `docs/notes/design/metric_execution.md` only when the
+  discussion enters Metric API, execution routing, or result-query design.
 - The current scope is the diagnostics and visual evidence needed for research
   subgraph selection, augmentation checks, and fold validation. Start from the
   scientific question and required API capability. Do not design a concrete UI

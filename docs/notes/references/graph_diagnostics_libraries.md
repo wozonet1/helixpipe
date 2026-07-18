@@ -5,7 +5,7 @@
 > 更新时间：2026-07-13。
 >
 > 本文件记录当前已经核实的图诊断、图比较、实验划分检查和可视分析工具。论文及科研结论
-> 继续记录在 `docs/graph_diagnostics_literature_notes.md`；两者不要混为一份正式设计。
+> 继续记录在 `graph_diagnostics_literature.md`；两者不要混为一份正式设计。
 
 ## 1. 为什么单独记录软件库
 

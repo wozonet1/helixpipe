@@ -92,7 +92,7 @@
 - DTI 作为官方 reference recipe。
 - 至少一个非 DTI 或弱 DTI 的小型示例，证明框架不是完全写死的。
 - 用户能通过“写 Processor + 写配置 + 选 diagnostics/exporter”的方式完成一个新图数据接入。
-- 从旧探索脚本整理出的 diagnostics 指标按 `diagnostics_metrics_backlog.md` 逐步迁移，优先补 relation-level degree health、multiplex redundancy 和 source entropy bias。
+- 从旧探索脚本整理出的 diagnostics 指标按 `notes/design/diagnostics_metrics_backlog.md` 逐步迁移，优先补 relation-level degree health、multiplex redundancy 和 source entropy bias。
 
 ---
 

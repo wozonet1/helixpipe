@@ -5,7 +5,7 @@
 
 ## 2026-07-18 图诊断科研指标地图
 
-新增 `docs/graph_diagnostics_design_working_notes.md`，把当前诊断能力组织为两层：底层是规模与
+新增 `docs/notes/design/graph_diagnostics.md`，把当前诊断能力组织为两层：底层是规模与
 组成、连通与碎片化、度数与连接集中、路径 / 邻域 / 结构瓶颈四类可复用 graph-aware 原子指标；
 上层是候选选择、augmentation 检查和 fold / 协议验证三类 experiment-aware 诊断。上层选择并
 组合相同原子证据，同时绑定明确 QueryView、参考分布、base / augmented sibling 或 per-fold
@@ -17,8 +17,12 @@
 专题时再核对原论文的任务和模型假设。
 
 后续每个指标专题先固定科研问题、观察对象、证据形状、比较方式和解释边界，再讨论公式、
-阈值、API、后端或界面。下一轮从连通与碎片化开始。本 checkpoint 不清理
-`graph_view_design_working_notes.md`；其已正式化内容的迁移与退役留给后续独立整理。
+阈值、API、后端或界面。下一轮从连通与碎片化开始。
+
+原 `graph_view_design_working_notes.md` 已完成退役：已正式化的 View、Metric、Computation、
+Hub、Scope 和 Pipeline 结论继续由对应 ADR 与 living docs 拥有；科研图诊断内容进入
+`docs/notes/design/graph_diagnostics.md`；仍未正式化的 formula facade、执行路由和结果下钻
+线索压缩保存在 `docs/notes/design/metric_execution.md`。Git 历史继续保留旧讨论全文。
 
 ## 2026-07-17 Awareness 根模型
 

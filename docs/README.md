@@ -14,17 +14,22 @@
   的 graph-aware 和横切 computation-aware 推导主要架构边界的根模型。
 - `design_principles.md`：跨 ADR 的设计原则，用于解释 HelixPipe 为什么强调语义边界、薄 projection 和 component/action ownership。
 - `glossary.md`：术语契约文档，用于固定 `entity`、`node`、`RelationRecord`、`EdgeType` 等核心概念。
-- `diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的图诊断指标迁移计划。
 - `baseline_export_principles.md`：外部 baseline 适配原则，固定 HelixPipe 与 NASNet-DTI、DrugBAN 等模型仓库之间的职责边界。
 
 ## 当前设计专题与证据索引
 
-- `graph_diagnostics_design_working_notes.md`：当前图诊断科研指标设计记录，组织可复用的
+- `notes/README.md`：尚未固定的 design notes 与外部 reference notes 的权威边界、维护规则和
+  当前索引。
+- `notes/design/graph_diagnostics.md`：当前图诊断科研指标设计记录，组织可复用的
   graph-aware 原子指标与候选选择、augmentation 检查、fold 验证三类 experiment-aware 诊断；
   它不是 ADR 或最终 API 契约。
-- `graph_diagnostics_literature_notes.md`：图诊断论文、论文直接结论、项目启发和适用限制的
-  临时文献地图。
-- `graph_diagnostics_library_landscape_notes.md`：图算法、profiling、图比较、split 检查和
+- `notes/design/metric_execution.md`：从已退役旧工作笔记中保留的 Metric formula facade、
+  执行路由和 MetricResult 下钻线索；只在进入接口与执行设计时读取，不是当前 API 契约。
+- `notes/design/diagnostics_metrics_backlog.md`：从旧探索脚本中保留下来的候选诊断指标与迁移
+  备忘，不是当前指标契约。
+- `notes/references/graph_diagnostics_literature.md`：图诊断论文、论文直接结论、项目启发和
+  适用限制的临时文献地图。
+- `notes/references/graph_diagnostics_libraries.md`：图算法、profiling、图比较、split 检查和
   可视分析工具的临时软件版图。
 
 ## 架构决策

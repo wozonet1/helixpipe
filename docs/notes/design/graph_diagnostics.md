@@ -6,8 +6,8 @@
 >
 > 本文件记录 HelixPipe 在研究子图候选选择、augmentation 检查和 fold 验证中需要回答的
 > 科研问题，以及这些问题如何组织为可复用图结构证据与 experiment-aware 诊断。论文依据
-> 继续保存在 `graph_diagnostics_literature_notes.md`，软件能力依据继续保存在
-> `graph_diagnostics_library_landscape_notes.md`；两份证据索引不承担当前设计契约。
+> 继续保存在 `../references/graph_diagnostics_literature.md`，软件能力依据继续保存在
+> `../references/graph_diagnostics_libraries.md`；两份证据索引不承担当前设计契约。
 
 ## 1. 当前设计位置
 
@@ -175,7 +175,7 @@ cold-start、目标边、negative sampling、leakage 和跨-fold稳定性等协�
 - summary、table、plot-ready projection 和 evidence reference 的具体接口；
 - 具体界面、图形编码和交互；
 - graph health 总分或自动科研结论；
-- `graph_view_design_working_notes.md` 中已正式化内容的迁移、精简与退役。
+- `metric_execution.md` 中延后的 formula facade、执行路由和结果查询接口。
 
 ## 7. 下一轮讨论
 

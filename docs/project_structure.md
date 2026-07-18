@@ -286,7 +286,7 @@ helixpipe/pipelines/
 
 ### `diagnostics`
 
-图诊断逻辑应该沉淀为可复用的 diagnostics 核心模块，而不是长期停留在一次性分析脚本里。旧探索脚本中的有价值指标已整理到 `docs/diagnostics_metrics_backlog.md`，后续按优先级迁移为可测试 metric。
+图诊断逻辑应该沉淀为可复用的 diagnostics 核心模块，而不是长期停留在一次性分析脚本里。旧探索脚本中的有价值指标已整理到 `docs/notes/design/diagnostics_metrics_backlog.md`，后续按优先级迁移为可测试 metric。
 
 ```text
 helixpipe/diagnostics/
