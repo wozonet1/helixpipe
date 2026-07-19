@@ -184,10 +184,22 @@ OMX operating manuals into this file.
   才修改正式文档；记录时只写已经确认的结论及其既有动机、不变量、推导、拒绝路径和重审
   条件，不在写文档的过程中继续扩展设计。
 - 复杂记录在修改前先向维护者给出简短 `Recording Map`，至少说明：本次 confirmed scope、
-  owning document、ADR / living doc / glossary / Decision Map 之间预期新增或改变的引用关系、
-  最小同步闭包，以及明确不记录的内容。适用情形包括：新增或取代 ADR、同时修改多个当前权威
-  文档、改变核心术语或 decision lineage、以及全局一致性收敛点。`Recording Map` 默认是执行
-  前的可见说明，不是额外审批关卡；只有文档 owner、取代关系或同步范围存在实质分歧时才暂停。
+  唯一的 full-derivation owner、ADR / living doc / glossary / Decision Map 之间预期新增或改变的
+  引用关系、最小同步闭包，以及明确不记录的内容。适用情形包括：新增或取代 ADR、同时修改多个
+  当前权威文档、改变核心术语或 decision lineage、以及全局一致性收敛点。`Recording Map` 默认是
+  执行前的可见说明，不是额外审批关卡；只有文档 owner、取代关系或同步范围存在实质分歧时才
+  暂停。
+- 每个复杂 design checkpoint 只能有一个保存完整问题、推导、拒绝路径、决定性反例和重审条件的
+  `full-derivation owner`。新增 ADR 改变或正式确立已接受答案时，通常由该 ADR 承担；没有 ADR
+  时，才由 owning living doc 承担。Living doc 只保存脱离历史仍必须直接看到的当前契约，并链接
+  到完整推导；不得为了“自包含”再次按相同顺序复制动机、反例和拒绝路径。
+- 新结论只有已经在至少两个相互独立的 accepted decisions 中反复成立，或维护者明确把它提升为
+  跨决定原则时，才写入 `docs/architecture/design_principles.md`。单个新 ADR 的直接结论先留在
+  ADR 与 owning living doc，不因“以后可能长期成立”提前复制成 design principle。
+- 复杂记录结束前执行一次 `overlap audit`：为每个新增段落说明它在当前文件中的独有职责。若 ADR、
+  living doc 和 design principle 出现相同的子问题顺序、反例、例子或连续近义段落，保留唯一完整
+  owner，把其他文件压缩为当前规则、术语或导航指针。可追溯性通过链接实现，不通过复制完整论证
+  实现。
 - 简单局部记录按需简化。若只修改一个 owner 明确的文件、不改变 ADR 状态或跨文档引用，也不
   引入新的同步义务，只需一句话说明记录范围即可，不必机械生成完整 `Recording Map`。同样，
   记录后只有复杂记录才需要报告实际引用关系及其相对计划的偏差；单文件小修改继续使用下面的
