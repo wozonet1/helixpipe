@@ -313,15 +313,25 @@ diagnostics 与 exporter 不应分别重新解释这一语义。
 
 **状态：Accepted。**
 
-用于推导重要架构边界的认识起点，不是事后标签或固定 Pipeline stage。
+把现实中的科研要求映射为持续架构关注的认识起点，不是事后标签、数据视角或固定 Pipeline
+stage。每种 awareness 必须说明现实动机、原生对象、原生问题和语义主导权。
 
-- biology-aware 保护具体 records / entities / relations 的事实成立性；
-- experiment-aware 保护实验公平、严谨、可比较与可复现；
-- graph-aware 在 canonical graph 之后持续提供图条件证据；
-- computation-aware 横切固定 Definition、bound Computation 与 Result 分层。
+- experiment-aware 是语义 awareness 的动机根，主导已经声明的实验契约；
+- biology-aware 由实验需要事实基底的要求推导，主导 PhysicalGraph 之前的事实成立性；
+- graph-aware 由图模型依赖信息传播环境的要求推导，主导 canonical graph 之后匿名主体、关系、
+  数量比例和结构的形式解释；
+- computation-aware 由可复现要求推导，横切地主导 Computation identity、dependency DAG、
+  结果等价契约和重放。
 
-完整关系、生命周期和显露规则只由
-[`architecture/awareness_model.md`](architecture/awareness_model.md) 维护。
+Experiment 的 **动机包含（motivational containment）** 不转移派生 awareness 的
+**语义主导权（semantic authority）**。Supporting、crosscutting 和 surfacing 也不转移语义
+主导权；同一对象可以同时受多个 awareness 约束。
+
+**决定链：**
+
+- [ADR-025](adr/025-experiment-rooted-semantic-awareness-and-authority.md) 保存当前根模型与被拒绝
+  的旧包含关系；
+- [`architecture/awareness_model.md`](architecture/awareness_model.md) 维护完整当前定义。
 
 ## Data World Derivation / 数据世界派生
 

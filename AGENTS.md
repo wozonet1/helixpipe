@@ -11,7 +11,7 @@ OMX operating manuals into this file.
   concept, why the boundary exists, and whether the object is a capability,
   component, step, pipeline, diagnostics layer, exporter, or core object.
 - For architecture-level design, read `docs/architecture/awareness_model.md` and derive the
-  boundary from the governing awareness before proposing objects or APIs.
+  boundary from the awareness with semantic authority before proposing objects or APIs.
   Identify the awareness's native subject and user question, then decide whether
   another awareness's native details must explicitly surface through Audit,
   provenance, or drill-down. Biology-aware factual validity and experiment-aware
@@ -143,7 +143,7 @@ OMX operating manuals into this file.
   When a stable question is completed, report progress coarsely from confirmed
   conclusions and the few remaining design questions.
 - Apply a root-alignment gate to new or redefined concepts. Confirm the concept's
-  governing meaning before deriving schemas, APIs, migration plans, or distant
+  semantic authority and root meaning before deriving schemas, APIs, migration plans, or distant
   consequences from it. If the root is not aligned, stop after understanding
   and the core judgment.
 - Distinguish design status explicitly enough that readers can tell apart:

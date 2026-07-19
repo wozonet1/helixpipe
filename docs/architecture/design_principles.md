@@ -4,7 +4,7 @@
 > [`project_structure.md`](../project_structure.md)；它的作用是帮助维护者和 agent 理解为什么 HelixPipe
 > 经常选择更严格的语义边界，而不是只追求短期实现方便。
 >
-> 每条编号原则必须包含 `Awareness Derivation`，明确 governing awareness、原生问题和直接推导；
+> 每条编号原则必须包含 `Awareness Derivation`，明确 semantic authority、原生问题和直接推导；
 > supporting awareness 只在它确实改变推导时列出。无法完成这项推导的条目，应先检查它是否只是
 > 实现偏好、是否缺少根动机，或当前 awareness 模型是否仍有缺口。
 
@@ -24,7 +24,7 @@
 
 ### Awareness Derivation
 
-- Governing: biology-aware
+- Semantic authority: biology-aware
 - Supporting: experiment-aware
 - Native question: 两个看似相同的记录、事件或统计，是否描述同一种具体科研事实？
 - Derivation: 事实必须连同 subject、责任来源和实验坐标解释；若跨边界组合会丢掉这些条件，
@@ -60,7 +60,7 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 
 ### Awareness Derivation
 
-- Governing: biology-aware
+- Semantic authority: biology-aware
 - Supporting: computation-aware
 - Native question: 一条具体 record 经历了什么，与用户现在想怎样汇总它，是否是同一事实？
 - Derivation: record 命运是稳定事实，summary 只是对事实的观察；因此 Fact 必须独立成立，
@@ -102,7 +102,7 @@ materialized query result。这样事实层保持扁平、稳定、可重放，�
 
 ### Awareness Derivation
 
-- Governing: biology-aware
+- Semantic authority: biology-aware
 - Supporting: computation-aware
 - Native question: 谁能够对一条 record 为什么被保留、改变或排除作出完整解释？
 - Derivation: 只有同时拥有 policy 与 execution 的完整 Action 知道 record 命运为何改变；
@@ -134,7 +134,7 @@ action，而不是把内部 policy builder 抽出去给多个 executor 共享。
 
 ### Awareness Derivation
 
-- Governing: biology-aware
+- Semantic authority: biology-aware
 - Native question: 用户是否在追问一条已经进入处理过程的具体 record 为什么没有成为
   canonical fact，或为什么被实质改变？
 - Derivation: 只有这种具体身份与命运问题需要 record-level Audit 上浮；graph/task 层的范围、
@@ -175,7 +175,7 @@ component 自由定义 selector metadata 的理由。
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Supporting: biology-aware、graph-aware
 - Native question: 如何让不同事实世界上的只读问题保持可声明、可组合和可重放，而不依赖
   某个 Step 的临时 schema？
@@ -227,7 +227,7 @@ MetricFormula 隐式读取完整 GraphView universe，不包含 Selector。相�
 
 ### Awareness Derivation
 
-- Governing: biology-aware
+- Semantic authority: biology-aware
 - Supporting: computation-aware
 - Native question: 某个分类究竟是 record 的稳定领域事实，还是为了当前展示而采用的便利分组？
 - Derivation: 只有前者进入事实语义；兼容、grouping 和跨边界聚合属于后置 projection，
@@ -260,7 +260,7 @@ event class。
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Native question: 当前 Computation 是派生了新的数据世界，还是只改变了后续可以看见哪些既有
   facts；这一关系由逻辑依赖决定，还是由本次物理载荷决定？
 - Derivation: 逻辑语义必须在执行前成立，因此 Result、表、checkpoint 和 storage handle
@@ -317,7 +317,7 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Supporting: experiment-aware
 - Native question: 用户的便利声明是否已经完整确定本次实验真正会执行的 policy、scope 和条件？
 - Derivation: 实验语义只有在声明被规范化为不可变 Definition / Plan 后才能绑定为
@@ -359,7 +359,7 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 
 ### Awareness Derivation
 
-- Governing: experiment-aware
+- Semantic authority: experiment-aware
 - Supporting: computation-aware
 - Native question: 为了让实验公平、可比较、可复现，HelixPipe 必须保存什么，而哪些只是
   可替换的机械执行？
@@ -409,7 +409,7 @@ projection 等实验语义。通用图算法、过滤与连接、数据库执行
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Native question: 需要哪些条件才能在执行前唯一确定一项可重放的科研计算？
 - Derivation: Data、完整 Action / Policy、thin Context / Hub 和所有行为条件共同决定
   Computation；缺少其中任何一项都会让复现依赖被隐藏到 executor 或运行环境中。
@@ -482,7 +482,7 @@ Step 负责递归编排，Pipeline 负责产生可以独立恢复的完整逻辑
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Native question: 下游需要依赖什么，才能在不理解上游内部编排和物理存储的情况下继续重放？
 - Derivation: 下游只能依赖上游 Computation / Hub；当一个组合产物具有自洽语义和完整逻辑
   checkpoint 时才形成 Pipeline 边界，Step 和 Result 都不能冒充该复现边界。
@@ -529,7 +529,7 @@ Composition / Plan 概念抹平它们。
 
 ### Awareness Derivation
 
-- Governing: computation-aware
+- Semantic authority: computation-aware
 - Supporting: experiment-aware、graph-aware
 - Native question: 当前关系是在组合独立实验分支、推进因果主干，还是暂时观察既有数据世界？
 - Derivation: 三者对身份、顺序和后续可见 scope 的影响不同，必须分别表达为 Parallel Hub、

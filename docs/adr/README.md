@@ -64,31 +64,36 @@ Accepted ADR 原则上保持不可变。允许直接修改的内容仅包括：
 
 ## Awareness 关联
 
-ADR-012 及之后的 ADR 应在顶部说明其根问题由哪一种 awareness 推导。这个信息用于保存决定的
-认识起点，不是给正文每个子结论机械贴标签。
+ADR-012 及之后的 ADR 应在顶部说明其根问题由哪一种 awareness 主导解释。这个信息用于保存决定
+的认识起点，不是给正文每个子结论机械贴标签。ADR-025 起，当前术语使用
+`Semantic authority`；历史 ADR 的 `Governing` 标签保持原样。
 
 新 ADR 必须使用：
 
 ```text
 Awareness basis:
-- Governing: 真正决定问题对象、用户问题和证据形式的主要 awareness
+- Semantic authority: 对原生问题拥有最终语义解释权的 awareness
 - Supporting: 只有确实改变关键推导时才列出
 - Recorded as: decision-time reasoning
 ```
+
+若 ADR 本身定义 cross-awareness root model，应明确写出它讨论的是 awareness 关系，并逐一说明
+参与者保留的原生语义主导权；不得因为 Experiment 是动机根，就把它写成其他 awareness 原生问题
+的主导者。
 
 旧 ADR 若当时已经以相同关注方式推导，可以继续使用 `Awareness basis`，并说明当前名称何时
 形成。若只是后来能够用 awareness 重新解释，则使用：
 
 ```text
 Current awareness mapping:
-- Governing: ...
+- Semantic authority: ...
 - Supporting: ...
 - Mapping note: YYYY-MM-DD retrospective index; original body is unchanged.
 ```
 
 ADR-011 以前默认不回填头部。只有某项旧决定与当前架构的关系对理解不可缺少时，才由
 `docs/architecture/decision_map.md` 从当前决定指向它。若一篇 ADR 的多个根决定必须由完全不同的
-governing awareness 才能解释，应先检查它是否混合了本应分开的决策所有权。
+semantic authority 才能解释，应先检查它是否混合了本应分开的原生问题。
 
 ## ADR 与 living docs 的分工
 

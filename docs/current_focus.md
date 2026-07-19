@@ -56,12 +56,15 @@ GraphOperator / backend 只负责机械计算。
 
 ## 下一个合理 checkpoint
 
-先完成 ADR-024 及相关 living docs 的小规模审核—修正—提交闭环。随后围绕“连通覆盖与碎片化”
-继续讨论一至三个紧密相关问题：
+先完成 ADR-025 及 awareness living docs 的小规模审核—修正—提交闭环。随后回到“连通覆盖与
+碎片化”，继续讨论一至三个紧密相关问题：
 
 - 连通分量采用怎样的方向解释，哪些关系投影可以直接比较；
 - 指标需要哪些对象投影和比较坐标，哪些结果不能直接横向比较；
 - 哪些指标可直接复用成熟图算法库，哪些 experiment-aware 语义必须由 HelixPipe 持有。
+
+Authoring / Integration-aware 的正式名称、原生问题和扩展边界留作独立 checkpoint，不并入当前
+graph diagnostics 科研设计。
 
 ## 当前明确不做
 

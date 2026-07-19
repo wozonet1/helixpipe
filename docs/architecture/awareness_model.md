@@ -1,250 +1,264 @@
 # HelixPipe Awareness Model
 
-> 本文件是当前架构的 living document（持续维护的当前文档）。它记录 HelixPipe 用来推导主要
-> 架构边界的 awareness（认识层 / 显式关注维度），而不是新增 pipeline stage、class hierarchy
-> 或运行时 API。具体 ADR 的历史决定和后续修订关系仍由 [`docs/adr/`](../adr/) 保存。
+> 本文件是当前架构的 living document（持续维护的当前文档）。它记录 HelixPipe 如何把现实中的
+> 科研要求映射为持续的架构关注意识（awareness），而不是新增 pipeline stage、class hierarchy
+> 或运行时 API。决定形成与取代历史见
+> [`ADR-025`](../adr/025-experiment-rooted-semantic-awareness-and-authority.md)。
 
-## 1. Awareness 是架构决定的起点
+## 1. Awareness 从现实动机映射为架构关注
 
-对 HelixPipe 的重要架构问题，不能只记录最终对象和接口。首先应回答：
+Awareness 不是给既有对象补上的分类标签，也不是“从哪个视角看数据”。它由两个层级组成：
 
-1. 当前由哪一种 awareness 主导？
-2. 这种 awareness 原生关注什么对象？
-3. 用户在这一层合理地想知道或控制什么？
-4. 哪一种 evidence、query 或 action 能原生回答这个问题？
-5. 是否需要让其他 awareness，尤其 biology-aware 的具体对象和解释显式浮现？
-6. 这项语义如何绑定为可重放 Computation？
+1. **现实动机：** 现实中的实验为什么提出这项要求；
+2. **架构关注：** HelixPipe 为持续保护这项要求，应对哪些对象和问题保持显式意识。
 
-因此，awareness 不是为既有决定补上的解释标签，而是生成决定的方法。并非每个局部字段、
-函数或存储细节都需要单独映射到 awareness；但会改变科研对象、实验可见世界、解释责任、
-依赖身份或复现边界的设计，应能从本模型重新推导。
+因此，重要架构问题应先回答：
 
-## 2. 领域 awareness 的关系与生命周期主导
+1. 当前现实问题为什么需要框架介入？
+2. 哪一种 awareness 对该类原生问题拥有语义主导权？
+3. 这种 awareness 原生关注什么对象？
+4. 用户在这一层合理地想知道或控制什么？
+5. 哪一种 evidence、query 或 action 能原生回答？
+6. 是否需要显露另一 awareness 的 provenance、Audit 或 drill-down？
+7. 这项语义如何绑定为可重放 Computation？
 
-### 2.1 Biology-aware 保护事实成立性
+并非每个字段、函数或存储细节都需要单独映射到 awareness；但会改变科研对象、实验可见世界、
+解释责任、逻辑依赖或复现边界的设计，必须能从本模型重新推导。
 
-`biology-aware` 关注具体 source record、entity、relation、身份、来源和领域有效性。它回答：
+## 2. Experiment-aware 是语义 awareness 的动机根
 
-- 这条输入记录描述的对象是什么？
-- 身份是否能够规范化和路由？
-- 证据与来源是否足以成为 canonical fact？
-- 一条实际进入编译过程的 record 为什么没有沿默认路径进入 canonical graph，或为什么被实质改变？
-
-这里保护的是 **事实成立性（factual validity）**：在当前输入证据、身份规则、领域语义和
-编译 policy 下，一条具体 record / entity / relation 是否有资格作为 canonical fact 成立。
-它不声称框架能够判断终极的生物学真理，而是要求进入图的事实具有明确身份、来源、证据和
-可解释的领域有效性。
-
-这一层的原生对象是可定位的具体 record，而不是抽象图中所有理论上可能存在的节点对。
-Canonical identity、record-level Audit 和 source provenance 都建立在这一 awareness 上。
-
-Biology-aware 与 experiment-aware 不构成包含关系。整个 HelixPipe 最终服务科研实验，不表示
-所有数据正确性问题都是 experiment-aware 的子问题。Biology-aware 为后续所有实验提供共同事实
-基底；experiment-aware 可以要求编译结果保留足够 provenance、label 或比较所需信息，但不能借
-实验便利重新定义一条 source record 是否作为 biological fact 成立。
-
-### 2.2 Experiment-aware 保护实验有效性
-
-这里的 `experiment-aware` 采用较窄含义：它保护 **实验有效性（experimental validity）**，
-关注实验设计能否公平、严谨、可比较、可复现地支持预定科研主张，而不负责判断底层 biological
-fact 是否正确。它包括：
-
-- task、label、target 和 evaluation scope；
-- fold / split、cold-start、negative sampling 和 leakage policy；
-- model-visible data、relation `LayerMode`、feature visibility 和 exporter contract；
-- 不同实验条件是否共享正确的比较 population 与坐标。
-- 当前选择的研究对象与对比方式究竟能够支持哪一种结论。
-
-例如，“在增强信息充分的研究子图中验证配体信息是否有增益”，与“证明现实数据的一般信息
-充分度下平均存在足够增益”是不同实验目的。Experiment-aware 要求研究子图选择、对比 population
-和最终表述与前者或后者一致，但它不据此改变 source record 的事实成立性。
-
-HelixPipe 不是为了构造一张脱离科研问题的“普遍最健康图”。它保存实验条件和可查询证据，
-但不替研究者作出最终科研判断。
-
-### 2.3 Graph-aware 持续提供图条件证据
-
-`graph-aware` 在科研目的上几乎完全服务于 experiment-aware：图结构本身是实验条件的一部分，
-连通覆盖、
-碎片化、degree、hub、augmentation 结构影响和跨 fold 稳定性可能破坏实验公平性、完整性或
-解释力，因此必须被观察并在必要时成为 policy evidence。
-
-Graph-aware 的原生科研问题通常面对图、子图、节点集合、边集合和统计结构，而不是解释隐式
-候选空间中每个具体实体对为什么没有形成一条边。框架仍可查询已经存在的具体 canonical /
-derived fact 及其 provenance；但逐 pair 的未生成原因只有在真实科研问题需要时，才应显式让
-biology-aware 细节浮现。
-
-当前 Graph/task Metric 系统从完成 biology -> canonical graph 编译后的 nodes / edges 开始工作，
-因此其 MetricComputation 都是 graph-aware：fold、task、LayerMode、Query / Committed Scope
-Transition 和实验角色可以作为 experiment-aware 坐标约束它读取哪个 GraphView，但 Metric 的
-原生问题仍是“这个图条件是什么”。
-`AuditQuery` 和 audit summary 则是 biology-aware facts 的 query / projection，不属于这套
-Graph/task MetricComputation。
-
-Diagnostics 以 GraphView 和 Metric 为主体进行调用、比较与汇总，因此同样是 graph-aware
-workflow。MetricResult 即使被 Component 消费为 policy evidence，Metric 也不会因此改成
-experiment-aware；它仍然提供图条件证据。由 owning Component / Pipeline 按 experiment-aware
-policy 决定是否产生新的数据世界，或把某个 bound GraphView 承诺为下游模型输入图。
-
-### 2.4 Governing awareness 随生命周期切换
-
-Awareness 不是 pipeline stage，但每段生命周期应有明确的 governing awareness（主导认识）。
-“主导”表示它决定当前问题对象、用户问题和动作合法性，不表示其他 awareness 消失。
-
-| 生命周期范围 | Governing awareness | 同时存在但不主导的关注 |
-| --- | --- | --- |
-| source records -> canonical facts / PhysicalGraph compilation | biology-aware | experiment-aware 只提出后续所需 provenance 或信息要求；graph-aware 要等 canonical graph 成立后才有原生对象 |
-| research-subgraph sample、candidate 诊断、选择与 freeze | experiment-aware | graph-aware 检查每个候选与冻结图世界；biology-aware 保留事实与下钻基底 |
-| split / fold、启发式 negative sampling、per-fold TaskGraph、model subgraph | experiment-aware | graph-aware 追溯 Query Scope Transitions，并对每次 LayerMode、Committed Scope Transition、sampling population 和模型输入子图结果提供检查与 policy evidence；biology-aware 事实仍可追溯但不重新裁决 |
-| model-specific export | experiment-aware | exporter 保留既定 task / fold / LayerMode / Committed Scope Transition 契约；若仍需改变模型训练子图，应先在 exporter 上游建立新 committed scope 并完成检查 |
-
-因此，biology-aware 在最初 compilation 中毫无疑问地占主导，并以事实成立性支撑所有后续产物；
-它不是 experiment-aware 的子集。Canonical graph 成立后，experiment-aware 与 graph-aware
-几乎一直共同出现：前者决定为什么构造这一实验世界、怎样比较才合法，后者持续说明这个图世界
-实际上呈现什么结构。Graph-aware 在目标上服务于 experiment-aware，但在生命周期中是一条反复
-浮现的并行关注线，而不是一次性中间阶段。
-
-横切的 computation-aware 在以上所有范围中始终存在，并且不参与领域 awareness 之间的包含判断。
-
-### 2.5 Graph-aware 是 canonical graph 之后的持续检查线
-
-Canonical graph 成立后，graph-aware 不会随着一次图构建结束而消失。每当后续实验形成新的图
-数据世界、可见总体或模型输入条件，graph-aware 都继续提供相应的结构证据；experiment-aware
-再决定为什么检查、怎样比较以及结果能够支持什么结论。
-
-这不表示每一步都运行全部 Metric，也不表示每种算法都拥有独立 Diagnostics stage。具体检查
-义务、复用条件和 augmentation / fold 应用规则由 design principles 与 owning ADR 保存；本文件
-只固定 graph-aware 在 canonical graph 之后持续与 experiment-aware 并行存在。
-
-## 3. 横切的 computation-aware
-
-除领域 awareness 外，HelixPipe 采用横切的 `computation-aware`。它更完整地表示
-“声明—Computation—Result”意识：
+HelixPipe 面向的现实目标是帮助用户完成可信、可比较、可复现的实验。`experiment-aware` 因而是
+语义 awareness 的动机根，biology-aware、graph-aware 和 computation-aware 分别由实验可信性的
+不同要求推导：
 
 ```text
-Definition / Policy
-  用户声明想做什么
-        |
-        | bind Data + Context + behavior-affecting conditions
-        v
-Computation
-  已完全确定的逻辑计算、身份与依赖
-        |
-        | execute through an executor / backend
-        v
-Result / Materialization
-  执行后的读取面、payload、checkpoint 与 storage binding
+现实目标：完成可信、可比较、可复现的实验
+└── experiment-aware
+    ├── 实验必须建立在可追溯的有效事实之上
+    │   └── biology-aware
+    ├── 图模型的信息环境必须符合实验目的并支持公正比较
+    │   └── graph-aware
+    └── 相同完整条件必须能够重现同一逻辑计算
+        └── computation-aware
 ```
 
-### 3.1 声明与执行分离
+这里是 **动机包含（motivational containment）**，不是全局控制关系。Experiment-aware 不能为了
+实验便利把无效 record 宣布为有效事实，不能允许关系缺失端点，也不能把不同 Policy 产生的
+Computation 合并。三个派生 awareness 对自己的原生问题保留独立语义主导权。
 
-Policy / Definition 保存用户和框架认可的语义；Executor / backend 负责机械实现。Policy 与
-execution 可以在代码上拆开，但共同属于一个完整 Action。行为等价的执行后端不应改变科研
-身份；会改变结果的算法、版本、seed 或实现条件必须进入 Computation 的显式依赖。
+## 3. 四种语义 awareness
 
-这条边界首先保护声明式编程、高层抽象和实验语义，不是为了优化才存在。SQL 下推、后端替换
-和执行推迟是它带来的后果。
+### 3.1 Experiment-aware 主导实验契约
 
-### 3.2 Definition、bound Computation 与 storage 分离
+**现实动机：** 框架需要忠实表达实验条件，防止研究总体、角色、比较和评价协议在执行中被
+悄悄改变。
 
-可复用 Definition 不绑定某个具体数据世界或物理载荷。绑定 Data producer、thin Context /
-ComputationHub、显式参数和行为条件后，才形成可以取得 ComputationID 的逻辑计算。Result、
-artifact、manifest、checkpoint 和 backend handle 只是执行后的读取与物理绑定。
+**原生对象：** experiment population、scope、split / fold、角色、sampling、leakage policy、
+比较坐标、评价条件、model-visible inputs 和 exporter contract。
 
-同一 Definition 可以绑定不同数据世界；同一 Computation 可以在等价后端重新物化；不同
-Computation 即使偶然得到相同 payload，也不能仅因内容相同而合并科研身份。
+**原生问题：**
 
-### 3.3 语义失效与重新物化分离
+> 当前究竟在进行什么实验；什么信息允许影响什么过程；哪些结果可以相互比较？
 
-是否形成新的逻辑 Computation，只取决于行为相关依赖是否改变：
+**语义主导权：** Experiment-aware 解释已经声明的实验契约，并保证它内部一致、可追溯、被忠实
+执行且不会被 exporter 或后端暗中改变。研究者负责选择研究目的、数据充分性、Metric 的科学
+适用性和最终结论；HelixPipe 不替用户判断什么实验目的最有价值，也不输出普遍科研 verdict。
+
+这些保证是可信实验的部分必要条件，不是充分条件，而且以用户和扩展作者完整声明并遵守框架
+契约为前提。框架能够保护已声明的 population、role、policy、behavior conditions 和比较坐标，
+不能从隐藏行为或未表达的科研意图中自动恢复真实实验，也不能因契约合规而保证科学结论成立。
+
+### 3.2 Biology-aware 主导内容敏感的事实成立性
+
+**现实动机：** 可信实验必须建立在能够说明来源、身份和形成过程的事实基底上。
+
+**原生对象：** source record、entity、relation、identity、evidence、provenance、解析与合并
+policy，以及形成 PhysicalGraph 的 canonical facts。
+
+**原生问题：**
+
+> 这条具体 record 在声明的来源、ontology 和 policy 下代表什么事实；为什么被保留、拒绝、
+> 解析、合并或实质改变？
+
+**语义主导权：** Biology-aware 主导 source ingestion 到 PhysicalGraph finalization 之间的
+**事实成立性（factual validity）**。它保护的是 policy-relative factual validity，而不是声称
+掌握终极生物学真理。PhysicalGraph 完成后，它不重新裁决正常 research scope、augmentation、
+fold 或 task projection；canonical identity、provenance、AuditFact 和 AuditQuery 保留回查路径。
+
+### 3.3 Graph-aware 主导形式化的模型信息环境
+
+**现实动机：** 在 message passing、RGCN、HGT 等图学习范式中，模型能够获得什么信息，不仅
+取决于输入内容，还取决于模型可见主体的数量、比例、关系类别、连接方式和传播路径。图不是
+中性的记录容器，而是实验为模型构造的信息环境。
+
+**原生对象：** PhysicalGraph 之后的匿名形式图，包括 entity / relation universe、不透明类别
+分区、结构与关系层、FrozenResearchGraph、LayerMode、GraphView、ScopeState、augmentation
+graph worlds、task projections、Graph Metric 和 diagnostics evidence。
+
+**原生问题：**
+
+> 模型当前看到哪些匿名主体与关系；它们以怎样的数量、比例和结构形成信息传播环境；声明的
+> 图操作改变了这个环境的哪些形式条件？
+
+**语义主导权：** Graph-aware 主导图的形式属性和统计总体解释。它可以区分不同主体、关系类别、
+方向、成员分区、特征通道的存在与形式形状，但不理解这些类别和内容在现实领域中代表什么。
+图公式可以计算数量、比例、连通、路径和传播机会，却不能依据序列、分子结构、数据库身份、
+领域名称或具体 canonical identity 选择特殊对象。
+
+MetricFormula 只使用完成当前计算所需的最小形式信息。连通性公式只需要匿名节点和边；只有研究
+相对总体性质的公式才接收匿名集合或不透明类别分区。执行与结果层可以保存 canonical identity
+用于成员证据和回查，但公式不能据此区别对待对象。
+
+Graph-aware 允许研究者按实验目的自由声明总体、LayerMode、sampling、augmentation、Metric 和
+summary；它提供完整、可比较的图证据，不证明某种现实数据分布充分，也不判断哪张图普遍
+“更健康”。是否允许依据训练或验证结果选择图、哪些数据可以参与选择、最终测试是否独立，仍由
+Experiment-aware 的实验协议主导。
+
+### 3.4 Computation-aware 主导逻辑计算身份与重放
+
+**现实动机：** 可复现要求相同的完整条件确定同一个逻辑计算；任何影响行为的语义条件改变，都
+必须被识别为新的计算。
+
+**原生对象：** Definition / Policy、Data producer identity、Action、thin Context /
+ComputationHub、行为条件、bound Computation、dependency DAG、Result / materialization 和
+结果等价契约。
+
+**原生问题：**
+
+> 哪些完整条件共同确定这个逻辑计算；它依赖哪些上游计算；什么时候可以重放、复用或认定
+> 结果等价？
+
+**语义主导权：** Computation-aware 主导计算身份、因果依赖和重放：
 
 ```text
-Data
-+ Action / Policy
-+ thin Context / ComputationHub
-+ seed / semantic version / behavior conditions
+完整语义条件相同
+  -> 同一个逻辑 Computation
+  -> 满足同一个结果等价契约
+
+影响行为的语义条件改变
+  -> 新的 Computation
 ```
 
-依赖改变会形成新的 ComputationID。依赖未改变而 Result 被删除、损坏或不可访问时，框架可以
-重新执行并物化同一个 ComputationID；这不是新的科研计算。由此得到的缓存复用、lazy execution、
-checkpoint 恢复和精确失效是正确依赖模型的机械收益，不是 awareness 本身的根动机。
+Dependency DAG 是这一原则的第一种架构形式。Definition / bound Computation / Result 分层、
+Policy 与机械执行分离、Parallel / Sequential Hub、缓存、checkpoint 和重新物化边界都是进一步
+推论。Computation-aware 不判断算法、Policy 或 Metric 的科研适用性。
 
-### 3.4 数据世界派生与可见范围是 computation-aware 的应用
+Data World Derivation 与 Scope Transition 也是该计算本体论的应用：前者由 data-affecting Action
+形成或改变具体数据内容；后者在既有有效 canonical members 中改变可见总体。它们不能因为物理
+实现都表现为“看到的数据不同”而被合并。
 
-Computation-aware 把数据处理理解为已声明 Computation 与其输入、输出数据世界之间的关系，而
-不是对一个全局可变对象的原地修改。Data-affecting Action / Policy 可以派生新的数据世界；只读
-查询或主干对查询结果的采用，则可以改变当前 lineage 的可见总体而不否定上游 facts。
+Definition、Policy 和 MetricFormula 同时也是未来 Authoring / Integration-aware 可能关注的用户
+扩展对象，但 computation-aware 在这里仅主导它们如何进入计算身份、依赖和重放。
 
-前者若决定了具体 record / entity / relation 的命运，由 owning Component 提供相应 AuditFact；
-后者只在已经有效的 canonical facts 中改变查询或实验范围，不写成 drop AuditFact。Data World
-Derivation、Query / Committed Scope Transition、GraphView 与 LayerMode 的具体定义和约束由
-design principles、glossary 与 owning ADR 保存。
+## 4. Awareness 之间的五种关系
 
-## 4. 跨 awareness 显露规则
+### 4.1 Motivational containment / 动机包含
 
-当前 governing awareness 可以依赖其他 awareness 已经确定的事实，但不自动暴露对方全部原生
-对象和解释能力。Biology-aware 是事实基底，不等于它在层级上从属于 experiment-aware。
+说明一种 concern 为什么从更根本的现实要求中产生。Experiment-aware 在这个意义上包含
+biology-aware、graph-aware 和 computation-aware，但不取得它们原生问题的语义主导权。
+
+### 4.2 Semantic authority / 语义主导权
+
+说明哪种 awareness 对某类原生问题拥有最终语义解释权，并能规定该问题的不变量。语义主导权
+针对问题，不排他拥有整个对象，也不能覆盖 sibling awareness 的原生问题。
+
+### 4.3 Supporting / 支持
+
+一种 awareness 可以向另一种提供能力或证据而不取得语义主导权。编译期间调用图算法检查端点，
+仍由 biology-aware 主导事实编译；Graph Metric 为 scope-selection Component 提供证据，也不
+自行决定是否采用该 scope。
+
+### 4.4 Crosscutting / 横切
+
+一种 concern 可以适用于多个生命周期范围。Computation-aware 从 SourceSnapshot 起横切
+compilation、GraphView、Metric、fold 和 export，但只主导身份、依赖和重放，不解释事实、图
+结构或实验目的。
+
+### 4.5 Surfacing / 显露
+
+当前 awareness 可以依赖另一 awareness 已经确定的事实，但只在当前问题需要时显露对方的具体
+身份、命运和解释。Graph-aware 保持内容无知，不等于来源不可追溯：
 
 ```text
-当前科研问题需要另一 awareness 的具体对象身份或命运
+当前问题需要另一 awareness 的具体对象身份或命运
   -> 显式提供 provenance / Audit / drill-down
 
-当前科研问题只需要本层集合、结构或实验条件
-  -> 保持当前 awareness 的 GraphView / Metric / manifest
-  -> 不为隐式候选制造另一套事实层
+当前问题只需要本层的总体、结构或实验坐标
+  -> 保持当前 GraphView / Metric / manifest
+  -> 不把隐式候选空间制造成另一套事实层
 ```
 
-例如，biology-aware compilation 处理一条实际 source record 时，用户可能合理追问它为什么
-没有成为 canonical fact，因此必须提供 record-level Audit。Graph-aware augmentation 检查通常
-关注生成边集合对连通性、覆盖、degree 或 hub 的整体影响；若当前科研问题不要求解释任意两个
-具体 entity 为什么相似度未过阈值，就不应把隐式 pair 空间伪装成 record-level Audit。
+## 5. 生命周期只决定原生对象何时成立
 
-计算成本可以支持这一边界，但不是决定它的第一理由。即使逐 pair 解释完全免费，只要科研问题
-仍停留在 graph-aware 的集合和结构层，框架也不应默认显露不需要的 biology-aware 细节。
+Awareness 不是 pipeline stage。生命周期边界只决定哪类原生对象已经成立，以及当前具体问题由
+谁主导：
 
-## 5. 与其他架构文档的关系
+| 生命周期范围 | 当前原生问题的语义主导权 | 其他 awareness 的作用 |
+| --- | --- | --- |
+| source records -> PhysicalGraph finalization | biology-aware 主导事实成立性 | Experiment 声明后续实验要求；Computation 绑定编译身份；图算法只能提供机械支持 |
+| research graph、candidate、freeze、LayerMode、GraphView、scope | graph-aware 主导形式图信息环境；Experiment 主导选择目的与比较协议 | Biology 保留事实回查；Computation 绑定 graph / query / metric 身份 |
+| split / fold、TaskGraph、model-visible inputs | Experiment 主导角色、leakage 与评价协议；Graph 主导投影后的形式图 | Computation 绑定每个 fold 与 producer dependency；Biology 不重新裁决 |
+| export | Experiment 主导既定实验契约 | exporter 忠实消费 committed graph、targets 与 diagnostics；Graph 和 Computation 证据保持可查 |
 
-- [`design_principles.md`](design_principles.md) 把本模型转化为跨决定长期成立的工程原则；
-- [`decision_map.md`](decision_map.md) 从当前决定指向 owning living doc 或 ADR；
-- [`docs/adr/`](../adr/) 保存决定形成时的问题、推导、取舍和后续取代关系。
+同一个对象可以同时受多个 awareness 约束。例如 bound GraphView 的实验角色由 Experiment-aware
+解释，形式总体由 Graph-aware 解释，producer、Definition 和行为条件由 Computation-aware 绑定，
+其 canonical members 则可以沿 provenance 回到 Biology-aware facts。
 
-本文件不再维护 awareness 到每篇 ADR、每条原则和每个派生对象的重复矩阵。需要从决定反查
-依据时使用 Decision Map；需要理解完整历史推导时进入 owning ADR。
+出现边界争议时，不问“这个对象只属于哪个 awareness”，而问“当前争议的是它的哪一种性质”。
 
-## 6. Awareness 不变量
+## 6. Authoring / Integration-aware 的外部边界
 
-1. 重要语义边界应能指出自己的主导 awareness、原生对象和用户问题。
-2. Biology-aware 保护事实成立性，experiment-aware 保护实验有效性；二者不构成包含关系。
-3. Awareness 不是固定 pipeline stage；生命周期可以切换 governing awareness，其他 concerns
-   仍可继续提供约束或证据。
-4. Graph-aware 的原生对象在 canonical graph 成立后才出现，并在后续实验生命周期中持续与
-   experiment-aware 并行，而不是一次性图构建阶段。
-5. Computation-aware 横切所有领域 awareness，并保持 Policy / Definition、bound Computation 与
-   Result / materialization 分层；它不是由性能优化需要才产生的 concern。
-6. 非主导 awareness 的具体对象、身份和命运只有在当前问题需要时才显式浮现。
+真实用户需要接入自己的数据、方法和研究设计，这会形成与 Experiment 语义根不同的现实动机。
+一个采用固定数据、固定算法和默认配置的一次性实验，即使没有良好的扩展接口，也可能在语义上
+成立。因此，Authoring / Integration-aware 不放入 Experiment-aware 的语义动机包含树。
 
-## 7. 不采用的解释
+它可能横切 Processor、Definition、Policy、MetricFormula、preset、backend 和 exporter，关注
+如何通过可注册、声明式、最小且稳定的接口吸收外部变化。本轮只固定这条边界；其正式名称、原生
+问题和完整语义主导权留给独立 checkpoint。
 
-- **把 awareness 当成固定 pipeline stage：** 不同 awareness 只有在其原生对象成立后才能主导或
-  提供证据，并且可能在后续多个 Pipeline 中持续出现，不能与一次性 stage 一一对应。
-- **因为整个框架服务实验，就把 biology-aware 包进 experiment-aware：** 组织目标不能抹掉
-  factual validity 与 experimental validity 的不同责任。
-- **把 biology-aware 画成通向 experiment-aware 的下层：** biology-aware 提供共同事实基底，
-  但二者不是上下包含关系。
-- **把 graph-aware 当成只运行一次的子阶段：** 它在目标上服务 experiment-aware，却会从
-  canonical graph 成立后一直通过 View、Metric、Diagnostics 和 policy evidence 反复浮现。
-- **把 computation-aware 解释成性能优化：** 优化是逻辑语义、依赖与物理执行正确分层后的收益。
-- **让所有其他 awareness 细节默认显露：** 会把当前科研问题扩张成不需要的逐对象解释系统。
-- **用 Result 或 storage 反向定义 Computation：** 物理存在形式不能决定用户声明与科研身份。
+## 7. 框架保护的是契约相对的必要条件
 
-## 8. 重审条件
+四种 awareness 只保护可信实验的部分必要条件，不共同构成“好实验”的充分条件。多数保证都以
+用户或扩展作者完整声明、明确采用并遵守框架契约为前提：
+
+| Awareness | 用户 / 扩展作者必须声明或明确采用 | HelixPipe 负责保护 | HelixPipe 不负责判断 |
+| --- | --- | --- | --- |
+| Experiment-aware | 研究总体、角色、split、允许的信息流、比较与评价协议 | 声明内部一致、leakage 约束得到执行、比较坐标和 exporter contract 不被暗改 | 研究目的是否正确、实验设计是否足以支持主张 |
+| Biology-aware | 数据源、ontology / mapping、有效性与解析 policy，以及必要领域假设 | 按声明 policy 形成可追溯 canonical facts，保存来源、身份和 record fate evidence | 终极生物学真理、数据源是否充分代表现实 |
+| Graph-aware | 预期 graph population、LayerMode、sampling / augmentation policy、MetricFormula 与比较对象 | 忠实形成匿名形式图，保持总体闭合和主体处置完整，提供数量、比例与结构证据 | 哪种图对研究目的最好、某种结构是否证明现实数据充分 |
+| Computation-aware | 所有行为相关参数、seed、semantic version、非确定性和 backend 等价条件 | 绑定逻辑身份与依赖，按结果等价契约重放、复用和追溯 | 算法、Policy 或 Metric 是否具有科学适用性 |
+
+框架不能从未声明的科研意图、后端隐藏行为或错误的领域假设中自动恢复真实条件。研究问题与成功
+标准、现实数据充分性、Metric / 模型 / 分析方法的科学适用性、是否需要额外验证，以及证据解释
+与最终结论都属于用户责任。遵守框架契约不等于实验整体科学有效。
+
+## 8. 不采用的解释
+
+- **把四种 awareness 画成没有动机包含关系的同层标签：** 混淆了现实动机与局部语义主导权，
+  无法解释为什么 HelixPipe 从一开始就需要事实、图和复现关注。
+- **把 Experiment-aware 当成全局控制者：** 动机根不能借实验便利覆盖事实成立性、图形式不变量
+  或 Computation identity。
+- **把 awareness 当成固定 pipeline stage：** Experiment 和 Computation 横切多个阶段，同一
+  TaskGraph 也同时具有实验角色、图形式和计算身份。
+- **把 Graph-aware 缩减为图安全检查：** 端点闭合、完整覆盖和可追溯只是派生约束；根动机是图
+  决定模型的信息传播环境。
+- **让 Graph-aware 理解领域内容：** 会把可复用统计公式绑定到 DTI 名称、具体 identity、序列或
+  结构，破坏跨领域迁移和最小信息依赖。
+- **把 Computation-aware 解释成缓存或性能优化：** 缓存、lazy execution 和重新物化只是正确
+  身份与依赖模型的机械收益。
+- **把科研适用性全部交给框架：** 框架提供能力、证据和强不变量，但不能替用户选择研究问题、
+  Metric、数据充分性或最终结论。
+
+## 9. 重审条件
 
 只有出现以下证据之一，才重新审查本模型：
 
-- HelixPipe 开始支持脱离具体 experiment/task 目的的一般图科学工作流；
-- 当前科研问题稳定要求对隐式候选实体对提供逐 pair biology-aware 解释；
-- 某类重要架构边界无法由领域 awareness、跨 awareness 显露规则和 computation-aware 共同解释；
-- 下游无法在不让 Result / storage 成为逻辑依赖身份的情况下正确重放计算。
+- HelixPipe 的主要目标不再是服务可比较、可复现的科研实验；
+- 某类原生问题无法由 Experiment、Biology、Graph、Computation 的语义主导权拆解；
+- 图学习后端必须读取领域内容才能定义当前所有形式图诊断，而不能由上游显式生产匿名集合或
+  形式属性；
+- 可复现性无法通过完整条件、依赖 DAG 和结果等价契约表达；
+- Authoring / Integration-aware 的后续设计证明它必须进入 Experiment 语义动机包含树。
 
-具体 Audit、View、Metric、Scope、augmentation 和 fold 的后续变化继续通过新 ADR 记录；本文件
-只维护当前根模型与反向索引，不倒灌改写历史 ADR 正文。
+具体 Audit、GraphView、Metric、Scope、augmentation 和 fold 变化继续由 owning ADR 保存；本文件
+只维护当前 awareness 根模型。

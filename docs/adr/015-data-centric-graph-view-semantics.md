@@ -1,6 +1,6 @@
 ### **ADR-015: 确立 data-centric graph view 语义边界**
 
-**状态：** 已被 ADR-019、ADR-020、ADR-022 部分取代 (Partially superseded)
+**状态：** 已被 ADR-019、ADR-020、ADR-022、ADR-025 部分取代 (Partially superseded)
 
 **日期：** 2026-07-02
 
@@ -9,7 +9,7 @@
 - Governing: graph-aware
 - Supporting: biology-aware、experiment-aware
 - Recorded as: decision-time reasoning；本文已显式使用三种 awareness，只是它们的当前包含关系
-  于 2026-07-17 进一步收敛。
+  后来由 ADR-025 重新解释；本标签保留当时术语。
 
 **仍然有效：**
 
@@ -22,9 +22,13 @@
 - `AugmentedGraph` 默认是独立线性 graph artifact / Pipeline；
 - `DiagnosticsSnapshot` 是所有结构计算值的单一事实来源；
 - artifact manifest、repair loop 和图视图使用独立于 Computation DAG 的身份。
+- biology-aware、graph-aware、experiment-aware 没有动机包含关系，且从 record processing 起
+  作为同一类约束共同成立；
+- graph-aware 的根角色主要是 canonical graph 后的结构安全与检查线。
 
 当前 Metric / View / Component 边界见 ADR-019，Computation / Result / manifest 身份见 ADR-020，
-FrozenResearchGraph 内的 augmentation sibling branches 见 ADR-022。以下正文保留原始决定。
+FrozenResearchGraph 内的 augmentation sibling branches 见 ADR-022；当前 awareness 动机根、
+语义主导权与关系模型见 ADR-025。以下正文保留原始决定。
 
 #### **背景 (Context)**
 

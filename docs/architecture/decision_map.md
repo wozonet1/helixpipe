@@ -44,9 +44,9 @@
 
 ### D05. Awareness 是主要架构边界的推导根模型
 
-- **Decision:** 重要语义边界先由 governing awareness、原生对象和用户问题推导。Biology-aware 保护事实成立性，experiment-aware 保护实验有效性，graph-aware 在 canonical graph 之后持续提供图条件证据，computation-aware 横切固定声明、计算与结果分层。
-- **Owned by:** `docs/architecture/awareness_model.md`, `docs/glossary.md`, `docs/architecture/design_principles.md`
-- **Why it matters:** 让 AuditQuery、GraphView、Metric、Scope、Computation identity 和 Result 边界能够从统一认识方法重新推导，而不是只保存局部结论或按后端方便性设计。
+- **Decision:** Awareness 先把现实动机映射为架构关注，再按原生问题分配语义主导权。Experiment-aware 是语义动机根；biology-aware、graph-aware、computation-aware 是平行派生 concerns，分别主导事实成立性、匿名形式图信息环境和计算身份 / 依赖 / 重放。动机包含不赋予 Experiment 全局控制权。
+- **Owned by:** `docs/adr/025-experiment-rooted-semantic-awareness-and-authority.md`, `docs/architecture/awareness_model.md`
+- **Why it matters:** 区分 motivational containment、semantic authority、supporting、crosscutting 与 surfacing，避免把 awareness 误写成 pipeline stage、对象唯一 ownership 或 Experiment 的全局覆盖关系。
 - **Status:** accepted
 
 ### D06. AuditLedger / AuditFact 是当前审计主轴
