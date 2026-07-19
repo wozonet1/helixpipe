@@ -2,7 +2,7 @@
 
 > 状态：当前设计工作记录，不是 ADR，也不固定最终 Metric、preset、API、阈值、后端或界面。
 >
-> 更新时间：2026-07-18。
+> 更新时间：2026-07-19。
 >
 > 本文件记录 HelixPipe 在研究子图候选选择、augmentation 检查和 fold 验证中需要回答的
 > 科研问题，以及这些问题如何组织为可复用图结构证据与 experiment-aware 诊断。论文依据
@@ -11,7 +11,7 @@
 
 ## 1. 当前设计位置
 
-当前顶层架构已经固定 Metric、QueryView、Diagnostics、Component、Computation identity、
+当前顶层架构已经固定 MetricFormula、GraphView、Diagnostics、Component、Computation identity、
 FrozenResearchGraph、augmentation sibling worlds 和 per-fold TaskGraph 的职责边界。接下来的
 主要问题不再是怎样为 Metric 建立身份、依赖或执行容器，而是：
 
@@ -20,19 +20,29 @@ FrozenResearchGraph、augmentation sibling worlds 和 per-fold TaskGraph 的职�
 需要观察哪些图结构证据、在哪些实验坐标上比较，以及这些证据不能被解释成什么。
 ```
 
-Metric 仍是 graph-aware 的只读机械能力，原生回答“这个已绑定 QueryView 呈现什么图条件”。
-Experiment-aware 不把 Metric 改造成另一类对象，而是决定为什么观察、观察哪个 View、采用
-什么参照和比较坐标，以及结果能够支持哪种科研结论。
+MetricFormula 是 graph-aware 的只读统计 Action，原生回答“这个已绑定 GraphView 呈现什么图
+条件”；GraphOperator、backend 和 executor 只负责机械计算。Experiment-aware 不把 Formula
+改造成另一类对象，而是决定为什么观察、观察哪个 GraphView、采用什么参照和比较坐标，以及
+结果能够支持哪种科研结论。
 
 当前接受的总体关系是：
 
 ```text
 可复用的 graph-aware 原子指标
         ↓
-experiment-aware 选择 View、参照和比较方式
+experiment-aware 选择 GraphView、参照和比较方式
         ↓
 候选选择 / augmentation 检查 / fold 验证
 ```
+
+GraphView 是端点闭合的完整图统计总体。MetricFormula 隐式读取其中全部 entities、relations 与
+graph structure，不使用 Selector、type / category / source 或具体 identity。只有局部集合相对于
+完整总体的问题才声明匿名 EntitySet / RelationSet / local subgraph；这些集合由独立 producers
+作为 Data dependencies 提供，factory 只做类型连接，不读取实际成员。
+
+每个 Metric 必须完整处置自己声明的评价主体。主体可以得到数值、分类、partition membership、
+明确零值或带原因的 undefined / not-applicable 结果，不能无声遗漏。MetricResult 保存或引用完整
+主体级证据；默认 summary、table 和 plot 只是薄 projection。
 
 ## 2. 四类可复用 graph-aware 原子指标
 
@@ -59,6 +69,19 @@ experiment-aware 选择 View、参照和比较方式
 
 这一类围绕孤立节点、连通分量、最大连通分量、分量大小及其主体成员提供证据。具体指标、
 有向性、关系投影和下钻要求留给后续专题逐项确认。
+
+当前已经确认，连通分量的基底结果是完整 entity partition，而不是最大分量摘要：
+
+```text
+bound GraphView 中的每个 entity
+  -> 恰好属于一个连通分量
+  -> 孤立 entity 属于单成员分量
+```
+
+每个分量必须可查询完整 entity members、entity count 和占 GraphView 完整 entity universe 的
+比例。最大分量覆盖、孤立比例和只展示少数大分量都只是默认 projection，不能反向裁剪
+MetricResult。按实体类型或实验对象重新汇总时，Formula 仍不认识这些标签；上层对完整 member
+sets 做 projection，或由独立匿名集合 producer 提供局部总体。
 
 ### 2.3 度数与连接集中
 
@@ -108,7 +131,7 @@ experiment-aware 选择 View、参照和比较方式
 ```
 
 检查应在同一个 FrozenResearchGraph 上，通过绑定 `LayerMode(base)` 与
-`LayerMode(base + selected augmentation layers)` 的 QueryViews 进行同坐标、配对比较。
+`LayerMode(base + selected augmentation layers)` 的 GraphViews 进行同坐标、配对比较。
 GraphViewDefinition 保持同一公式，LayerMode 只改变本次允许读取的关系层。检查可以观察增强关系
 的覆盖、每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部
 结构的影响。具体公式与阈值尚未固定。
@@ -170,7 +193,7 @@ reason，而不是静默省略整个 diagnostics boundary。
 后续每一类指标先回答以下五个问题，再讨论公式或实现：
 
 1. **科研问题**：研究者为什么需要观察它？
-2. **观察对象**：它读取哪个 QueryView、节点集合、边集合或结果关系？
+2. **观察对象**：它读取哪个完整 GraphView，以及是否需要匿名局部集合或结果关系？
 3. **证据形状**：需要哪些数值、分布、主体级值、成员集合和下钻入口？
 4. **比较方式**：与哪个候选、base / augmented sibling、fold 或参考分布比较？
 5. **解释边界**：结果能够说明什么，不能直接推出什么？
@@ -184,8 +207,10 @@ reason，而不是静默省略整个 diagnostics boundary。
 - 具体界面、图形编码和交互；
 - graph health 总分或自动科研结论；
 - `metric_execution.md` 中延后的 formula facade、执行路由和结果查询接口。
+- 连通分量采用弱连通、强连通还是其他方向解释。
 
 ## 7. 下一轮讨论
 
-下一轮从“连通与碎片化”开始，按照第五节的五个问题确定第一组科研证据。该专题稳定后，
-再进入与其紧密相关的“度数与连接集中”。在这些语义结论成立前，不设计具体界面或实现。
+下一轮继续“连通与碎片化”，先确定连通分量的方向解释与可比较关系投影，再讨论候选、
+base / augmented siblings 与 folds 的比较坐标。该专题稳定后，再进入与其紧密相关的“度数与
+连接集中”。在这些语义结论成立前，不设计具体界面或实现。

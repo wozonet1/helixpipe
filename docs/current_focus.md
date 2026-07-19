@@ -1,12 +1,12 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-07-18。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
+> 更新时间：2026-07-19。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
 > ADR 和 git 历史保存。
 
 ## 当前阶段
 
-HelixPipe 的 View、Metric、Computation identity、Pipeline checkpoint、LayerMode 与 Scope
-Transition 顶层语义已经稳定。living docs 的职责整理也已完成，当前主线已经转向
+HelixPipe 的 GraphView 统计总体、MetricFormula、MetricComputation、Computation identity、
+Pipeline checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。当前主线继续推进
 experiment-aware（面向具体实验条件）的图诊断科研设计。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
@@ -18,12 +18,14 @@ experiment-aware（面向具体实验条件）的图诊断科研设计。
 
 - awareness 根模型：[`architecture/awareness_model.md`](architecture/awareness_model.md)
 - 当前决定索引：[`architecture/decision_map.md`](architecture/decision_map.md)
-- 统一 QueryView、Metric 与 action 边界：
+- 只读查询、Metric 与 action 的历史统一边界：
   [`ADR-019`](adr/019-unified-semantic-view-and-action-boundary.md)
 - Computation identity、Hub、Result 与 checkpoint：
   [`ADR-020`](adr/020-computation-identity-dependency-hubs-and-reproducibility.md)
 - LayerMode、Scope Transition 与 task projection：
   [`ADR-023`](adr/023-layer-modes-scope-transitions-and-task-projections.md)
+- GraphView 统计总体、MetricFormula 与 AuditQuery：
+  [`ADR-024`](adr/024-graph-view-metric-formula-and-audit-query-boundary.md)
 - 当前图诊断设计专题：
   [`notes/design/graph_diagnostics.md`](notes/design/graph_diagnostics.md)
 - 既有文献与软件证据：
@@ -47,19 +49,24 @@ experiment-aware（面向具体实验条件）的图诊断科研设计。
 指标的机械计算可以复用，但必须绑定明确的图世界、LayerMode、scope、对象投影和比较参照，才能
 成为可解释的 experiment-aware 证据。
 
+当前已经确认，连通 Metric 的基底结果必须覆盖 bound GraphView 的完整 entity universe：每个
+entity 都属于且只属于一个连通分量，孤立 entity 形成单成员分量；每个分量的成员、数量与比例
+都可查询，最大分量和孤立比例只是默认薄投影。MetricFormula 不使用 Selector 或具体 identity，
+GraphOperator / backend 只负责机械计算。
+
 ## 下一个合理 checkpoint
 
-围绕“连通覆盖与碎片化”讨论一至三个紧密相关问题，并只记录维护者明确确认的结论：
+先完成 ADR-024 及相关 living docs 的小规模审核—修正—提交闭环。随后围绕“连通覆盖与碎片化”
+继续讨论一至三个紧密相关问题：
 
-- 首批指标分别观察什么现象，为什么对候选选择、增强检查或 fold 验证有用；
+- 连通分量采用怎样的方向解释，哪些关系投影可以直接比较；
 - 指标需要哪些对象投影和比较坐标，哪些结果不能直接横向比较；
 - 哪些指标可直接复用成熟图算法库，哪些 experiment-aware 语义必须由 HelixPipe 持有。
-
-checkpoint 形成后，先完成小规模 diff 的审核—修正—提交闭环，再进入下一组指标问题。
 
 ## 当前明确不做
 
 - 不固定 class、field、schema 或公共 API；
+- 不设计 MetricFormula DSL、factory API、匿名集合类型或 GraphOperator backend protocol；
 - 不设计 dashboard、具体交互界面或报告布局；
 - 不把正常 research-scope selection、fold task projection 写成 drop `AuditFact`；
 - 不把 diagnostics 变成自动替代研究者判断的通用健康 verdict；

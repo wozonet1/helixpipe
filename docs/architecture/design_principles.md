@@ -75,17 +75,17 @@ event、graph view 和 exporter 边界被拆对后，跨这些边界做粗暴聚
 
 更进一步说，summary 不应长期作为流程内原生对象定义 audit 语义。Pipeline、step 和
 component 的核心职责是产生领域数据、artifacts 和 record-level `AuditFact`；summary
-应被理解为流程外、框架内的自动化 view recipe / projection 结果，类似 SQL view 或
-materialized query result。这样事实层保持扁平、稳定、可重放，用户和框架通过 View API
+应被理解为流程外、框架内的自动化 AuditQuery recipe / projection 结果，类似 SQL view 或
+materialized query result。这样事实层保持扁平、稳定、可重放，用户和框架通过 AuditQuery API
 决定如何观察、聚合和展示这些事实。
 
 ### Common Wrong Move
 
 - 为每个 step 在 summary 顶层新增专属字段。
-- 把稳定业务证据塞进自由 metadata，导致 View API 无法可靠查询。
+- 把稳定业务证据塞进自由 metadata，导致 AuditQuery API 无法可靠查询。
 - 把 report renderer 里的展示需求反向塑造成事实层 schema。
 - 让 component / step 自己拥有不可替换的 summary 语义，而不是只写 facts 并交给
-  View API projection。
+  AuditQuery projection。
 
 ### Current Examples
 
@@ -170,7 +170,8 @@ component 自由定义 selector metadata 的理由。
 
 ## 5. Framework-Level Query Freedom, Not Step-Local Schema Freedom
 
-**Rule:** 用户自由度应来自框架级 selector、event selector 和 projection，而不是每个 step 自己设计厚重中层结构。
+**Rule:** 用户自由度应来自 awareness-specific query、selector 和 projection，而不是每个 step
+自己设计厚重中层结构，也不是让 MetricFormula 自己选择统计总体。
 
 ### Awareness Derivation
 
@@ -188,15 +189,18 @@ Principle 2 已经规定 Fact -> Projection 的单向关系；本原则不再重
 不属于某个 Step 的临时 schema。
 
 Step 和 component 可以声明自己拥有的 events 与 metadata 字段，但必须按事实层契约登记；
-sample、grouping、summary 和 report 则属于 projection 配置或结果。View API 可以提供
+sample、grouping、summary 和 report 则属于 projection 配置或结果。AuditQuery API 可以提供
 recipes、helper 和未来 DSL，但 component 不应通过自定义 query / summary schema 创造只有
 自己能解释的中层对象。
 
-框架级查询自由也必须有明确边界。Selector 负责对已登记字段和主体条件表达与、或、非；
-View 负责绑定研究子图、fold、使用阶段和返回类型，并执行有类型的并集、交集与差集。
-Registry（注册表）和 Ontology（本体系统）提供字段、类型、值域和层级语义，但取反仍然必须
-绑定明确的数据全集。普通用户应优先通过模板、preset 和报告使用这些能力，高级用户才需要
-直接编写 DSL（声明式查询语言）。
+框架级查询自由也必须有明确边界。`AuditQuery` 查询 record-level Audit facts，可以使用
+identity-aware Selector；`GraphView` 则提供 identity-neutral、端点闭合的完整图统计总体。
+普通 EntitySet / RelationSet、targets 和标量 query results 不冒充 GraphView。二者可以共享
+Selector 编译、集合操作和 backend mechanics，但 awareness 决定合法对象与 identity policy。
+
+MetricFormula 隐式读取完整 GraphView universe，不包含 Selector。相对于总体的匿名局部集合先由
+独立 query / producer 产生，再作为 Data dependency 接入公式。Registry（注册表）和 Ontology
+（本体系统）仍提供字段、类型、值域和层级语义，但这些选择规则停在公式之外。
 
 ### Common Wrong Move
 
@@ -205,15 +209,15 @@ Registry（注册表）和 Ontology（本体系统）提供字段、类型、值
 - 把用户自定义 grouping 固化进基础 event 结构，而不是作为 projection 层配置。
 - 允许没有基础研究子图或 Registry / Ontology 版本的全局取反查询。
 - 让外部 preset 或便利布尔开关一直流入 component，由不同调用方各自解释。
+- 让 MetricFormula 按 type、source 或具体主体 identity 临时选择主体。
+- 把 AuditFact query、target RelationSet 与闭合图总体都命名为 View。
 
 ### Current Examples
 
 - `fact_selector = context selector + subject selector + event selector`。
 - 普通用户入口应是 dropped records、warnings、leakage blocks、fold assignments 等 recipes。
-- ADR-019: `GraphViewDefinition` 声明明确的全集要求，但不绑定某次具体图；
-  GraphViewComputation 再同时绑定作为 Data 的 graph-producing producer ComputationID 与作为
-  Context 的当前 SequentialComputationHubID。Selector 字段逻辑和 View 集合组合共享统一的
-  后端编译边界。
+- ADR-024: `AuditQuery` 与 `GraphView` 共享 query compiler 和 backend mechanics，但 GraphView
+  只表示闭合图总体；MetricFormula 不认识 Selector 或具体 identity。
 
 ---
 
@@ -250,21 +254,39 @@ event class。
 
 ## 7. Logical Semantics Before Physical Materialization / 逻辑语义先于物理储存
 
-**Rule:** 先定义领域对象的身份、范围、来源和可见性，再决定它以表、索引、差异记录还是
-checkpoint 的形式储存或执行。
+**Rule:** 先用不可变 Computation lineage 定义领域对象的身份、来源、数据世界派生与可见范围，
+再决定它以表、索引、差异记录还是 checkpoint 的形式储存或执行；不要用原地删除底层数据表达
+后续实验可见性。
 
 ### Awareness Derivation
 
 - Governing: computation-aware
-- Native question: 科研计算与领域对象的身份由逻辑依赖决定，还是由本次物理载荷决定？
+- Native question: 当前 Computation 是派生了新的数据世界，还是只改变了后续可以看见哪些既有
+  facts；这一关系由逻辑依赖决定，还是由本次物理载荷决定？
 - Derivation: 逻辑语义必须在执行前成立，因此 Result、表、checkpoint 和 storage handle
-  只能绑定既有 Computation，不能反向成为身份或依赖节点。
+  只能绑定既有 Computation，不能反向成为身份或依赖节点；后续范围变化也不应通过破坏上游
+  数据来表达。
 
 ### What It Means In HelixPipe
 
 Physical Graph、Frozen Research Graph 和 per-fold TaskGraph 是逻辑上可区分、可重建的实验产物；
 `GraphViewDefinition` 是可复用查询声明，`FoldPlan` 是无 Result 的并行依赖 Hub。它们都不要求
 对应固定的 Python class、DataFrame 或数据库表，但三者不能被混成同一类可物化 artifact。
+
+Data-affecting Component / Pipeline 根据完整 Action / Policy 产生新的 Data World Derivation，
+而不是原地改写此前的数据世界。Biology -> canonical graph compilation 可以决定具体 record /
+entity / relation 的命运；owning Component 因而返回相应 AuditFact，使未进入新世界或被实质
+改变的对象仍可从 source 与 provenance 追溯。
+
+Canonical facts 成立后，研究子图选择、fold projection 和 model-input narrowing 若只是在既有
+有效 facts 中改变当前 lineage 的可见总体，应表达为 Query / Committed Scope Transition，而不是
+再次删除或否定这些 facts，也不写成 drop AuditFact。Query transition 保持只读；owning
+Component / Pipeline 正式采用结果范围时才形成 committed transition。两者都需要精确 membership
+或等价 provenance，但只有数据内容确实被形成、改变或新增时才产生新的 Data World Derivation。
+
+Augmentation facts 是新的 derived content，因此从共同 producer 建立 sibling data world；
+LayerMode 只决定 bound GraphView 在该 world 中可以读取哪些既有 relation layers，不把可见性
+差异重新解释成原地增删数据。
 
 绑定具体 Data 与 Context 后的 `GraphViewComputation` 才可以执行、缓存或物化 Result；
 `GraphViewDefinition` 本身不执行。FoldPlan 只以 keyed mapping 引用已经成立的 per-fold
@@ -276,12 +298,15 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
 - 因为当前使用 DataFrame，就把图状态身份等同于某个内存变量或列布局。
 - 因为某个 View 被物化成表，就把它重新解释为新的全局物理事实。
 - 通过删除物理图数据表达 fold 局部不可见、采样未选中或模型阶段差异。
+- 把正常 research-scope selection 或 fold projection 写成 drop AuditFact。
 - 让不同后端自行猜测关系身份、取反全集或 View 组合语义。
 
 ### Current Examples
 
 - ADR-015: Physical Graph 保存共享事实底座，task / fold 局部决定不回写全局有效性。
 - ADR-019: View 定义与后端执行分离；图状态逻辑身份不绑定表、DataFrame 或 checkpoint 形式。
+- ADR-022 / ADR-023: augmentation 使用 sibling data worlds；scope transition 表达既有有效
+  members 的可见范围，不把未选成员重新解释成无效 facts。
 
 ---
 
@@ -408,16 +433,17 @@ Computation
 在 biology -> canonical graph 编译世界中，`Component` 是可能改变 record 命运或后续数据世界的
 最小可审计 Computation。它绑定 `SourceSnapshot`、完整 component action / policy、此前已经成立
 的 thin sequential computation hub（此前暂称 `CompilationComposition`），以及会影响行为的实现条件，并联合产生 data、Audit、provenance
-和必要统计。当前 Component 都属于这种 data-affecting action。Metric 是只读计算机械能力；只有
-以 QueryView / Metric 为主体并最终停在观察结果的工作流才是 Diagnostics。若 Component 消费
+和必要统计。当前 Component 都属于这种 data-affecting action。MetricFormula 是只读统计
+Computation 的语义 Action，GraphOperator / backend / executor 是机械计算能力；只有以
+GraphView / Metric 为主体并最终停在观察结果的工作流才是 Diagnostics。若 Component 消费
 MetricComputation 并改变主干，该 Metric 是 policy evidence。不要用“叶子 Computation”作为
 对象类别，也不要仅因为一个对象产生报告就把它命名为 Component。
 
-在 canonical graph 之后，`GraphViewDefinition` 同样是 Action，最新 sequential computation hub
-（此前暂称 `GraphComposition`）是 thin Context，既有 graph-producing Computation 是 Data 来源。
-View 与 Metric 都保持只读；Diagnostics 是这些只读计算最终停在观察结果的工作流。这样前后的
-Component 与 View 共享同一依赖拆解方法，但 Audit
-仍是 Component 的结果证据，Metric 仍是图世界的只读诊断结果，二者不会被错误合并为同一种对象。
+在 canonical graph 之后，`GraphViewDefinition` 是产生闭合图统计总体的只读 Action；最新
+sequential computation hub（此前暂称 `GraphComposition`）是 thin Context，既有 graph-producing
+Computation 是 Data 来源。Bound GraphView 再作为 MetricComputation 的 Data，MetricFormula
+作为其 Action，匿名局部集合通过独立 producer IDs 接入。这样 Query、Metric 与 Component 共享
+同一依赖拆解方法，但 AuditFact 与 MetricResult 不会被错误合并为同一种证据。
 
 `Composition` 只记录能决定当前数据读取世界的直接语义依赖，不物化数据，也不等于 UI 展示位置、
 pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相同 payload，仍形成不同 Computation
@@ -438,6 +464,7 @@ pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相�
 
 - 编译侧：`SourceSnapshot + Component Action / Policy + sequential hub -> ComponentComputation`。
 - 图侧：`graph-producing Computation + GraphViewDefinition + sequential hub -> GraphView Computation`。
+- 统计侧：`GraphViewComputationID + anonymous set producer IDs + MetricFormula -> MetricComputation`。
 - 旧 `GraphComposition` / `CompilationComposition` 的角色统一纳入 ComputationHub 对象族，但具体
   class、schema 和 API 仍待后续设计。
 
@@ -506,7 +533,7 @@ Composition / Plan 概念抹平它们。
 - Supporting: experiment-aware、graph-aware
 - Native question: 当前关系是在组合独立实验分支、推进因果主干，还是暂时观察既有数据世界？
 - Derivation: 三者对身份、顺序和后续可见 scope 的影响不同，必须分别表达为 Parallel Hub、
-  Sequential Hub 和 QueryView；fold 与 augmentation 只是这些关系在图实验中的具体实例。
+  Sequential Hub 和 GraphView；fold 与 augmentation 只是这些关系在图实验中的具体实例。
 
 ### What It Means In HelixPipe
 
@@ -515,12 +542,12 @@ Composition / Plan 概念抹平它们。
 ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为 Component / Hub DAG，因此 Step 的
 名称、嵌套和展示顺序不会污染科研身份。
 
-`GraphViewDefinition` 始终只定义可复用只读公式；绑定具体 Data、Context 与 LayerMode 的
-GraphViewComputation 才产生 QueryView。QueryView 与 Metric 可以为 Component 提供策略证据，但
-只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。对于同一
-FrozenResearchGraph，scope-bearing GraphViewComputation 可以产生只读 Query Scope Transition，
-联合比较 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`。
-Metric 通过 QueryViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进主干。
+`GraphViewDefinition` 始终只定义端点闭合图总体的可复用只读公式；绑定具体 Data、Context 与
+LayerMode 的 GraphViewComputation 才产生 GraphView。GraphView 与 Metric 可以为 Component 提供
+策略证据，但只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。
+GraphViewComputation 可以产生只读 Query Scope Transition，联合比较 entity 与 canonical base
+relation membership，类型为 `preserving` 或 `narrowing`。Metric 通过
+GraphViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进主干。
 Augmentation 从共同 base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧
 派生 layer / delta；freeze 后由具体 GraphViewComputation 绑定解析后的 LayerMode。
 
@@ -531,7 +558,7 @@ Transition 都必须在 model / export 消费前完成适用 graph-aware diagnos
 
 所有 fold 共享同一 FrozenResearchGraph，并由同一个 FoldTaskGraphPipelineDefinition 实例化为
 独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的
-父 Computation，也不产生 Result。Diagnostics binder 先把 FoldPlan 展开为 per-fold QueryView
+父 Computation，也不产生 Result。Diagnostics binder 先把 FoldPlan 展开为 per-fold GraphView
 ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当前汇总最终停在观察结果，因此
 属于 Diagnostics workflow；若未来被 Component 消费并改变主干，则应重新归为 policy evidence。
 
@@ -555,8 +582,8 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
 - ADR-022 保存 augmentation sibling derivation 与 per-fold augmentation ownership；ADR-023
   固定 LayerMode、联合 ScopeState、committed model-input graph 与持续 diagnostics 义务。
 - 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
-- Metric 是只读机械能力。MetricResult 若作为终点就是 Diagnostics evidence；若被 Component 消费，
-  就是 policy evidence，推进主干的仍是 Component。
+- MetricFormula 是只读统计 Action。MetricResult 若作为终点就是 Diagnostics evidence；若被
+  Component 消费，就是 policy evidence，推进主干的仍是 Component。
 
 ### Revisit Condition
 

@@ -196,6 +196,11 @@ Selector 使用 auth ID、实体类型、关系两端、relation type、source /
 `LogicID`、row ID 和 graph edge ID 是 backend 定位形式，不是 biological selector 的核心身份。
 Selector 不使用自由 metadata 作为兜底扩展；稳定需要的字段应显式进入 schema。
 
+不同 awareness 对 Selector 的合法能力不同：`AuditQuery` 可以按具体 identity 追问 record 命运；
+Metric-facing GraphView、匿名局部集合 producer、MetricFormula 和 factory 必须保持
+identity-neutral，不能按任何具体主体身份定义统计总体。若科研问题从指定
+身份集合开始，应先在 Metric 系统外解析并产生匿名集合 producer。
+
 ## RelationRecord / 关系记录
 
 **状态：Accepted。**
@@ -266,7 +271,7 @@ record-level `AuditFact`。完整实现差距见
 
 **状态：Accepted descriptive term；row-level schema 不作要求。**
 
-描述一条 canonical edge 在特定 task / fold 中的使用语境。当前设计优先以命名 QueryViews、
+描述一条 canonical edge 在特定 task / fold 中的使用语境。当前设计优先以命名 RelationSets、
 target sets 和 committed model-input graph 表达 role，不要求为所有 edges 复制逐行 `usage_role`
 字段。
 
@@ -322,11 +327,21 @@ diagnostics 与 exporter 不应分别重新解释这一语义。
 
 **状态：Accepted。**
 
-Owning Component / Pipeline 根据输入数据世界和完整 Action 产生新输出数据世界的逻辑派生。它
-可以排除 records、改变表示、增加 derived facts 或形成更窄世界，不预设增减方向，也不表示原地
-修改。
+Owning Component / Pipeline 根据具体科研对象、证据、属性和完整 Action 产生新输出数据世界的
+逻辑派生。它可以排除 records、改变表示、增加 derived facts 或形成更窄世界，不预设增减方向，
+也不表示原地修改。
 
-QueryView、Metric 和 terminal Diagnostics 只读，不自行产生 Data World Derivation。
+GraphView、Metric 和 terminal Diagnostics 只读，不自行产生 Data World Derivation。
+
+**决定链：**
+
+- [ADR-019](adr/019-unified-semantic-view-and-action-boundary.md) 与
+  [ADR-020](adr/020-computation-identity-dependency-hubs-and-reproducibility.md) 保存
+  data-changing action、只读 query 与 Computation lineage 的基础边界；
+- [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md) 将 Data World Derivation
+  应用于 augmentation sibling；
+- [ADR-024](adr/024-graph-view-metric-formula-and-audit-query-boundary.md) 固定 Data World
+  Derivation 与 Scope Transition 的当前分层。
 
 ## ScopeState / 范围状态
 
@@ -353,6 +368,19 @@ relations、negative samples、derived labels、role assignments 或临时 View 
 它是推导出的关系元数据，不是 Action、Computation 或独立执行对象。需要恢复更宽成员时，从仍
 包含它们的更早 producer 建立 sibling lineage，不能让当前 lineage 反向扩大。
 
+Scope Transition 表达的是已经成立的 canonical members 怎样按来源、类型、统计结构、实验角色
+或其他抽象研究规则形成当前实验总体；它不重新裁决具体 facts 是否成立。实际 transition 仍需
+精确 member set、selector、mask、delta 或等价证据支持，不能只比较数量。
+
+**决定链：**
+
+- [ADR-022](adr/022-frozen-research-graph-augmentation-branches.md) 以 `Scope Relation` 保存
+  frozen membership 的单向保持或收紧；
+- [ADR-023](adr/023-layer-modes-scope-transitions-and-task-projections.md) 正式定义 ScopeState、
+  Query Scope Transition 与 Committed Scope Transition；
+- [ADR-024](adr/024-graph-view-metric-formula-and-audit-query-boundary.md) 进一步澄清 Scope
+  Transition 只改变既有有效 facts 的实验总体，不属于 Data World Derivation 或 record fate。
+
 ## Query Scope Transition / 查询范围转变
 
 **状态：Accepted。**
@@ -360,7 +388,7 @@ relations、negative samples、derived labels、role assignments 或临时 View 
 Scope-bearing GraphViewComputation 只读地产生的 Scope Transition。它可以物化、缓存和追溯，但
 不会推进 Sequential Hub，也不自动产生后续 diagnostics 义务。
 
-Metric 通过 QueryViewComputationIDs 追溯这些范围变化；evidence dependency 不等于 semantic
+Metric 通过 GraphViewComputationIDs 追溯这些范围变化；evidence dependency 不等于 semantic
 commit。
 
 ## Committed Scope Transition / 已提交范围转变
@@ -368,7 +396,7 @@ commit。
 **状态：Accepted。**
 
 Owning Component / Pipeline 正式采纳结果 ScopeState，并把它作为 authoritative downstream
-scope 时建立的 Scope Transition。`Committed` 表示语义提交，不由 QueryViewResult 是否物化决定。
+scope 时建立的 Scope Transition。`Committed` 表示语义提交，不由 GraphViewResult 是否物化决定。
 
 PhysicalGraph 之后，每个新的 graph world 或 Committed Scope Transition 在 model / exporter
 消费前必须完成适用 graph-aware diagnostics；身份完全相同时可以复用已有 MetricResult。
@@ -401,7 +429,7 @@ target selection、negative samples、Selector 或 features。允许读取某 la
 
 **状态：Accepted semantic role；最终字段 / class 名未固定。**
 
-Owning Pipeline 将某个 bound QueryView 固定为下游模型唯一认可的图成员输入。该承诺形成
+Owning Pipeline 将某个 bound GraphView 固定为下游模型唯一认可的图成员输入。该承诺形成
 Committed Scope Transition；完整 target sets 可以与更窄的 model-input graph 同时保存在
 FoldTaskGraph artifact 中。
 
@@ -453,39 +481,47 @@ Fold-specific 或 leakage-constrained augmentation 留在 per-fold Pipeline 作�
 **状态：Accepted。**
 
 面向具体 task / fold 的实验 artifact，组合 committed model-input graph、命名 train /
-validation / test target Views、negative samples、evaluation / pool scope、cold-start sets 和必要
+validation / test target RelationSets、negative samples、evaluation / pool scope、cold-start sets 和必要
 manifest。
 
-TaskGraph 不改变 PhysicalGraph facts 的有效性。Role 来自 owning PipelineResult 中的命名 View
+TaskGraph 不改变 PhysicalGraph facts 的有效性。Role 来自 owning PipelineResult 中的命名集合
 位置与具体绑定，不从 GraphViewDefinition 公式内容自动推断。Positive canonical relations 可以
-由命名 target Views 暴露；negative samples 必须来自显式 producer Computation。
+由命名 target RelationSets 暴露；negative samples 必须来自显式 producer Computation。
 
 ## GraphViewDefinition / 条件图 View 定义
 
 **状态：Accepted。**
 
-可复用、只读、mode-independent 的查询公式。它描述主体、图结构条件、集合操作和返回类型，但
-不绑定具体 Data、LayerMode、fold、Context 或 backend payload。
+可复用、只读、mode-independent 的闭合图查询公式。它描述怎样得到具有完整 entity universe、
+relation universe 与 endpoint closure 的图统计总体，但不绑定具体 Data、LayerMode、fold、
+Context 或 backend payload。只返回 target relations、局部主体集合、标量或 Audit facts 的查询
+定义不属于 GraphViewDefinition。
 
 Definition 本身不执行。具体语法与 API 尚未固定，完整决定见
-[ADR-019](adr/019-unified-semantic-view-and-action-boundary.md)。
+[ADR-024](adr/024-graph-view-metric-formula-and-audit-query-boundary.md)。
 
 ## GraphViewComputation / 条件图 View 计算
 
 **状态：Accepted conceptual computation；具体 API 未固定。**
 
 把 GraphViewDefinition 与 graph-producing Data producer、thin Context / Sequential Hub、
-LayerMode 和其他行为条件绑定后形成的只读 Computation。它产生 QueryView / GraphViewResult，
-并以自身 ComputationID 进入依赖 DAG。
+LayerMode 和其他行为条件绑定后形成的只读 Computation。它产生 GraphViewResult，并以自身
+ComputationID 进入依赖 DAG；结果相对于上游 ScopeState 建立 preserving 或 narrowing Query
+Scope Transition。
 
-## QueryView / 查询视图
+## GraphView / 图统计总体
 
 **状态：Accepted。**
 
-GraphViewComputation 的只读观察分支。QueryView 可以供 Metric 或 Component policy 使用，但不会
-自行推进主干，也不存在第二种“mainline View”类型。
+GraphViewComputation 产生的 identity-neutral、端点闭合、只读图统计总体。它完整提供当前
+entity、relation 与 graph universe，可以供 MetricFormula 或 Component policy 使用，但不会自行
+推进主干，也不存在第二种“mainline View”类型。
 
-持久化 QueryViewResult 仍然只读；是否物化不决定它是否被 downstream lineage 正式采纳。
+持久化 GraphViewResult 仍然只读；是否物化不决定它是否被 downstream lineage 正式采纳。
+
+`QueryView` 是 ADR-019 / ADR-023 阶段对普通只读 graph query result 的历史宽泛名称。当前设计
+只把端点闭合的完整图总体称为 GraphView；普通 EntitySet / RelationSet、target set、标量和
+Audit query result 不再属于 GraphView。
 
 ## GraphOperator / GraphPredicate
 
@@ -494,7 +530,9 @@ GraphViewComputation 的只读观察分支。QueryView 可以供 Metric 或 Comp
 - `GraphPredicate`：声明主体或图结构必须满足的条件；
 - `GraphOperator`：在明确输入与返回类型上执行集合、邻域或图结构操作。
 
-它们属于 GraphViewDefinition 的公式语言，不拥有 Pipeline、Audit 或 task role 语义。
+它们属于查询与机械图计算能力，不拥有 Pipeline、Audit 或 task role 语义。MetricFormula 可以
+调用已声明的 GraphOperator，但 GraphOperator 不能隐藏 Selector、identity、type 或 source
+选择逻辑。
 
 ## FoldPlan
 
@@ -504,7 +542,7 @@ GraphViewComputation 的只读观察分支。QueryView 可以供 Metric 或 Comp
 `ParallelComputationHub`。FoldPlan 只组织已经成立的 per-fold children，不执行 split、没有
 Result / checkpoint，也不被 children 反向依赖。
 
-跨 fold Metric 由 binder 先解析为明确的 per-fold QueryView ComputationIDs；Metric 不直接认识
+跨 fold Metric 由 binder 先解析为明确的 per-fold GraphView ComputationIDs；Metric 不直接认识
 FoldPlan。
 
 ## GraphViewSnapshot / GraphViewDelta
@@ -587,18 +625,20 @@ metadata
 Counts、samples、tables 和 reports 都是 AuditFact projection，不是第二事实来源。完整决定见
 [ADR-021](adr/021-audit-fact-ledger-and-projection-boundary.md)。
 
-## AuditView API
+## AuditQuery
 
 **状态：Accepted capability boundary；完整 API 未实现。**
 
 读取 AuditLedger facts、必要 run metadata 与 provenance 的只读查询框架。它与 graph-facing View
-可以共享 Selector、组合与 backend mechanics，但查询对象和解释仍由 biology-aware 决定。
+可以共享 Selector 编译、组合与 backend mechanics，但查询对象和解释仍由 biology-aware 决定。
+AuditQuery 可以按具体 identity 追问 record 命运；Audit facts 不要求 endpoint closure，也不产生
+Query Scope Transition。
 
-## AuditViewRecipe / AuditProjection
+## Audit query recipe / AuditProjection
 
 **状态：Deferred convenience definitions。**
 
-- `AuditViewRecipe`：可保存、复用和覆盖的 Audit 查询定义；
+- 可保存、复用和覆盖的 Audit 查询定义；最终对象名延后；
 - `AuditProjection`：Recipe / query 执行后的 counts、tables、samples 或 report blocks。
 
 Recipe 与 Projection 都不保存新的事实，也不进入 data-changing mainline。
@@ -607,7 +647,7 @@ Recipe 与 Projection 都不保存新的事实，也不进入 data-changing main
 
 **状态：Accepted。**
 
-以 QueryViews 与 Metrics 为主体，最终停在 observation results 的只读 workflow。Diagnostics 可以
+以 GraphViews 与 Metrics 为主体，最终停在 observation results 的只读 workflow。Diagnostics 可以
 组织 MetricResults、warnings、tables、plots 和 drill-down，但不推进 Sequential Hub，也不追加
 data-change `AuditFact`。
 
@@ -618,20 +658,30 @@ data-change `AuditFact`。
 
 **状态：Accepted。**
 
-可复用的只读计算机械能力。Graph / task Metric 从已完成 biology -> canonical graph 编译的 nodes /
-edges 开始，通过 bound QueryViews 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge
-层级间自行切换。
+对 `MetricFormula -> MetricComputation -> MetricResult` 对象族的口语总称。Graph / task Metric
+从已完成 biology -> canonical graph 编译的 nodes / edges 开始，通过 bound GraphViews 与匿名
+局部集合 producers 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行
+切换。
 
 同一 MetricDefinition 既可以用于 terminal Diagnostics，也可以被 Component 作为 policy evidence
 消费；不建立两套 Metric 系统。
 
-## MetricDefinition / MetricComputation
+## MetricFormula / MetricDefinition / MetricComputation
 
 **状态：Accepted conceptual contract；具体 API 未固定。**
 
-MetricDefinition 声明所需 GraphViewDefinitions / SubjectSelectors、reference-View-bound 图结构
-条件、公式参数和行为版本。Binder 先生成 bound QueryView Computations；MetricComputation 只依赖
-这些 QueryView ComputationIDs、显式参数和必要的上游 MetricComputationIDs。
+`MetricFormula` 是只读统计 Computation 的语义 Action。它隐式读取 bound GraphView 的完整
+entity / relation / graph universe，声明必要的匿名局部集合变量、计算规则、主体覆盖义务、空集 /
+未定义行为、显式参数与行为版本，并可以调用机械 GraphOperators。
+
+Formula 不使用 Selector，也不认识具体主体 identity、type、category、source 或 backend identity。
+匿名 EntitySet / RelationSet / local subgraph 由独立 query 或 producer 产生，并以 producer
+ComputationID 作为 Data dependency。Factory 只检查抽象类型、连接 producer IDs 和规范化参数；
+不执行 Data、不枚举成员，也不根据实际空集改写 plan。
+
+`MetricDefinition` 暂时表示 Formula 与这些有类型 Data slots 形成的不可变声明 / plan；最终名称
+和对象边界继续延后。`MetricComputation` 依赖实际 GraphViewComputationIDs、匿名集合 producer
+IDs、显式参数、行为条件和必要的上游 MetricComputationIDs。
 
 Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 storage backend。
 
@@ -639,8 +689,12 @@ Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 
 
 **状态：Accepted。**
 
-绑定实际输入 Views、公式、参数、typed subject kind 和 identity space 的只读计算产物。它可以
-保存或引用 node-level / edge-level values 与不可变 member set，支持下钻和组合。
+绑定实际 GraphViews、匿名局部集合、公式、参数、typed subject kind 和 identity space 的只读
+计算产物。它可以保存或引用 node-level / edge-level values、完整 member sets、partitions 与
+明确的 zero / undefined / not-applicable disposition，支持下钻和组合。
+
+每个评价主体都必须获得值、分类、membership、零值或带原因的未定义 / 不适用结果。Summary、
+table、plot、sample 和 report 都是该丰富结果的薄 projection，不能为了默认展示裁剪基底证据。
 
 下游依赖 producer MetricComputationID，而不是 Result。跨 identity spaces 比较必须通过 canonical
 identity 映射；Metric 内部 group ID 只在本次 run 内稳定。

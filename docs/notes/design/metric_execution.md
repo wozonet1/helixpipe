@@ -3,7 +3,7 @@
 > 状态：延后的实现设计线索，不是 ADR，也不是当前 Metric API、backend protocol 或结果 schema
 > 契约。
 >
-> 更新时间：2026-07-18。
+> 更新时间：2026-07-19。
 >
 > 本文件从已退役的 `graph_view_design_working_notes.md` 中保留尚未被正式文档接管、但未来设计
 > Metric 执行层时仍可能有用的内容。当前科研指标设计应先读
@@ -14,41 +14,47 @@
 
 本文件不重复论证以下结论：
 
-- Metric 只通过已绑定 QueryView Computations 读取 canonical graph nodes / edges；
-- MetricDefinition 声明所需 View rules、显式参数和上游 Metric 依赖，MetricComputation 依赖
-  已绑定 QueryView ComputationIDs；
+- MetricFormula 隐式读取已绑定 GraphView 的完整 canonical entity / relation / graph universe；
+- 匿名局部集合由独立 query / producer 产生，MetricComputation 依赖已绑定
+  GraphViewComputationIDs 与局部集合 producer IDs；
 - MetricResult 由 producer MetricComputationID 索引，Result 不进入逻辑依赖 DAG；
-- MetricResult 可以保存或引用主体级值与 member set，并绑定实际输入 View、typed subject kind
-  和 identity space；
-- QueryView、Metric 和终止于观察结果的 Diagnostics 保持只读；只有 owning Component /
+- MetricResult 可以保存或引用主体级值、完整 member sets 与 partitions，并绑定实际输入
+  GraphViews、typed subject kind 和 identity space；
+- GraphView、Metric 和终止于观察结果的 Diagnostics 保持只读；只有 owning Component /
   Pipeline 能推进主干；
+- Audit 使用 AuditQuery，不与 GraphView 共享领域对象名；
 - HelixPipe 拥有实验身份、范围、可见性、来源和结果解释契约，成熟后端拥有查询优化和机械
   图算法。
 
-这些边界当前由 ADR-019、ADR-020、glossary、decision map 和 design principles 共同表达。
+这些边界当前由 ADR-019、ADR-020、ADR-024、glossary、decision map 和 design principles
+共同表达。
 如本文件与正式文档冲突，以正式文档为准。
 
-## 2. Formula-facing facade 的待实现方向
+## 2. Formula、factory 与 executor 的当前边界
 
-用户编写的 MetricDefinition 应尽量接近纯公式或不可变表达式构造，不直接消费
-`InteractionStore`、DataFrame、数据库连接、文件或 pipeline 内部状态。框架可以在 QueryView
-executor 与 metric formula 之间提供只读 facade，使公式操作抽象 graph / subject expressions，
-而不解释 AuthID、LogicID、edge ID 或具体 backend identity。
+`MetricFormula` 是怎样计算统计证据的不可变语义 Action。它不直接消费 `InteractionStore`、
+DataFrame、数据库连接、文件或 pipeline 内部状态，也不解释具体主体或 backend identity。
 
-旧工作记录保留下来的候选能力包括：
+Formula 天然可以读取 bound GraphView 的完整 entity、relation 与 graph universe。只有当科研问题
+需要局部集合相对于完整总体的性质时，才声明匿名 EntitySet、RelationSet 或 local subgraph
+变量。Formula 内部不使用 Selector；type、category、source、task role 与其他局部集合先由公式
+外部的 identity-neutral query / producer 确定。
 
-- select、group、aggregate 和 compare；
-- 调用注册的 GraphOperator，并以 GraphPredicate 继续选择；
-- 使用显式 seed 对中间 SubjectSet 采样；
-- 查询 node type、edge type、source、provenance 和 task properties 等注册属性；
-- 把中间 SubjectSet、主体级值或 member set 标记为 MetricResult evidence。
+匿名局部集合以 producer ComputationID 作为 MetricComputation 的 Data dependency。Factory 只
+负责抽象类型检查、producer wiring、参数规范化和 capability requirement 检查；不执行 View、
+枚举实际成员、检查空集或根据 payload 改写 formula / plan。执行器解析实际集合后，按 Formula
+已经声明的 empty、zero、undefined 与 not-applicable 行为产生结果。
 
-这些能力只表示未来 API 需要覆盖的科研表达范围，不固定 facade、SubjectSet、expression node、
-GraphOperator 或 GraphPredicate 的最终类名与调用语法。
+Formula 可以调用注册的 GraphOperator，从完整 GraphView 与已经绑定的局部集合推导邻域、端点、
+连通分量、路径或其他局部集合。GraphOperator 不拥有 Selector、identity、type 或 source 选择
+逻辑；这些仍在公式外部。
 
-MetricDefinition 不应根据某个具体 AuthID、LogicID 或 edge ID 编写数据对象专用分支。若科研
-问题围绕指定实体，调用方应先通过 identity-aware QueryView 构造 anchor subjects，再把已绑定
-的抽象主体输入 MetricComputation。用户可读身份由框架在结果 projection 和下钻时恢复。
+若科研问题围绕指定实体，调用方必须先在 Metric 系统外解析具体 identity，并产生匿名集合
+producer。Formula、metric-facing query 和 factory 都不能根据具体主体 identity 选择或特化主体；
+用户可读身份只在结果 projection 和下钻时恢复。
+
+最终 facade、Factory、MetricDefinition、anonymous set query、expression node、GraphOperator
+和 GraphPredicate 的类名、调用语法与规范化计划仍未决定。
 
 ## 3. 统一计算计划不要求单一执行后端
 
@@ -58,9 +64,9 @@ MetricDefinition 不应根据某个具体 AuthID、LogicID 或 edge ID 编写数
 1. `SQL-native`：字段选择、集合运算、join、group 和常见聚合由 table backend 执行；
 2. `hybrid`：可下推部分由 table backend 执行，connected components、neighborhood 或其他
    GraphOperator 由图算法后端执行，再通过隐藏的 canonical identity 对齐；
-3. `materialized pure function`：QueryView 先形成标准不可变输入，再调用用户纯 Python 公式。
+3. `materialized pure function`：GraphView 先形成标准不可变输入，再调用用户纯 Python 公式。
 
-这些形态必须保持相同的 QueryView、MetricComputation 和 MetricResult 可观察语义。HelixPipe
+这些形态必须保持相同的 GraphView、MetricComputation 和 MetricResult 可观察语义。HelixPipe
 负责表达式边界、类型、身份恢复和执行路由；predicate pushdown、join ordering、索引选择、
 数据库缓存和成熟图算法实现仍交给具体后端。
 
@@ -77,12 +83,12 @@ projection，而不是各自维护一套 metric-specific 事实或重新执行�
 定位：
 
 - producer MetricComputationID；
-- 实际输入 QueryView ComputationIDs；
+- 实际输入 GraphView ComputationIDs 与匿名集合 producer IDs；
 - typed subject kind；
 - result group、member condition 或其他结果内坐标。
 
 具体字段和编码尚未决定。客户端只应把 evidence reference 交回统一查询入口；后端据此读取
-MetricResult 的主体级索引，按需返回分页 node / edge members、局部 QueryView、属性、
+MetricResult 的主体级索引，按需返回分页 node / edge members、局部成员集合、属性、
 provenance 或下一层 reference。客户端不得重新计算 component membership、metric formula 或
 graph semantics。
 
@@ -91,7 +97,7 @@ graph semantics。
 ```text
 Metric summary / group
   -> MetricResult node / edge members
-  -> local QueryView
+  -> local graph / subject query
   -> canonical node / edge detail
   -> provenance
   -> source records and Audit evidence
@@ -107,7 +113,7 @@ Metric summary / group
 - node / edge result、member set 和 evidence reference 的最终 schema；
 - eager materialization、lazy replay、缓存、分页和 dump 格式；
 - summary、table、plot-ready projection 与客户端查询协议；
-- AuthID projection、edge identity 和跨 identity space 对齐的物理实现；
+- 用户可读 identity projection、edge identity 和跨 identity space 对齐的物理实现；
 - task target、negative sample 和 visibility 在统一查询中的最终字段；
 - Web、Notebook、CLI、MCP 和可视化消费者的具体接口。
 

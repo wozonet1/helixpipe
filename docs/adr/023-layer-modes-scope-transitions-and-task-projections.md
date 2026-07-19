@@ -1,6 +1,7 @@
 ### **ADR-023: LayerMode、下游图范围转变与任务投影**
 
-**状态：** 已接受 (Accepted)
+**状态：** 部分由 ADR-024 取代并补充
+（Partially superseded and amended by ADR-024）
 
 **决策形成日期：** 2026-07-18
 
@@ -20,6 +21,17 @@
   fold-specific augmentation 与 frozen membership 单向性继续有效；其中旧称
   `Scope Relation` 的主干范围概念在本文命名为 `Committed Scope Transition`，并补充只读的
   `Query Scope Transition`。
+
+**后续取代与补充：**
+[ADR-024](024-graph-view-metric-formula-and-audit-query-boundary.md) 保留本文的 LayerMode、共同
+assignment、usage role、ScopeState、Query / Committed Scope Transition、committed model-input
+graph 与持续 diagnostics 义务；取代只返回 target relations 或普通主体集合的命名结果也属于
+GraphView / QueryView 的回答。当前 GraphView 只表示端点闭合的完整图总体；train / validation /
+test targets 与 negative samples 保持为命名 RelationSet 或其他 query results。
+
+ADR-024 同时补充本文对 Scope Transition 的推导：Data World Derivation 形成、改变或派生具体
+数据内容；Scope Transition 只在已经有效的 canonical members 中表达实验总体的保持或收紧，
+不重新裁决 fact 是否成立，也不把未选成员写成 drop AuditFact。以下正文保留当时决定。
 
 #### **背景 (Context)**
 

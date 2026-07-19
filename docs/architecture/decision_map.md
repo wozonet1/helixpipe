@@ -18,7 +18,7 @@
 
 - **Decision:** HelixPipe 的核心不是提出一个更强模型，而是编译、审计和解释 DTI benchmark 所用的数据图、fold view、provenance 和 protocol 条件。
 - **Owned by:** `docs/research_positioning.md`, `docs/adr/015-data-centric-graph-view-semantics.md`
-- **Why it matters:** baseline、exporter、diagnostics 和 view API 都应围绕数据对象和实验协议，而不是围绕某个模型训练入口。
+- **Why it matters:** baseline、exporter、diagnostics 和 query APIs 都应围绕数据对象和实验协议，而不是围绕某个模型训练入口。
 - **Status:** accepted
 
 ### D02. Baseline repo 是薄消费者，HelixPipe 拥有 split / leakage / provenance
@@ -46,7 +46,7 @@
 
 - **Decision:** 重要语义边界先由 governing awareness、原生对象和用户问题推导。Biology-aware 保护事实成立性，experiment-aware 保护实验有效性，graph-aware 在 canonical graph 之后持续提供图条件证据，computation-aware 横切固定声明、计算与结果分层。
 - **Owned by:** `docs/architecture/awareness_model.md`, `docs/glossary.md`, `docs/architecture/design_principles.md`
-- **Why it matters:** 让 Audit、QueryView、Metric、Scope、Computation identity 和 Result 边界能够从统一认识方法重新推导，而不是只保存局部结论或按后端方便性设计。
+- **Why it matters:** 让 AuditQuery、GraphView、Metric、Scope、Computation identity 和 Result 边界能够从统一认识方法重新推导，而不是只保存局部结论或按后端方便性设计。
 - **Status:** accepted
 
 ### D06. AuditLedger / AuditFact 是当前审计主轴
@@ -56,18 +56,18 @@
 - **Why it matters:** 迁移窗口内不为旧 summary API 保留兼容壳，避免审计模型继续双轨；overview/counts/samples 应由 ledger query / projection 生成。
 - **Status:** accepted
 
-### D06a. `AuditFact` 是未来 audit-view 的细颗粒度事实底座
+### D06a. `AuditFact` 是未来 AuditQuery 的细颗粒度事实底座
 
-- **Decision:** View API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；counts / samples / overview 是 projection，不承担事实层职责。`DropEvent` 已删除，不再作为中间事件模型保留。
+- **Decision:** AuditQuery API 应以 component-authored `AuditFact` / evidence layer 作为可查询事实底座；counts / samples / overview 是 projection，不承担事实层职责。`DropEvent` 已删除，不再作为中间事件模型保留。
 - **Owned by:** `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 保持底层事实丰富、中层 summary 薄、上层查询自由度由框架 view API 提供，避免每个 step / pipeline 发明不可迁移的厚重中层结构。
+- **Why it matters:** 保持底层事实丰富、中层 summary 薄、上层查询自由度由框架 AuditQuery API 提供，避免每个 step / pipeline 发明不可迁移的厚重中层结构。
 - **Status:** accepted; implementation started
 
-### D06b. Summary 是 View API 的 projection，不是流程内事实层
+### D06b. Summary 是 AuditQuery 的 projection，不是流程内事实层
 
-- **Decision:** `AuditLedger` 保存 append-only facts 和 run metadata；summary / count / sample / temporary overview metadata 都是 projection，不作为长期 API。`AuditViewRecipe` 是可保存、可复用、可覆盖的查询定义，但 v0 先推迟 recipe 和 artifact join，优先把 facts 做扎实。
+- **Decision:** `AuditLedger` 保存 append-only facts 和 run metadata；summary / count / sample / temporary overview metadata 都是 projection，不作为长期 API。可保存、可复用、可覆盖的 Audit query recipe 属于延后能力，最终对象名未固定；v0 先推迟 recipe 和 artifact join，优先把 facts 做扎实。
 - **Owned by:** `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/glossary.md`, `docs/architecture/design_principles.md`
-- **Why it matters:** Pipeline / step / component 应专注于产生领域数据、artifacts 和 `AuditFact`；用户自由度最终来自框架级 view / projection，而不是每个流程单元自己发明厚重 summary schema。
+- **Why it matters:** Pipeline / step / component 应专注于产生领域数据、artifacts 和 `AuditFact`；用户自由度最终来自框架级 AuditQuery / projection，而不是每个流程单元自己发明厚重 summary schema。
 - **Status:** accepted; implementation started
 
 ### D07. Step warnings 只兜底编排 / dispatch / contract 异常
@@ -92,7 +92,7 @@
   成立后以 parallel hub 组织它们，不是该动作的反向输入。当前 partition、label split、background
   leakage filtering 链条属于待迁移实现，不再是未来固定 component 边界。
 - **Owned by:** `docs/adr/014-protocol-aware-fold-view-and-leakage-audit.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
-- **Why it matters:** split assignment、命名 role / target Views、background leakage 和 evaluation scope 都应可解释，并且不能污染 physical facts。
+- **Why it matters:** split assignment、命名 role / target sets、background leakage 和 evaluation scope 都应可解释，并且不能污染 physical facts。
 - **Status:** accepted
 
 ### D10. PhysicalGraph 是 record-grounded factual base，不是最终训练图
@@ -127,7 +127,7 @@
 
 - **Decision:** `AuditFact` 使用 `context + subject_selector + event + metadata`；subject 直接复用 `EntitySelector | RelationSelector`，不另建 wrapper。Selector 使用生物学或数据原生身份，event code 默认保持 component-local。
 - **Owned by:** `docs/glossary.md`, `docs/adr/021-audit-fact-ledger-and-projection-boundary.md`, `docs/adr/016-policy-computation-and-auditable-action-ownership.md`
-- **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；View API 的自由度应来自 context selector、subject selector、event selector 和 projection。
+- **Why it matters:** 避免另起 `AuditSubject` / 全局 event ontology，也避免把细粒度语义继续塞进 summary metadata 或旧 `DropEvent`；AuditQuery API 的自由度应来自 context selector、subject selector、event selector 和 projection。
 - **Status:** accepted; implementation deferred
 
 ### D15. HelixPipe 是 programmable graph experiment compiler + observability plane
@@ -144,11 +144,11 @@
 - **Why it matters:** 让规模控制、增强实验条件、用户选择和科研结论范围保持可解释，同时保证无增强 / 有增强实验共享同一基础研究子图。
 - **Status:** accepted; implementation deferred
 
-### D17. AuditView 与算法 View 共享统一语义查询层
+### D17. AuditQuery 与 GraphView 共享查询机械能力但不共享领域对象
 
-- **Decision:** Audit 与图算法查询共享统一的只读语义 View 核心和 Selector 语言。`GraphViewDefinition` 只保存公式；bound GraphViewComputation 绑定 Data、LayerMode 与 Context 后产生 QueryView，只有 owning Component / Pipeline 能推进主干。
-- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
-- **Why it matters:** 让 HelixPipe 成为 SQL / 表式后端与图实验语义之间的稳定桥梁，同时避免审计视图、算法查询和不同存储后端各自重复实现主体选择、查询与上下文语义。
+- **Decision:** `AuditQuery` 查询 biology-aware record facts，可以按具体 identity 下钻；`GraphView` 只表示 identity-neutral、端点闭合的完整图统计总体。二者共享 Selector / query 编译和 backend mechanics，但不共享领域对象名、合法 identity policy 或 Scope Transition 语义。
+- **Owned by:** `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 保留统一后端查询能力，同时避免把碎片化 AuditFact query 与完整图总体误建模为同一种 View。
 - **Status:** accepted; implementation deferred
 
 ### D18. 新增抽象必须保存实验语义，而不是重做机械能力
@@ -158,18 +158,18 @@
 - **Why it matters:** 防止 core 扩张为通用图算法或数据库框架，同时保留真正承载实验语义的 View、diagnostics、adapter 和 projection 边界。
 - **Status:** accepted
 
-### D19. Graph / task metric 只能通过 View 查询体系看见图
+### D19. MetricFormula 只消费完整 GraphView 与匿名局部集合
 
-- **Decision:** Graph / task Metric 只通过 bound QueryViews 读取 canonical nodes / edges。MetricDefinition 声明查询与公式要求；MetricComputation 只依赖已绑定 QueryView ComputationIDs、显式参数和必要的上游 MetricComputationIDs，不认识 stage、FoldPlan 或储存后端。终止于观察的是 Diagnostics；被 Component 消费时是 policy evidence。
-- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`
-- **Why it matters:** 保证用户显式定义的细粒度 View 与便利模板走同一执行核心，使自定义 metric 保持 graph-aware / task-aware，同时与 pipeline 生命周期和物理存储解耦。
+- **Decision:** MetricFormula 是只读 MetricComputation 的语义 Action，隐式读取 bound GraphView 的完整 entity / relation / graph universe；额外变量只接受独立 producer 提供的匿名局部集合。Formula 与 factory 不使用 Selector 或具体 identity，GraphOperator / backend 只负责机械计算。
+- **Owned by:** `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
+- **Why it matters:** 同一抽象公式可以跨 graph worlds、LayerModes 与 scopes 重放；统计总体选择、数学公式和机械后端不再互相污染。
 - **Status:** accepted; API naming and implementation deferred
 
 ### D20. MetricComputation 可组合，MetricResult 可查询
 
-- **Decision:** MetricResult 可保存主体级计算值和不可变 member set；下游依赖 producer MetricComputationID，而不是 Result。结果绑定实际输入 View、公式、参数、主体类型和 identity space，跨空间比较必须经过 canonical identity 映射。
-- **Owned by:** `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 让 summary、下钻、metric 组合和跨 View 比较共享同一主体级证据，同时保持存储、索引和机械集合运算可以由不同后端实现。
+- **Decision:** MetricResult 保存或引用主体级计算值、完整 member sets、partitions 和明确的 zero / undefined / not-applicable disposition；每个评价主体都必须被处置。下游依赖 producer MetricComputationID，而不是 Result；summary、table、plot 和 report 都是薄 projection。
+- **Owned by:** `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 默认摘要不会裁剪基底证据，用户可以从同一 MetricResult 重新分组、比较和下钻，同时保持存储与机械集合运算可由不同后端实现。
 - **Status:** accepted; API and storage format deferred
 
 ### D21. 派生图对象采用后端无关的 Computation 身份
@@ -216,15 +216,15 @@
 
 ### D27. 数据世界派生、范围转变与 augmentation sibling fork 分层
 
-- **Decision:** Scope Transition 比较同一 FrozenResearchGraph 的 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。LayerMode、negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
-- **Owned by:** `docs/architecture/awareness_model.md`, `docs/glossary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
+- **Decision:** Data World Derivation 由 data-affecting Action / Policy 形成、改变或派生具体数据内容；Scope Transition 只在既有有效 canonical members 中表达实验总体的保持或收紧。Scope 比较同一 FrozenResearchGraph 的 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。LayerMode、negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
+- **Owned by:** `docs/architecture/design_principles.md`, `docs/glossary.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
 - **Why it matters:** 这把数据内容的增加/排除、frozen membership 的保持/收紧、LayerMode、task projection 和 lineage 分叉拆成不同关系；既保留 compile-time invalidity 与正常研究范围选择的区别，也保证 base / augmented 与跨 fold 对比共享同一个 FrozenResearchGraph。
 - **Status:** accepted; concrete pipeline and result schemas deferred
 
-### D28. LayerMode、命名任务 View 与 committed model-input graph 分层
+### D28. LayerMode、命名任务集合与 committed model-input graph 分层
 
-- **Decision:** `LayerMode` 只在具体 GraphViewComputation 绑定时解析为 base relations 加选定 task-independent augmentation relation layers；GraphViewDefinition 保持 mode-independent 公式。Per-fold Pipeline 以共同 assignment 和命名 QueryViews 表达 train / validation / test roles 与 positive targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、LayerMode、scope 或 masking。
-- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`
+- **Decision:** `LayerMode` 只在具体 GraphViewComputation 绑定时解析为 base relations 加选定 task-independent augmentation relation layers；GraphViewDefinition 保持 mode-independent 的闭合图公式。Per-fold Pipeline 以共同 assignment 和命名 EntitySet / RelationSet results 表达 train / validation / test roles 与 targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、LayerMode、scope 或 masking。
+- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
 - **Why it matters:** 避免一个模糊 visibility 对象同时承担 layer permission、查询选择、task role 和模型范围，也防止 exporter 在 diagnostics 之后暗中改变实际训练图。
 - **Status:** accepted; final class / field / API, protocol details and metric formulas deferred
 
