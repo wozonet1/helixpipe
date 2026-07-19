@@ -28,6 +28,8 @@ experiment-aware（面向具体实验条件）的图诊断科研设计。
   [`ADR-023`](adr/023-layer-modes-scope-transitions-and-task-projections.md)
 - GraphView 统计总体、MetricFormula 与 AuditQuery：
   [`ADR-024`](adr/024-graph-view-metric-formula-and-audit-query-boundary.md)
+- Ligand-context committed scopes 与配对图世界：
+  [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
   [`notes/design/graph_diagnostics.md`](notes/design/graph_diagnostics.md)
 - 既有文献与软件证据：
@@ -56,10 +58,15 @@ entity 都属于且只属于一个连通分量，孤立 entity 形成单成员�
 都可查询，最大分量和孤立比例只是默认薄投影。MetricFormula 不使用 Selector 或具体 identity，
 GraphOperator / backend 只负责机械计算。
 
+当前还确认 ligand-context presence 与 augmentation 是正交实验轴。唯一 PhysicalGraph 之后先
+建立 preserving ligand-context 与 narrowing DTI-only committed scopes，每个 branch 再分别建立
+FrozenResearchGraph 和 base / augmented LayerModes；纯 DTI 从头 compilation 用于验证 forked
+DTI-only 的跨编译语义等价。完整决定见 ADR-027。
+
 ## 下一个合理 checkpoint
 
-先完成 ADR-026 及 Author-aware living docs 的小规模审核—修正—提交闭环。随后回到“连通覆盖
-与碎片化”，继续讨论一至三个紧密相关问题：
+先完成 ADR-027 及 ligand-context comparison living docs 的小规模审核—修正—提交闭环。随后回到
+“连通覆盖与碎片化”，继续讨论一至三个紧密相关问题：
 
 - 连通分量采用怎样的方向解释，哪些关系投影可以直接比较；
 - 指标需要哪些对象投影和比较坐标，哪些结果不能直接横向比较；

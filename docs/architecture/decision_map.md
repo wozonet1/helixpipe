@@ -223,8 +223,8 @@
 
 ### D27. 数据世界派生、范围转变与 augmentation sibling fork 分层
 
-- **Decision:** Data World Derivation 由 data-affecting Action / Policy 形成、改变或派生具体数据内容；Scope Transition 只在既有有效 canonical members 中表达实验总体的保持或收紧。Scope 比较同一 FrozenResearchGraph 的 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。LayerMode、negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
-- **Owned by:** `docs/architecture/design_principles.md`, `docs/glossary.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
+- **Decision:** Data World Derivation 由 data-affecting Action / Policy 形成、改变或派生具体数据内容；Scope Transition 只在既有有效 canonical members 中表达实验总体的保持或收紧。Scope 比较共享共同 canonical graph producer 的 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`；它既可用于 PhysicalGraph 之后的配对 experiment population，也可用于 FrozenResearchGraph 之后的 research / task scope。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。LayerMode、negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
+- **Owned by:** `docs/architecture/design_principles.md`, `docs/glossary.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`
 - **Why it matters:** 这把数据内容的增加/排除、frozen membership 的保持/收紧、LayerMode、task projection 和 lineage 分叉拆成不同关系；既保留 compile-time invalidity 与正常研究范围选择的区别，也保证 base / augmented 与跨 fold 对比共享同一个 FrozenResearchGraph。
 - **Status:** accepted; concrete pipeline and result schemas deferred
 
@@ -234,6 +234,13 @@
 - **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
 - **Why it matters:** 避免一个模糊 visibility 对象同时承担 layer permission、查询选择、task role 和模型范围，也防止 exporter 在 diagnostics 之后暗中改变实际训练图。
 - **Status:** accepted; final class / field / API, protocol details and metric formulas deferred
+
+### D29. Ligand-context 与 augmentation 形成配对正交图世界
+
+- **Decision:** 同一次 DTI + ligand compilation 只形成一个权威 PhysicalGraph；其后由 bound GraphViews 与 owning Pipeline 建立 preserving ligand-context branch 和 narrowing DTI-only committed branch。DTI-only 排除 ligand-only entities 与失去端点闭合的 relations，同时保留 dual-role drug entities。两个 branches 共享核心 DTI population、target assignment 与预先绑定且不可回写的比较 Policy，再各自建立 FrozenResearchGraph 与 base / augmented LayerModes。纯 DTI 从头 compilation 是 forked DTI-only 的跨编译语义等价 control，允许非行为性的额外 provenance，但核心 entities / relations 必须一一对应。
+- **Owned by:** `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/glossary.md`, `docs/notes/design/graph_diagnostics.md`
+- **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互能够在共同 compilation、明确 delta 和可验证等价坐标上解释，同时避免把实验范围选择误写成第二份 PhysicalGraph truth。
+- **Status:** accepted; concrete policy, comparison and execution APIs deferred
 
 ## Maintenance Rule
 

@@ -154,6 +154,26 @@ graph scope 都必须在 model / export 消费前完成适用 graph-aware diagno
 Computation identity 完全相同，可以复用已有 MetricResult；若某项 Metric 不适用，应记录 skip
 reason，而不是静默省略整个 diagnostics boundary。
 
+### 3.4 Ligand-context 与 augmentation 的配对比较
+
+当前 DTI reference experiment 还需要把 ligand context presence 与 augmentation 分成正交坐标。
+完整规则由 [ADR-027](../../adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
+拥有：同一次共同 compilation 只产生一个 PhysicalGraph；其后由 bound GraphViews 形成 preserving
+ligand-context scope 与 narrowing DTI-only scope，再由 owning Pipeline commit 为后续 sibling
+graph worlds。每个 branch 分别建立自己的 FrozenResearchGraph，并在 branch 内比较 base /
+augmented LayerModes。
+
+DTI-only branch 排除 ligand-only entities 与失去端点闭合的 relations，同时保留具有 drug 身份的
+dual-role entities。两个 branches 必须共享核心 DTI population、target assignment 与其他比较
+条件；运行期间不能根据 Metric、delta 或模型结果回写已经绑定的比较 Policy，也不能在 DTI-only
+后续计算中重新引入被排除的 ligand context。
+
+除了同一 PhysicalGraph 内的精确 projection / delta，纯 DTI 数据从头 compilation 还作为更严格的
+cross-compilation control。它与 forked DTI-only 允许有额外的非行为性 type/source provenance
+差异，但核心 entities / relations 必须能够一一对应。相关 Metrics 只观察各 bound GraphViews 的
+匿名形式结构；ligand / drug / source 选择与等价判断属于 experiment-aware comparison coordinate，
+不进入通用 MetricFormula。
+
 ## 4. 当前优先级
 
 ### 第一优先：候选选择与内部 augmentation 条件

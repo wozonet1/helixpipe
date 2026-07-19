@@ -379,7 +379,7 @@ GraphView、Metric 和 terminal Diagnostics 只读，不自行产生 Data World 
 
 **状态：Accepted conceptual state；具体存储形式未固定。**
 
-同一 FrozenResearchGraph 上某个 research / task scope 的 frozen membership：
+同一可比较 canonical graph lineage 上某个 research / task scope 的 membership：
 
 ```text
 entity_members + canonical_base_relation_members
@@ -388,11 +388,15 @@ entity_members + canonical_base_relation_members
 保留的每条 base relation 的两端必须仍属于 entity members。ScopeState 不包含 augmentation
 relations、negative samples、derived labels、role assignments 或临时 View payload。
 
+ScopeState 可以在唯一 PhysicalGraph 之后表达配对 experiment population，也可以在
+FrozenResearchGraph 之后表达 research / task scope。比较双方必须共享能够容纳全部待比较
+canonical members 的共同上游 producer；不能跨无映射的事实世界只凭数量比较。
+
 ## Scope Transition / 范围转变
 
 **状态：Accepted。**
 
-比较同一 FrozenResearchGraph 的上游与下游 ScopeState：
+比较同一 canonical graph lineage 的上游与下游 ScopeState：
 
 - `preserving`：entity 与 base-relation members 都相等；
 - `narrowing`：两者都不扩大，并且至少一项变小。
@@ -412,6 +416,8 @@ Scope Transition 表达的是已经成立的 canonical members 怎样按来源�
   Query Scope Transition 与 Committed Scope Transition；
 - [ADR-024](adr/024-graph-view-metric-formula-and-audit-query-boundary.md) 进一步澄清 Scope
   Transition 只改变既有有效 facts 的实验总体，不属于 Data World Derivation 或 record fate。
+- [ADR-027](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md) 将 Scope Transition
+  应用于 PhysicalGraph 之后、candidate / freeze 之前的配对 experiment population。
 
 ## Query Scope Transition / 查询范围转变
 
@@ -437,10 +443,12 @@ PhysicalGraph 之后，每个新的 graph world 或 Committed Scope Transition �
 
 **状态：Accepted。**
 
-多个可比较 lineages 引用共同 producer 的依赖关系。Fork 不执行、无 Result；一个 sibling 可以
-继续引用 base producer，另一个通过 Data World Derivation 产生 delta / derived layers。
+多个可比较 lineages 引用共同 producer 的依赖关系。Fork 不执行、无 Result；siblings 可以从同一
+producer 建立 preserving / narrowing committed scopes，也可以让一个 sibling 继续引用 base
+producer、另一个通过 Data World Derivation 产生 delta / derived layers。
 
-Augmentation 是典型 sibling fork，而不是原地扩张当前 scope。
+Ligand-context experiment scopes 与 augmentation 都可以形成 sibling fork，但二者是正交关系：
+前者改变 canonical entity / base-relation scope，后者产生 derived layers 并由 LayerMode 决定读取。
 
 ## LayerMode / 关系层模式
 
@@ -478,6 +486,10 @@ Biology-aware compilation 完成后形成的 record-grounded canonical fact grap
 
 进入 finalized PhysicalGraph 的 node / edge 不应在后续被重新判定为 biological invalid。孤立、
 稀疏、hub 或模型不适配等 graph-aware 条件只影响下游研究 / 任务范围，不回写事实有效性。
+
+同一次共同 compilation 只形成一个保存全部有效 canonical facts 的 PhysicalGraph 事实权威。
+实验可以通过 bound GraphView 与 owning Pipeline 从它建立 preserving / narrowing sibling
+committed scopes；故意不使用某类有效 facts 不产生第二套 PhysicalGraph truth。
 
 ## Research Subgraph / 研究子图
 

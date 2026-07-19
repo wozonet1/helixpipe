@@ -1,7 +1,7 @@
 ### **ADR-023: LayerMode、下游图范围转变与任务投影**
 
-**状态：** 部分由 ADR-024 取代并补充
-（Partially superseded and amended by ADR-024）
+**状态：** 部分由 ADR-024 取代并补充；由 ADR-027 补充
+（Partially superseded and amended by ADR-024; amended by ADR-027）
 
 **决策形成日期：** 2026-07-18
 
@@ -32,6 +32,12 @@ test targets 与 negative samples 保持为命名 RelationSet 或其他 query re
 ADR-024 同时补充本文对 Scope Transition 的推导：Data World Derivation 形成、改变或派生具体
 数据内容；Scope Transition 只在已经有效的 canonical members 中表达实验总体的保持或收紧，
 不重新裁决 fact 是否成立，也不把未选成员写成 drop AuditFact。以下正文保留当时决定。
+
+**后续补充：** [ADR-027](027-ligand-context-committed-scope-and-paired-graph-worlds.md) 将本文的
+Query / Committed Scope Transition 应用于 PhysicalGraph 之后、candidate / freeze 之前的配对
+实验总体：同一 PhysicalGraph 可以产生 preserving ligand-context branch 与 narrowing DTI-only
+branch；每个 branch 再分别建立自己的 FrozenResearchGraph 与 LayerModes。本文正文保留当时以
+同一 FrozenResearchGraph 为主要对象的表述。
 
 #### **背景 (Context)**
 

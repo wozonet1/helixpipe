@@ -1,6 +1,6 @@
 ### **ADR-024: 确立 GraphView 统计总体、MetricFormula 与 AuditQuery 边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-027 补充 (Accepted; amended by ADR-027)
 
 **决策形成日期：** 2026-07-19
 
@@ -25,6 +25,11 @@
 - 保留 ADR-019 / ADR-020 的 Definition -> bound Computation -> Result、producer
   ComputationID 依赖与只读 query 边界，也保留 ADR-023 的 LayerMode、Query / Committed Scope
   Transition 和持续 diagnostics 义务。
+
+**后续补充：** [ADR-027](027-ligand-context-committed-scope-and-paired-graph-worlds.md) 保留本文的
+GraphView、MetricFormula、Data World Derivation 与 Scope Transition 分层；进一步确认同一
+PhysicalGraph 上的 bound GraphViews 可以形成配对 experiment scopes，再由 owning Pipeline
+commit 为后续 candidate / freeze / augmentation 的 sibling branches。
 
 #### **背景 (Context)**
 
