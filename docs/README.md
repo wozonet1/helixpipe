@@ -54,3 +54,19 @@ living docs（持续维护的当前文档）和仍有效的最新 ADR 共同表�
 2. 已退出活跃工作的过程由 git 历史保存，不在当前导航中保留重复快照。
 3. 如果发现术语冲突，优先更新 `glossary.md`；如果当前架构边界变化，更新 owning living doc；如果这项变化改变了已接受的决定，新增 ADR 并标记旧 ADR 的状态，不重写旧 ADR 正文。
 4. 如果同一条设计动机跨多个 ADR 反复出现，优先沉淀到 `architecture/design_principles.md`，再从具体 ADR 指回该原则。
+
+## 文档同步节奏
+
+一次设计记录默认只完成最小权威闭环：保存完整决定的 ADR 或 owning living doc、被取代 ADR
+顶部的状态 / 指针、`architecture/decision_map.md` 的短索引，以及仍在直接依赖该决定的活跃设计
+记录。核心术语含义改变时，还应同步 `glossary.md`，或至少留下明确的 supersession 指针。
+
+Glossary 保存当前定义。具有 ADR 决定历史的简单术语只需指向 owning ADR；经过多个 ADR 实质
+演进的核心概念还应保存最小 decision lineage，按时间顺序列出引入、正式定义、修订、取代或
+显著强化语义的里程碑，不收集普通提及。相邻的新旧 ADR 应通过 amended / superseded 指针双向
+可达；Decision Map 只索引当前 owner 与主要决定链，不复制完整历史。
+
+次要叙述性文档可以暂时落后，但不得静默保留与最新决定相反的当前答案。全局措辞同步留到根
+抽象整体稳定、即将进入 API / 实现、准备重要 milestone，或明确开展一致性审查时集中完成。
+ADR 的历史正文可以保留旧模型；当前权威文档之间不能在 Computation identity、Scope、Audit
+ownership、leakage 或 exporter 输入边界上长期并存冲突答案。

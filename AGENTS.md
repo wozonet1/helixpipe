@@ -181,6 +181,34 @@ OMX operating manuals into this file.
   2. 修改了哪些文件；
   3. 哪些内容仍然只是讨论、没有写入；
   4. 一份规模较小、便于当场审核的 diff。
+- 每次记录默认只完成“最小权威闭环”，不要自动把一次局部决定传播成全局措辞整理。最小闭环
+  包括：承载完整决定的 ADR 或 owning living doc、被取代 ADR 顶部的状态 / 指针、
+  `docs/architecture/decision_map.md` 的短索引，以及当前仍在直接依赖该结论的活跃设计记录。
+  核心术语含义发生变化时，同一 checkpoint 还应更新 `docs/glossary.md`，或至少在那里留下明确的
+  supersession 指针。
+- 按内容所有权选择记录目标，不要仅因为某个文件刚被打开就把决定写进去：
+  - 当前术语定义写入 `docs/glossary.md`；
+  - 跨多个决定长期成立的规则写入 `docs/architecture/design_principles.md`；
+  - 改变已接受问题答案的决定新建 ADR，并在被直接改变的旧 ADR 顶部标记 amended /
+    partially superseded / superseded；
+  - 当前决定的位置与 owner 写入 `docs/architecture/decision_map.md`；
+  - 尚未稳定的探索留在 `docs/notes/design/`；
+  - 当前主线与下一 checkpoint 才写入 `docs/current_focus.md`。
+- 具有 ADR 决定历史的核心概念必须保持可双向追溯，但不要建立所有 ADR 之间的全连接引用：
+  - 新 ADR 明确链接它直接补充、修订或取代的旧 ADR；
+  - 被直接改变的旧 ADR 顶部反向指向新 ADR；
+  - glossary 保存当前定义；若定义经过多个 ADR 实质演进，再按时间顺序列出最小 decision
+    lineage，只包含引入、正式定义、修订、取代或显著强化语义的里程碑，不收集普通提及；
+  - Decision Map 指向当前 owning living docs 与主要决定链，不复制完整历史；
+  - 记录结束前检查是否仍有两个当前权威文档给出冲突答案。
+- 允许次要叙述性文档暂时落后，但这种脱节必须显式、可定位且有收敛点：旧文档不得继续以当前
+  权威答案的姿态给出相反结论；应通过状态、指针或历史说明表明最新决定在哪里。不得让
+  Computation identity、Scope、Audit ownership、leakage 或 exporter 输入边界在两个当前权威
+  文档中同时保留冲突答案。
+- 全局一致性同步只在收敛点进行，例如一个根抽象整体稳定、即将从语义进入 API / 实现、准备
+  重要 milestone / merge，旧术语已经持续误导后续工作，或维护者明确要求全局一致性审查。
+  此时再集中同步 awareness model、design principles、次要 working notes 和延后实现笔记；
+  不把这种全局整理附加到每一次普通“记录一下”。
 - 维护者当场审核后，立即修正发现的问题。维护者明确确认当前记录无误后，应先用一个范围
   清楚的 commit 完成该次 design checkpoint，再进入下一组设计问题。一个 commit 应尽量对应
   一个设计根问题，避免在长时间讨论后一次回填大量文档。
