@@ -81,6 +81,9 @@ analysis_outputs
 # Un-ignore all .md files inside the docs/ directory
 !docs/**/*.md
 
+# Track repo-local Codex Skill instructions
+!.agents/skills/**/SKILL.md
+
 # Un-ignore all .png files inside the docs/assets/ directory
 !docs/assets/*.png
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "HelixPipe Graph Diagnostics"
+  short_description: "用于研究子图选择、增强检查与 fold 验证的图诊断科研设计"
+  default_prompt: "Use $helixpipe-graph-diagnostics to restore the current HelixPipe diagnostics context and continue the active scientific question."
