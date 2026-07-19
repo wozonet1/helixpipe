@@ -96,6 +96,13 @@ OMX operating manuals into this file.
   相关的判断、问题和建议，保持结构清楚、篇幅适中，不必机械地逐点等待确认。只有上述会明显
   改变设计结论的关键歧义，才触发暂停和澄清；不要把澄清规则误用成过度谨慎。
 - Prefer small, reviewable changes. Avoid unrelated directory churn.
+- Treat primary-maintainer complexity as a real architecture constraint. A
+  future-compatible semantic boundary does not authorize implementing every
+  future capability now. After a root abstraction converges, prefer the nearest
+  end-to-end vertical slice and implementation evidence. Add another core
+  abstraction only when it protects an established invariant or decisive
+  counterexample, removes a repeated boundary failure, or is required by that
+  slice; continue to reuse mature tools for mechanical platform abilities.
 - During the current agile design phase, write new docstrings and local code
   comments in Chinese by default so the maintainer can review intent quickly.
   A later release-polish pass may translate public-facing docs and docstrings
