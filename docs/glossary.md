@@ -103,6 +103,24 @@ Context 或物理载荷。Definition 本身不执行，也没有 Result。
 便利 preset、YAML 或布尔开关必须先规范化为明确 Definition / Policy，不能由各 executor 在运行时
 分别解释。
 
+## Preset / 预设
+
+**状态：Accepted convenience input。**
+
+固定 Component、Pipeline、Definition、Metric pack 或 Projection 已经声明结构后，对其配置自由度
+进行便利赋值的 authoring 输入。Preset 主要展开为标量、枚举、阈值、seed、命名 Policy 或命名
+Definition 集合；它不保存 producer ComputationID，不调整内部引用关系，也不创建 Computation
+dependency DAG。
+
+Computation identity 依赖 preset 展开后的最小相关规范化语义，不依赖 preset 名称、版本、路径
+或 AI 辅助来源。后者可以作为 authoring provenance 记录，但记录不等于逻辑依赖。若用户需求需要
+改变结构或依赖，应定义正式 Definition 或 composition object，而不是扩大 preset 的权力。
+
+**决定链：**
+
+- [ADR-026](adr/026-author-aware-public-language-and-extension-boundary.md) 确立 preset 的
+  authoring、依赖和身份边界。
+
 ## Computation / 计算
 
 **状态：Accepted。**
@@ -322,6 +340,8 @@ stage。每种 awareness 必须说明现实动机、原生对象、原生问题�
   数量比例和结构的形式解释；
 - computation-aware 由可复现要求推导，横切地主导 Computation identity、dependency DAG、
   结果等价契约和重放。
+- author-aware 来自用户拥有的外部变化接入框架的现实压力，位于 Experiment 语义动机包含树
+  之外，主导公共编写、规范化、验证和受控扩展边界。
 
 Experiment 的 **动机包含（motivational containment）** 不转移派生 awareness 的
 **语义主导权（semantic authority）**。Supporting、crosscutting 和 surfacing 也不转移语义
@@ -331,6 +351,8 @@ Experiment 的 **动机包含（motivational containment）** 不转移派生 aw
 
 - [ADR-025](adr/025-experiment-rooted-semantic-awareness-and-authority.md) 保存当前根模型与被拒绝
   的旧包含关系；
+- [ADR-026](adr/026-author-aware-public-language-and-extension-boundary.md) 保存 Author-aware
+  的外部根、公共语言与 preset 边界；
 - [`architecture/awareness_model.md`](architecture/awareness_model.md) 维护完整当前定义。
 
 ## Data World Derivation / 数据世界派生

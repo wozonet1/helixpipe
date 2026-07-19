@@ -2,8 +2,9 @@
 
 > 本文件是当前架构的 living document（持续维护的当前文档）。它记录 HelixPipe 如何把现实中的
 > 科研要求映射为持续的架构关注意识（awareness），而不是新增 pipeline stage、class hierarchy
-> 或运行时 API。决定形成与取代历史见
-> [`ADR-025`](../adr/025-experiment-rooted-semantic-awareness-and-authority.md)。
+> 或运行时 API。Experiment 语义树与 Author-aware 外部根的决定历史分别见
+> [`ADR-025`](../adr/025-experiment-rooted-semantic-awareness-and-authority.md) 和
+> [`ADR-026`](../adr/026-author-aware-public-language-and-extension-boundary.md)。
 
 ## 1. Awareness 从现实动机映射为架构关注
 
@@ -46,7 +47,15 @@ HelixPipe 面向的现实目标是帮助用户完成可信、可比较、可复�
 实验便利把无效 record 宣布为有效事实，不能允许关系缺失端点，也不能把不同 Policy 产生的
 Computation 合并。三个派生 awareness 对自己的原生问题保留独立语义主导权。
 
-## 3. 四种语义 awareness
+真实用户接入新数据、方法、规则和输出的压力来自另一条现实根。它形成横切公共编写与扩展边界的
+Author-aware，但不进入 Experiment-aware 的语义动机包含树：
+
+```text
+现实压力：让用户拥有的外部变化进入框架
+└── author-aware
+```
+
+## 3. Experiment 语义树中的四种 awareness
 
 ### 3.1 Experiment-aware 主导实验契约
 
@@ -147,8 +156,8 @@ Data World Derivation 与 Scope Transition 也是该计算本体论的应用：�
 形成或改变具体数据内容；后者在既有有效 canonical members 中改变可见总体。它们不能因为物理
 实现都表现为“看到的数据不同”而被合并。
 
-Definition、Policy 和 MetricFormula 同时也是未来 Authoring / Integration-aware 可能关注的用户
-扩展对象，但 computation-aware 在这里仅主导它们如何进入计算身份、依赖和重放。
+Definition、Policy 和 MetricFormula 同时也是 Author-aware 关注的用户编写对象，但
+computation-aware 在这里仅主导它们如何进入计算身份、依赖和重放。
 
 ## 4. Awareness 之间的五种关系
 
@@ -172,7 +181,8 @@ biology-aware、graph-aware 和 computation-aware，但不取得它们原生问�
 
 一种 concern 可以适用于多个生命周期范围。Computation-aware 从 SourceSnapshot 起横切
 compilation、GraphView、Metric、fold 和 export，但只主导身份、依赖和重放，不解释事实、图
-结构或实验目的。
+结构或实验目的。Author-aware 横切 Processor、Definition、Policy、MetricFormula、preset、
+backend 和 exporter，但只主导公共编写与扩展契约，不解释这些对象的领域语义。
 
 ### 4.5 Surfacing / 显露
 
@@ -202,24 +212,54 @@ Awareness 不是 pipeline stage。生命周期边界只决定哪类原生对象�
 
 同一个对象可以同时受多个 awareness 约束。例如 bound GraphView 的实验角色由 Experiment-aware
 解释，形式总体由 Graph-aware 解释，producer、Definition 和行为条件由 Computation-aware 绑定，
-其 canonical members 则可以沿 provenance 回到 Biology-aware facts。
+公共声明方式由 Author-aware 约束，其 canonical members 则可以沿 provenance 回到
+Biology-aware facts。
 
 出现边界争议时，不问“这个对象只属于哪个 awareness”，而问“当前争议的是它的哪一种性质”。
 
-## 6. Authoring / Integration-aware 的外部边界
+## 6. Author-aware 主导公共编写与受控扩展边界
 
-真实用户需要接入自己的数据、方法和研究设计，这会形成与 Experiment 语义根不同的现实动机。
-一个采用固定数据、固定算法和默认配置的一次性实验，即使没有良好的扩展接口，也可能在语义上
-成立。因此，Authoring / Integration-aware 不放入 Experiment-aware 的语义动机包含树。
+**现实动机：** 真实用户会持续带来框架核心预先不知道的数据源、方法、实验规则和输出。框架
+需要吸收这些由用户拥有的外部变化，而不能要求用户先理解并修改内部编排、依赖图和存储机制。
 
-它可能横切 Processor、Definition、Policy、MetricFormula、preset、backend 和 exporter，关注
-如何通过可注册、声明式、最小且稳定的接口吸收外部变化。本轮只固定这条边界；其正式名称、原生
-问题和完整语义主导权留给独立 checkpoint。
+**原生对象：** Processor、Definition、Policy、MetricFormula、Metric pack、preset、backend、
+exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
+
+**原生问题：**
+
+> 当用户带来新的数据、规则或能力时，最少需要表达什么；框架能够唯一推导什么；这个扩展怎样
+> 在不理解或修改核心内部的情况下成为一等公民？
+
+**语义主导权：** Author-aware 主导 HelixPipe 明确对外提供的编写与扩展语言。它保证受支持
+接口具有清楚、有类型、可组合、可验证且唯一规范化的语义；框架没有明确提供的接口不属于保证
+范围。唯一规范化语义不要求唯一机械执行计划。
+
+同样的工程技术只有在吸收用户拥有的外部变化时才属于 Author-aware。为了内部维护而使用
+dataclass、registry、模块化或关注点分离仍只是一般工程实践。
+
+实验编写者组合已有 Definition、Formula、Policy、Metric pack 和 preset；扩展编写者在有类型
+契约下注册新的 Processor、provider、Capability、operator、backend 或 exporter 原语。二者是
+同一 concern 的不同深度，不形成两套语义系统。
+
+HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。它们各自保留原生类型和责任，
+共享确定性规范化、类型检查、注册发现、结构化错误、可检查 Definition / Action 和统一
+Computation binding。不同学习层级必须规范化为同一真实语义；框架隐藏机械复杂度，不隐藏科研
+选择。
+
+自动推导只产生已声明前提的机械后果，不能补写用户未声明的科研目的、population、Metric
+适用性或科学解释。存在多个合理答案时，必须由用户声明，或显式采用可命名、可检查、可覆盖的
+Policy / preset。
+
+Preset 只填写固定结构已经声明的配置自由度，不保存 producer ComputationID、不改变内部引用、
+不创建 dependency DAG。Computation identity 依赖展开后的最小相关规范化语义；preset 元数据
+最多属于 authoring provenance。完整推导、拒绝路径、渐进接入层级及未来 AI / MCP 适配边界见
+[`ADR-026`](../adr/026-author-aware-public-language-and-extension-boundary.md)。
 
 ## 7. 框架保护的是契约相对的必要条件
 
-四种 awareness 只保护可信实验的部分必要条件，不共同构成“好实验”的充分条件。多数保证都以
-用户或扩展作者完整声明、明确采用并遵守框架契约为前提：
+Experiment 语义树中的四种 awareness 只保护可信实验的部分必要条件，不共同构成“好实验”的
+充分条件。Author-aware 保护这些契约怎样供用户表达与扩展，但也不能把未表达的科研意图变成
+框架保证。多数保证都以用户或扩展作者完整声明、明确采用并遵守框架契约为前提：
 
 | Awareness | 用户 / 扩展作者必须声明或明确采用 | HelixPipe 负责保护 | HelixPipe 不负责判断 |
 | --- | --- | --- | --- |
@@ -227,6 +267,7 @@ Awareness 不是 pipeline stage。生命周期边界只决定哪类原生对象�
 | Biology-aware | 数据源、ontology / mapping、有效性与解析 policy，以及必要领域假设 | 按声明 policy 形成可追溯 canonical facts，保存来源、身份和 record fate evidence | 终极生物学真理、数据源是否充分代表现实 |
 | Graph-aware | 预期 graph population、LayerMode、sampling / augmentation policy、MetricFormula 与比较对象 | 忠实形成匿名形式图，保持总体闭合和主体处置完整，提供数量、比例与结构证据 | 哪种图对研究目的最好、某种结构是否证明现实数据充分 |
 | Computation-aware | 所有行为相关参数、seed、semantic version、非确定性和 backend 等价条件 | 绑定逻辑身份与依赖，按结果等价契约重放、复用和追溯 | 算法、Policy 或 Metric 是否具有科学适用性 |
+| Author-aware | 在受支持公共语言中声明意图、参数或扩展原语，并遵守其契约 | 提供清楚、有类型、可验证、唯一规范化且可检查的表达与错误边界 | 公共接口之外的行为、用户未声明的意图或扩展的科学适用性 |
 
 框架不能从未声明的科研意图、后端隐藏行为或错误的领域假设中自动恢复真实条件。研究问题与成功
 标准、现实数据充分性、Metric / 模型 / 分析方法的科学适用性、是否需要额外验证，以及证据解释
@@ -254,11 +295,11 @@ Awareness 不是 pipeline stage。生命周期边界只决定哪类原生对象�
 只有出现以下证据之一，才重新审查本模型：
 
 - HelixPipe 的主要目标不再是服务可比较、可复现的科研实验；
-- 某类原生问题无法由 Experiment、Biology、Graph、Computation 的语义主导权拆解；
+- 某类原生问题无法由 Experiment、Biology、Graph、Computation、Author 的语义主导权拆解；
 - 图学习后端必须读取领域内容才能定义当前所有形式图诊断，而不能由上游显式生产匿名集合或
   形式属性；
 - 可复现性无法通过完整条件、依赖 DAG 和结果等价契约表达；
-- Authoring / Integration-aware 的后续设计证明它必须进入 Experiment 语义动机包含树。
+- Author-aware 被证明必须进入 Experiment 语义动机包含树。
 
 具体 Audit、GraphView、Metric、Scope、augmentation 和 fold 变化继续由 owning ADR 保存；本文件
 只维护当前 awareness 根模型。

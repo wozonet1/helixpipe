@@ -49,6 +49,13 @@
 - **Why it matters:** 区分 motivational containment、semantic authority、supporting、crosscutting 与 surfacing，避免把 awareness 误写成 pipeline stage、对象唯一 ownership 或 Experiment 的全局覆盖关系。
 - **Status:** accepted
 
+### D05a. Author-aware 主导公共语言与受控扩展边界
+
+- **Decision:** Author-aware 吸收源于框架外部、由用户拥有的变化。HelixPipe 提供一族有类型小型公共语言，并只在明确表达能力内保证唯一规范化语义；自动推导声明的后果，不补写科研前提。Preset 只展开已声明的配置自由度，不保存 producer references 或编排 Computation DAG。
+- **Owned by:** `docs/adr/026-author-aware-public-language-and-extension-boundary.md`, `docs/architecture/awareness_model.md`
+- **Why it matters:** 区分用户接入边界与一般内部模块化，允许渐进降低学习负担，同时避免万能 DSL、便利 preset 或 AI 适配形成第二套语义、依赖和身份系统。
+- **Status:** accepted
+
 ### D06. AuditLedger / AuditFact 是当前审计主轴
 
 - **Decision:** 旧的 `AuditTrail` / `AuditStepSummary` / `AuditComponentSummary` / `DropEvent` / `AuditCollector` 已从实现主线删除。当前实现以 `AuditLedger` 保存 run-level facts，以 `AuditFact` 表达 component-authored record-level evidence；audit context 仍只是坐标 helper。

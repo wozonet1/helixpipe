@@ -1,8 +1,12 @@
 ### **ADR-025: 确立 Experiment 动机根与 Awareness 语义主导权**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-026 补充 (Accepted; amended by ADR-026)
 
 **日期：** 2026-07-19
+
+**后续补充：** 本 ADR 关于 Experiment 语义动机树及四种语义 awareness 的决定继续有效。
+此前暂缓的 Authoring / Integration-aware 根问题现由
+[`ADR-026`](026-author-aware-public-language-and-extension-boundary.md) 定义为 Author-aware。
 
 **Awareness basis：**
 
