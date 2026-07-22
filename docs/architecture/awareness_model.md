@@ -226,8 +226,9 @@ Biology-aware facts。
 **现实动机：** 真实用户会持续带来框架核心预先不知道的数据源、方法、实验规则和输出。框架
 需要吸收这些由用户拥有的外部变化，而不能要求用户先理解并修改内部编排、依赖图和存储机制。
 
-**原生对象：** Processor、Definition、Policy、MetricFormula、RegisteredFormula、Metric pack、
-preset、backend、exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
+**原生对象：** Processor、Definition、Policy、MetricFormula、FormulaDescription、
+RegisteredFormula、DiagnosticPack、preset、backend、exporter 等对象的公共声明、注册、规范化、
+验证、发现和错误契约。
 
 **原生问题：**
 
@@ -241,7 +242,7 @@ preset、backend、exporter 等对象的公共声明、注册、规范化、验�
 同样的工程技术只有在吸收用户拥有的外部变化时才属于 Author-aware。为了内部维护而使用
 dataclass、registry、模块化或关注点分离仍只是一般工程实践。
 
-实验编写者组合已有 Definition、Formula、Policy、Metric pack 和 preset；扩展编写者在有类型
+实验编写者组合已有 Definition、Formula、Policy、DiagnosticPack 和 preset；扩展编写者在有类型
 契约下注册新的 Processor、provider、Capability、operator、backend 或 exporter 原语。二者是
 同一 concern 的不同深度，不形成两套语义系统。
 

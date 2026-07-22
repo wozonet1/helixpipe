@@ -5,10 +5,10 @@
 
 ## 当前阶段
 
-HelixPipe 的 GraphView 统计总体、MetricFormula、MetricComputation、Computation identity、
-Pipeline checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。代表性 diagnostics 已经
-完成语义表达能力速通，当前主线进入 Formula、binding、MetricResult 与 Comparison / Delta 的
-最小 API 语义设计。
+HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
+Pipeline / Pack checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。代表性 diagnostics
+已经完成语义表达能力速通；Formula、binding、MetricResult 与 Pack 的根边界已经收敛，当前主线
+进入 Projection 与 Comparison / Delta 的最小语义设计。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -31,6 +31,8 @@ Pipeline checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。
   [`ADR-024`](adr/024-graph-view-metric-formula-and-audit-query-boundary.md)
 - MetricFormula 抽象计算、RegisteredFormula 与运行时 binding：
   [`ADR-028`](adr/028-metric-formula-registration-and-runtime-binding.md)
+- Metric、DiagnosticPack 与领域内 Computation 组合：
+  [`ADR-029`](adr/029-metric-pack-and-domain-scoped-computation-composition.md)
 - Ligand-context committed scopes 与配对图世界：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
@@ -64,8 +66,16 @@ entity 都属于且只属于一个连通分量，孤立 entity 形成单成员�
 机械计算。
 
 Formula 已经确认采用基础结构检查、显式输入和参数、有序返回签名与一个主要输出；
-RegisteredFormula 独立包装开放的人类可读名称、说明和文字模板。Binding 只连接、检查和规范化
-producer bindings，不执行 Data，也不隐藏选择、转换或 identity 对齐。完整决定见 ADR-028。
+FormulaDescription 独立承担人类说明，并与 MetricFormula 共同组成 RegisteredFormula。Binding 只
+连接、检查和规范化 producer bindings，不执行 Data，也不隐藏选择、转换或 identity 对齐。第一版
+不支持 Formula 调用 Formula；独立有效中间统计通过 Pack 内 Metric dependencies 表达。完整决定
+见 ADR-028 与 ADR-029。
+
+Metric 是产生独立有效统计证据的最小语义单位，MetricComputationID 用于 Pack 内 DAG、失效、复用
+与下钻；DiagnosticPack 是默认公共执行、引用、checkpoint、summary 和查询边界。Sequential Hub
+当前表示根级组合内部的有序因果 children：Pipeline 内组织 Components，Pack 内组织 Metrics，
+“数据世界主干”只是前者的领域解释。Pack 保证 evidence 与 bound universe 可恢复；后端可以按
+Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029。
 
 当前还确认 ligand-context presence 与 augmentation 是正交实验轴。唯一 PhysicalGraph 之后先
 建立 preserving ligand-context 与 narrowing DTI-only committed scopes，每个 branch 再分别建立
@@ -74,9 +84,8 @@ DTI-only 的跨编译语义等价。完整决定见 ADR-027。
 
 ## 下一个合理 checkpoint
 
-先完成 ADR-028 与 Formula / binding living docs 的审核—修正—提交闭环。随后设计：
+完成 ADR-029 与 Metric / Pack living docs 的审核—修正—提交闭环。随后设计：
 
-- MetricResult 怎样保存一个主要输出中的有序结果项与完整 evidence；
 - Projection 怎样结合 RegisteredFormula 与实际 binding 呈现结果而不重新解释公式；
 - Comparison / Delta 怎样显式对齐兼容 producers 并复用同一 Formula 计算语言。
 

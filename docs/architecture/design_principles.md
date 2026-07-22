@@ -530,27 +530,32 @@ Pipeline 只引用上一个 PipelineComputationID，而不展开其内部 Step /
 
 ## 12. Dependency Relations Must Stay Explicit / 依赖关系必须显式区分
 
-**Rule:** 并行组合、时序推进和只读查询是三种不同关系；即使共享底层机制，也不能用同一个模糊
-Composition / Plan 概念抹平它们。
+**Rule:** 并行组合、有序因果依赖和只读查询是三种不同关系；即使共享底层机制，也不能用一个
+模糊 Composition / Plan 概念抹平它们。Sequential Hub 的通用语义是 owner 内有序因果关系，
+是否推进 data-changing mainline 由具体 Action 与根级组合的 terminal effect 决定。
 
 ### Awareness Derivation
 
 - Semantic authority: computation-aware
 - Supporting: experiment-aware、graph-aware
-- Native question: 当前关系是在组合独立实验分支、推进因果主干，还是暂时观察既有数据世界？
+- Native question: 当前关系是在组合独立 siblings、保存 owner 内因果顺序，还是暂时观察既有
+  数据世界？
 - Derivation: 三者对身份、顺序和后续可见 scope 的影响不同，必须分别表达为 Parallel Hub、
-  Sequential Hub 和 GraphView；fold 与 augmentation 只是这些关系在图实验中的具体实例。
+  Sequential Hub 和 GraphView；Pipeline mainline 与 DiagnosticPack metric chain 是 Sequential Hub
+  在不同 responsibility domains 中的具体应用。
 
 ### What It Means In HelixPipe
 
 `ParallelComputationHub` 用稳定 keyed mapping 组合互不依赖的 Computations，成员顺序不进入身份；
-`SequentialComputationHub` 保存因果主干，前后顺序进入身份。Hub 只传递依赖，不执行动作，也没有
-ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为 Component / Hub DAG，因此 Step 的
-名称、嵌套和展示顺序不会污染科研身份。
+`SequentialComputationHub` 保存一个根级组合内部的有序因果 children，前后顺序进入身份。Hub 只
+传递依赖，不执行动作，也没有 ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为
+Component / Hub DAG；DiagnosticPack 则规范化为 Metric / Hub DAG。两者复用同一 Hub 对象族，但
+内部 Hub 不混放 Component 与 Metric responsibilities，也不跨根级组合共享。
 
 `GraphViewDefinition` 始终只定义端点闭合图总体的可复用只读公式；绑定具体 Data、Context 与
 LayerMode 的 GraphViewComputation 才产生 GraphView。GraphView 与 Metric 可以为 Component 提供
-策略证据，但只有 Component 能产生新的 Data World Derivation 并推进 sequential mainline。
+策略证据，但只有 Component 能产生新的 Data World Derivation；Pipeline 中这类动作链才解释为
+data-changing mainline。DiagnosticPack 内的 Sequential Hub 只组织只读 Metric 因果链。
 GraphViewComputation 可以产生只读 Query Scope Transition，联合比较 entity 与 canonical base
 relation membership，类型为 `preserving` 或 `narrowing`。Metric 通过
 GraphViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进主干。
@@ -566,11 +571,14 @@ Transition 都必须在 model / export 消费前完成适用 graph-aware diagnos
 独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的
 父 Computation，也不产生 Result。Diagnostics binder 先把 FoldPlan 展开为 per-fold GraphView
 ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当前汇总最终停在观察结果，因此
-属于 Diagnostics workflow；若未来被 Component 消费并改变主干，则应重新归为 policy evidence。
+属于 Diagnostics workflow。DiagnosticPack 是其根级公共执行与 checkpoint 边界；若 Pack evidence
+未来被 Component 消费并改变数据世界，它在该 Component workflow 中属于 policy evidence。
 
 ### Common Wrong Move
 
 - 让 child Computation 引用外层 FoldPlan / Pipeline，形成 plan 与 child 的循环依赖。
+- 让 Pack membership 反向进入所有 child Metric identities，或在同一个 Hub 混放 Component 与
+  Metric responsibilities。
 - 把无序 siblings 放进 list 后让偶然顺序改变身份，或把相互冲突的写动作错误声明为并行。
 - 创建“主干 View”让只读查询自行改变后续数据世界。
 - 把 Query Scope Transition 和 Committed Scope Transition 合并，使 Metric / Diagnostics 内部
@@ -587,11 +595,14 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
 - `FoldPlan = {fold_key: FoldTaskGraphPipelineComputationID}` 是 parallel hub。
 - ADR-022 保存 augmentation sibling derivation 与 per-fold augmentation ownership；ADR-023
   固定 LayerMode、联合 ScopeState、committed model-input graph 与持续 diagnostics 义务。
-- 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自主干。
+- 编译、研究子图冻结和 per-fold task construction 通过 sequential hub 形成各自 data-changing
+  mainline；DiagnosticPack 通过同一种 Hub 机制组织 read-only Metric chain。
 - MetricFormula 是只读统计 Action。MetricResult 若作为终点就是 Diagnostics evidence；若被
   Component 消费，就是 policy evidence，推进主干的仍是 Component。
 
 ### Revisit Condition
 
-只有当出现无法用稳定 keyed parallel children 或有序 sequential transitions 表达、却仍需成为
-下游正式依赖的关系，才重新审查 Hub 对象族；仅仅希望减少类名或简化显示不构成重审理由。
+只有当出现无法用稳定 keyed parallel children、owner 内有序 sequential children 或根
+ComputationID 表达、却仍需成为下游正式依赖的关系，才重新审查 Hub 对象族；仅仅希望减少类名或
+简化显示不构成重审理由。完整补充见
+[ADR-029](../adr/029-metric-pack-and-domain-scoped-computation-composition.md)。

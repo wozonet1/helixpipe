@@ -1,7 +1,14 @@
 ### **ADR-019: 确立统一语义 View、后端查询编译与动作写入边界**
 
-**状态：** 部分由 ADR-024 取代；由 ADR-023 补充
-（Partially superseded by ADR-024; amended by ADR-023）
+**状态：** 部分由 ADR-024 与 ADR-029 取代；由 ADR-023 补充
+（Partially superseded by ADR-024 and ADR-029; amended by ADR-023）
+
+**仍然有效：** 统一 query compiler / backend mechanics、Selector 与完整查询职责分离、
+Definition -> bound Computation -> Result 分层、只读查询与 owning Component 写动作分离，以及
+领域查询语义不绑定具体 DataFrame / SQL / storage backend。
+
+**已不再有效：** Audit 与 graph query 共用同一个领域 `View`、普通主体集合也属于 GraphView、
+MetricDefinition 在公式内部选择主体，以及 Pack 外部直接依赖内部 MetricComputationID。
 
 **日期：** 2026-07-13
 
@@ -23,6 +30,11 @@ Component 产生的 Data World Derivation 保持分离。
 GraphView，以及 Metric 公式内部可以继续选择主体的回答。当前 Audit 使用 `AuditQuery`；
 GraphView 只表示端点闭合的图统计总体；MetricFormula 只消费完整 GraphView 与独立匿名集合
 producers。以下正文保留当时决定，不据此倒灌改写。
+
+**后续取代：** [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 保留本文的
+MetricComputation 内部 DAG 与 evidence dependency；进一步确认 DiagnosticPack 是 Pack 外部的
+公共执行、引用与 checkpoint 边界。以下正文中下游直接依赖内部 MetricComputationID 的宽泛表述
+不再作为当前公共边界。
 
 **后续补充：** [ADR-023](023-layer-modes-scope-transitions-and-task-projections.md) 保留本文的
 统一 View 核心、Definition / bound Computation 分层和 per-fold 命名 View；进一步固定

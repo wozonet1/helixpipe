@@ -1,7 +1,7 @@
 ### **ADR-024: 确立 GraphView 统计总体、MetricFormula 与 AuditQuery 边界**
 
-**状态：** 部分由 ADR-028 取代；由 ADR-027 补充
-（Partially superseded by ADR-028; amended by ADR-027）
+**状态：** 部分由 ADR-028 与 ADR-029 取代；由 ADR-027 补充
+（Partially superseded by ADR-028 and ADR-029; amended by ADR-027）
 
 **仍然有效：** GraphView 端点闭合、Formula identity-neutral、Selector 位于 Formula 外、factory
 不执行 Data、MetricResult 保存丰富证据，以及 AuditQuery 与 GraphView 的领域边界。
@@ -9,9 +9,12 @@
 **已不再有效：** “MetricFormula 隐式读取 bound GraphView 完整总体”以及暂留
 `MetricDefinition` 的回答。
 
-**当前规则：** 见 [ADR-028](028-metric-formula-registration-and-runtime-binding.md)；具体
+**当前规则：** Formula / binding 见
+[ADR-028](028-metric-formula-registration-and-runtime-binding.md)；具体
 GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` receiver，author-aware 说明由
-RegisteredFormula 独立包装。
+RegisteredFormula 独立包装。Metric / Pack 公共引用边界见
+[ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md)：MetricComputationID 保持为
+Pack 内计算与复用节点，Pack 外部依赖指向 DiagnosticPackComputationID。
 
 **决策形成日期：** 2026-07-19
 

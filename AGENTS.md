@@ -22,7 +22,7 @@ OMX operating manuals into this file.
   validation line for each graph world and each LayerMode, committed graph
   scope, sampling, or model-subgraph result. Reuse an existing MetricResult
   when the applicable bound computation identity is unchanged; otherwise run
-  the applicable Metric preset before model or export consumption. Explicitly
+  the applicable DiagnosticPack / Metric preset before model or export consumption. Explicitly
   record an inapplicable / skipped reason instead of silently omitting the
   diagnostics boundary. Augmentation is a sibling graph-world fork, not a
   standalone diagnostics stage.
@@ -390,15 +390,18 @@ without changing the Computation DAG.
 
 Thin dependency hubs have two distinct relations even if they later share one
 implementation family: a parallel hub groups independent keyed computations,
-while a sequential hub records causal mainline order. Hubs do not execute and
-do not own ResultBundles. Pipeline definitions canonicalize Step nesting into a
-Component / hub DAG; Step names and nesting are not identity inputs.
+while a sequential hub records causally ordered children inside one root
+composition. Hubs do not execute and do not own ResultBundles. Pipeline
+definitions canonicalize Step nesting into a Component / hub DAG;
+DiagnosticPacks canonicalize into a Metric / hub DAG. Their internal hubs do
+not mix the two responsibility domains. Data-changing mainline is the Pipeline
+interpretation of sequential order, not the generic Hub definition.
 
 `GraphViewDefinition` defines a reusable read-only query formula and remains
 independent of a concrete LayerMode. A bound GraphViewComputation resolves the
 allowed base and task-independent augmentation relation layers and produces a
 QueryView branch. A View or Metric can provide policy evidence to a Component,
-but only the owning Component can advance the sequential mainline. When an
+but only the owning Component can advance the data-changing mainline. When an
 owning Pipeline fixes a bound View as the committed downstream model-input
 graph, it establishes a Committed Scope Transition, not a second "mainline
 View" kind. A scope-bearing GraphViewComputation may also establish a read-only
@@ -407,12 +410,15 @@ Query Scope Transition. Both are derived relationship metadata with
 dependency chains remain traceable even when they never advance the mainline.
 Do not promote diagnostics results into the mainline by themselves.
 
-Metric is reusable read-only computation machinery, not Diagnostics by itself.
-Diagnostics is a workflow composed primarily from QueryViews and Metrics that
-terminates in observation results. If a Component consumes a MetricComputation
-and changes the mainline, that Metric is policy evidence in the Component's
-workflow rather than a terminal diagnostics branch. Classify the workflow by
-its terminal effect; do not use "leaf Computation" as an object category.
+Metric is the smallest independently meaningful read-only statistic, not
+Diagnostics by itself. DiagnosticPack is the root Metric / hub composition and
+the default public execution, dependency, checkpoint, summary, and query
+boundary. Internal MetricComputationIDs remain available for Pack-local DAG,
+reuse, invalidation, and drill-down. If a Component consumes DiagnosticPack
+evidence and changes the data world, that evidence belongs to the Component's
+policy workflow rather than a terminal diagnostics branch. Classify the
+workflow by its terminal effect; do not use "leaf Computation" as an object
+category.
 
 Treat a component as an auditable action, not just an executor. An action may
 include a policy-computation phase plus an execution phase. Policy computation

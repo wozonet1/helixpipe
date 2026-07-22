@@ -1,6 +1,11 @@
 ### **ADR-026: 确立 Author-aware 公共语言与受控扩展边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-029 补充（Accepted; amended by ADR-029）
+
+**后续补充：** 本文的公共小型语言、注册发现、唯一规范化语义与 preset 不创建第二套依赖系统的
+根决定保持有效。[ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 进一步确认
+DiagnosticPack 使用统一 Computation DAG 形成公共根 checkpoint；正文中的 Metric pack /
+MetricDefinition 例子保留当时表述，不作为当前 Pack ontology。
 
 **日期：** 2026-07-19
 

@@ -165,18 +165,18 @@
 - **Why it matters:** 防止 core 扩张为通用图算法或数据库框架，同时保留真正承载实验语义的 View、diagnostics、adapter 和 projection 边界。
 - **Status:** accepted
 
-### D19. MetricFormula 保持抽象计算，RegisteredFormula 独立承载人类说明
+### D19. MetricFormula 保持抽象计算，FormulaDescription 独立承载人类说明
 
-- **Decision:** MetricFormula 是只读 MetricComputation 的抽象表达式 Action，只认识 graph-aware 基础结构、可选且唯一的 `universe` receiver、显式变量、参数与有序返回签名；`universe` 只提供 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，其他 producers 绑定到显式变量。RegisteredFormula 为输入和结果提供开放的名称、说明与文字模板，不建立固定科研角色词表，也不改变计算 identity。MetricDefinition 不再需要。
-- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
+- **Decision:** MetricFormula 是只读 MetricComputation 的抽象表达式 Action，只认识 graph-aware 基础结构、可选且唯一的 `universe` receiver、显式变量、参数与有序返回签名；`universe` 只提供 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，其他 producers 绑定到显式变量。FormulaDescription 为输入和结果提供开放的名称、说明与文字模板；二者共同组成 RegisteredFormula，但只有 Formula 进入计算 identity。MetricDefinition 与 FormulaComputation 都不需要。
+- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
 - **Why it matters:** 同一纯 Formula 可以跨 graph worlds、主体结构和使用语境复用，同时让人类说明、实际 binding 与数学计算各自拥有清楚责任。
 - **Status:** accepted; concrete API and implementation deferred
 
-### D20. MetricComputation 显式绑定，MetricResult 保存一个有序主要输出
+### D20. MetricComputation 显式绑定并作为 Pack 内统计复用单元
 
-- **Decision:** MetricComputation 把唯一 `universe` receiver、显式变量、参数、Context 与行为条件绑定到规范 MetricFormula；binding 只连接、检查和规范化，不隐藏选择、转换或对齐。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用其中的主体级值、完整 member sets、partitions 和明确 disposition；下游只依赖 producer MetricComputationID。
-- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 默认摘要不会裁剪基底证据，用户可以从同一 MetricResult 重新分组、比较和下钻，同时保持存储与机械集合运算可由不同后端实现。
+- **Decision:** MetricComputation 把唯一 `universe` receiver、显式变量、参数、Context 与行为条件绑定到规范 MetricFormula；binding 只连接、检查和规范化，不隐藏选择、转换或对齐。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用其中的主体级值、完整 member sets、partitions 和明确 disposition。MetricComputationID 用于 Pack 内依赖、失效、复用和下钻；Pack 外部依赖 DiagnosticPackComputationID。
+- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 默认摘要不会裁剪基底证据，多个 Packs 又能复用相同 bound Metric；用户从 Pack 进入具体 MetricResult 下钻，而不把内部物化或脱离上下文的裸 Metric 提升为第二套公共依赖。
 - **Status:** accepted; API and storage format deferred
 
 ### D21. 派生图对象采用后端无关的 Computation 身份
@@ -193,11 +193,11 @@
 - **Why it matters:** 防止 HelixPipe 扩张为源数据资产管理或自动科研等价判定系统，同时避免为 IdentitySpace、GraphUniverse 或 AuditLedger 重新扫描派生内容建立第二套身份。
 - **Status:** accepted; SourceSnapshot and result record schema deferred
 
-### D23. ComputationHub 显式区分并行组合与时序主干
+### D23. ComputationHub 显式区分并行组合与 owner 内有序因果关系
 
-- **Decision:** `ParallelComputationHub` 以稳定 keyed mapping 组合独立 children，顺序不进入身份；`SequentialComputationHub` 记录因果主干，顺序进入身份。Hub 不执行、无 Result，Step 名称和嵌套不进入规范化 DAG 身份。
-- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`
-- **Why it matters:** Plan 与 Composition 都能压缩依赖，但一个表达 siblings，一个表达 causality；若不区分，成员顺序、冲突写入和 child / plan 循环依赖会被隐藏。Hub 也让下游只传递 thin ID，同时保留可下钻 ancestry。
+- **Decision:** `ParallelComputationHub` 以稳定 keyed mapping 组合独立 children，顺序不进入身份；`SequentialComputationHub` 记录一个根级组合内部的有序因果 children，顺序进入身份。Pipeline Hub 组织 ComponentComputations，DiagnosticPack Hub 组织 MetricComputations；Hub 不执行、无 Result，也不自行赋予 data-changing mainline 语义。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`
+- **Why it matters:** Plan 与 Composition 都能压缩依赖，但一个表达 siblings，一个表达 causality；把 Pipeline 的主干解释写成 Hub 根语义会迫使只读 diagnostics 发明第二套顺序对象，把两种 responsibilities 混进同一 Hub 又会破坏各自 checkpoint。
 - **Status:** accepted; final names and API deferred
 
 ### D24. Audit 随 component result bundle 产生并复用
@@ -241,6 +241,13 @@
 - **Owned by:** `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/glossary.md`, `docs/notes/design/graph_diagnostics.md`
 - **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互能够在共同 compilation、明确 delta 和可验证等价坐标上解释，同时避免把实验范围选择误写成第二份 PhysicalGraph truth。
 - **Status:** accepted; concrete policy, comparison and execution APIs deferred
+
+### D30. DiagnosticPack 是公共 checkpoint，Metric 是内部有效统计与复用单位
+
+- **Decision:** Metric 是产生独立有效统计证据的最小语义单位，MetricFormula 是其内部 Action；DiagnosticPack 是 Metric / ComputationHub DAG 的根级组合 Computation，也是默认公共执行、依赖、checkpoint、summary 和查询边界。单 Metric Pack 合法；用户需要不同 Metric 子集时声明新 Pack。Pack 内 MetricComputationIDs 可跨 Packs 复用，Pack 通过 Metric / return coordinate 支持下钻；单 Metric 物化只是内部策略。Pack 必须使 evidence 及其 bound universe 可恢复，但不在每个 MetricResult 复制完整 GraphView。
+- **Owned by:** `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
+- **Why it matters:** 这同时保留 Metric 的细粒度计算复用与 Pack 的完整实验上下文，避免裸 Metric 成为脱离 graph world 和因果前缀的默认公共对象，也避免物理缓存、ResultRef 或重复 universe 形成第二套依赖身份。
+- **Status:** accepted; concrete Pack, result, projection and storage APIs deferred
 
 ## Maintenance Rule
 

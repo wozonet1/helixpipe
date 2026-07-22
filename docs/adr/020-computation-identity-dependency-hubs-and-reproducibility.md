@@ -1,6 +1,17 @@
 ### **ADR-020: 确立 Computation 身份、依赖 Hub 与复现边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 部分由 ADR-029 取代（Partially superseded by ADR-029）
+
+**仍然有效：** Computation / Hub 是逻辑依赖节点，Result 不形成第二套身份，Parallel 与
+Sequential 关系必须区分，Hub 不执行也不产生 Result，Pipeline 是数据处理侧根 checkpoint。
+
+**已不再有效：** `SequentialComputationHub` 的根语义必须是 data-changing mainline，以及该 Hub
+只能用于 Pipeline 内主干动作的回答。
+
+**当前规则：** 见
+[ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md)；Sequential Hub 当前表示一个
+根级组合边界内部的有序因果依赖，Pipeline 与 DiagnosticPack 分别约束其 Component 与 Metric
+children，“主干”只是 Pipeline 中的领域解释。
 
 **日期：** 2026-07-17
 

@@ -165,10 +165,13 @@ ComputationID 单向索引。Result 不进入依赖 DAG，也不定义 Computati
 
 - `ParallelComputationHub`：以稳定 keyed mapping 组织互不依赖、合并兼容的 children；成员顺序
   不进入身份。
-- `SequentialComputationHub`：记录有因果顺序的主干推进；顺序进入身份。
+- `SequentialComputationHub`：记录一个根级组合边界内部有因果顺序的 children；顺序进入身份。
+  Pipeline 用它组织 ComponentComputations，DiagnosticPack 用它组织 MetricComputations；Hub 自身
+  不赋予 child 数据世界主干语义，也不能混放两种 responsibility。
 
 此前的 `GraphComposition` / `CompilationComposition` 是旧工作名称。完整决定见
-[ADR-020](adr/020-computation-identity-dependency-hubs-and-reproducibility.md)。
+[ADR-020](adr/020-computation-identity-dependency-hubs-and-reproducibility.md) 与
+[ADR-029](adr/029-metric-pack-and-domain-scoped-computation-composition.md)。
 
 ## ComponentResultBundle / PipelineResultBundle
 
@@ -603,9 +606,9 @@ FoldPlan。
 
 **状态：Deferred implementation concepts。**
 
-Repair / prune Component 可以消费明确的 MetricComputation 作为 policy evidence，并产生新的
-主干 graph artifact。RepairPlan 记录采用的 policy、影响对象和 evidence producer IDs，但不反向
-引用后置 terminal Diagnostics。
+Repair / prune Component 可以消费明确的 DiagnosticPackComputation 及其中的 Metric evidence
+coordinate 作为 policy evidence，并产生新的主干 graph artifact。RepairPlan 记录采用的 policy、
+影响对象和 evidence producer IDs，但不反向引用后置 terminal Diagnostics。
 
 ---
 
@@ -692,8 +695,8 @@ Recipe 与 Projection 都不保存新的事实，也不进入 data-changing main
 **状态：Accepted。**
 
 以 GraphViews 与 Metrics 为主体，最终停在 observation results 的只读 workflow。Diagnostics 可以
-组织 MetricResults、warnings、tables、plots 和 drill-down，但不推进 Sequential Hub，也不追加
-data-change `AuditFact`。
+通过 DiagnosticPack 内部的 Metric / Hub DAG 组织 MetricResults、warnings、tables、plots 和
+drill-down，但不建立 data-changing mainline，也不追加 data-change `AuditFact`。
 
 判断边界看终点：Metric 若被 Component 消费并据此改变主干，它是 policy evidence；只有最终停在
 观察结果的工作流才是 terminal Diagnostics。
@@ -702,13 +705,14 @@ data-change `AuditFact`。
 
 **状态：Accepted。**
 
-对 `MetricFormula -> MetricComputation -> MetricResult` 对象族的口语总称。Graph / task Metric
-从已完成 biology -> canonical graph 编译的 nodes / edges 开始，通过 bound GraphViews 与匿名
-局部集合 producers 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行
-切换。
+产生一份独立有效统计证据的最小只读语义单位，也是
+`MetricFormula -> MetricComputation -> MetricResult` 对象族的口语总称。Graph / task Metric 从
+已完成 biology -> canonical graph 编译的 nodes / edges 开始，通过 bound GraphViews 与匿名局部
+集合 producers 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行切换。
 
 同一 MetricFormula 既可以用于 terminal Diagnostics，也可以被 Component 作为 policy evidence
-消费；不建立两套 Metric 系统。
+消费；不建立两套 Metric 系统。MetricFormula 是 Metric 的内部 Action，不新增独立
+FormulaComputation。
 
 ## MetricFormula
 
@@ -729,14 +733,21 @@ Mapping / Partition 由独立 producers 提供。
 基础结构检查与扁平返回，不固定完整类型系统、嵌套结果或具体 DSL。完整决定见
 [ADR-028](adr/028-metric-formula-registration-and-runtime-binding.md)。
 
+## FormulaDescription
+
+**状态：Accepted conceptual contract；具体模板 API 未固定。**
+
+MetricFormula 的 author-aware 人类解释契约。它为 Formula 整体、每个显式输入、参数、
+`universe` 空位和有序结果提供开放的名称、说明或文字模板，不进入数学计算 identity。计算端不
+需要它执行 Formula；呈现端结合它与实际 bindings 解释结果。
+
 ## RegisteredFormula
 
 **状态：Accepted conceptual contract；具体 registry 与模板 API 未固定。**
 
-对 MetricFormula 的 author-aware 注册包装。它可以为 Formula 整体、每个显式输入、参数和有序
-结果提供开放的人类可读名称、说明或文字模板，并用 `{universe}` 类空位呈现当前 bound graph。框架
-不预设 `reference_graph`、`evaluated_relations` 等科研角色词表；Formula 作者负责解释局部参照
-总体和结果含义，呈现层只替换实际 binding 的易读名称。
+由 `MetricFormula + FormulaDescription` 组成的 author-aware 公共注册单位。框架不预设
+`reference_graph`、`evaluated_relations` 等科研角色词表；Formula 作者负责解释局部参照总体和
+结果含义，呈现层只替换实际 binding 的易读名称。
 
 同一个 MetricFormula 可以拥有多个 RegisteredFormula。标题、说明、模板和本次应用名称属于
 authoring / presentation metadata，不改变数学计算 identity；变量或结果公共名称的变化可以是
@@ -747,36 +758,50 @@ authoring compatibility change，但不要求重算。
 **状态：Accepted conceptual contract；具体 binding API 未固定。**
 
 把 MetricFormula 与 `universe -> GraphViewComputationID`、显式变量 producer IDs、规范化参数、thin
-Context / ComputationHub 和行为条件绑定后的只读 Computation。它可以依赖匿名集合 producers 与
-必要的上游 MetricComputationIDs，但不依赖 Result、storage path 或展示名称。
+Context / ComputationHub 和行为条件绑定后的最小有效只读统计 Computation。它可以在同一
+DiagnosticPack 的规范化 DAG 内依赖匿名集合 producers 与必要的上游 MetricComputationIDs，但不
+依赖 Result、storage path、展示名称或外层 Pack membership。
 
 Binding 只连接、检查和规范化，不执行 Data、枚举成员、隐藏筛选 / 方向转换 / identity 对齐，
 也不根据实际 payload 改写 Formula。Factory 是形成这种 binding 的 authoring convenience，不再
 引入独立 MetricDefinition。
 
 Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 storage backend。
+MetricComputationID 用于 Pack 内依赖、失效、复用与下钻；Pack 外部默认依赖
+DiagnosticPackComputationID。
 
 ## MetricResult / Metric 结果
 
 **状态：Accepted。**
 
-绑定实际 GraphViews、匿名局部集合、Formula、有序返回签名、参数、typed subject kind 和
-identity space 的只读计算产物。它可以保存或引用一个主要输出中的有序结果项、node-level /
-edge-level values、完整 member sets、partitions 与明确的 zero / undefined / not-applicable
-disposition，支持下钻和组合。
+由 MetricComputationID 索引、绑定实际 GraphViews、匿名局部集合、Formula、有序返回签名、参数、
+typed subject kind 和 identity space 的 Pack 内只读计算产物。它可以保存或引用一个主要输出中的
+有序结果项、node-level / edge-level values、完整 member sets、partitions 与明确的 zero /
+undefined / not-applicable disposition，支持下钻和组合。
 
 每个评价主体都必须获得值、分类、membership、零值或带原因的未定义 / 不适用结果。Summary、
 table、plot、sample 和 report 都是该丰富结果的薄 projection，不能为了默认展示裁剪基底证据。
 
-下游依赖 producer MetricComputationID，而不是 Result。跨 identity spaces 比较必须通过 canonical
-identity 映射；Metric 内部 group ID 只在本次 run 内稳定。
+Pack 内下游 Metric 依赖 producer MetricComputationID，而不是 Result；Pack 外部消费者依赖
+DiagnosticPackComputationID，并通过 Pack 拥有的 Metric / return coordinate 定位 evidence。完整
+universe 由 MetricComputation DAG 中的 GraphViewComputationID 锁定和恢复，不在每个 MetricResult
+中重复复制。跨 identity spaces 比较必须通过 canonical identity 映射；Metric 内部 group ID 只在
+本次 run 内稳定。
 
 ## DiagnosticPack
 
-**状态：Deferred convenience definition。**
+**状态：Accepted conceptual contract；具体 authoring、result 与执行 API 未固定。**
 
-面向某类 diagnostics target 的 Metric preset / collection。Pack 负责选择适用 Metrics，不定义
-新的事实层、Audit query 系统或统一 graph-health score。
+面向某类 diagnostics target，由 Metric / ComputationHub DAG 形成的根级组合 Computation。它是
+diagnostics 默认公共执行、依赖、checkpoint 与读取边界，结构上对应数据处理侧 Pipeline；单
+Metric Pack 合法。默认 summary、projection、report 与查询从 Pack 开始，用户需要不同 Metric
+子集时声明新 Pack。
+
+Pack 内 MetricComputationIDs 仍用于计算复用、失效与下钻；相同 bindings 和真实因果依赖可以被
+多个 Packs 复用。Pack 必须保证全部 Metric evidence 及其 bound universe 可读取或确定性恢复，但
+后端是否按 Metric 分别缓存、持久化或共享载荷属于物理策略。Pack 不定义新的事实层、Audit query
+系统或统一 graph-health score。完整决定见
+[ADR-029](adr/029-metric-pack-and-domain-scoped-computation-composition.md)。
 
 ## DiagnosticReport
 

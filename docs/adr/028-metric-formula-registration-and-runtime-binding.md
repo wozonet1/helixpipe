@@ -1,6 +1,11 @@
 ### **ADR-028: 确立 MetricFormula 抽象计算、RegisteredFormula 与运行时绑定边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-029 补充（Accepted; amended by ADR-029）
+
+**后续补充：** 本文的 Formula、`universe`、显式输入、有序返回与 binding 根决定保持有效。
+[ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 为既有 author-aware 说明命名
+`FormulaDescription`，确认不新增 FormulaComputation，并补全 DiagnosticPack 的公共执行、引用与
+checkpoint 边界。
 
 **决策形成日期：** 2026-07-22
 
