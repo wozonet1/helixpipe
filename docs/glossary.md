@@ -594,13 +594,12 @@ FoldPlan。
 
 ## GraphViewSnapshot / GraphViewDelta
 
-**状态：Deferred diagnostic concepts；最终对象和字段未固定。**
+**状态：Historical / Deferred；不属于当前对象契约。**
 
-- Snapshot：某个明确 View 坐标上的诊断观察集合；
-- Delta：两个兼容 View 坐标之间的结构、来源和成员变化。
-
-它们应复用 MetricResults，不重新计算第二套统计，也不成为 graph producer 的反向依赖。当前指标
-设计见 [`notes/design/graph_diagnostics.md`](notes/design/graph_diagnostics.md)。
+ADR-015 曾用这组术语描述跨 View 观察与变化。当前 diagnostics 由 DiagnosticPack 组织
+MetricResults；两个 Packs 的默认比较使用只读 `ComparisonProjection`。框架不根据 Metric 返回
+类型自动生成 GraphViewDelta。未来可计算 Delta 必须显式声明主体对应、运算、缺失语义和 evidence
+粒度，完整边界见 [ADR-030](adr/030-pack-projection-and-comparison-boundary.md)。
 
 ## RepairPolicy / RepairPlan
 
@@ -785,8 +784,8 @@ table、plot、sample 和 report 都是该丰富结果的薄 projection，不能
 Pack 内下游 Metric 依赖 producer MetricComputationID，而不是 Result；Pack 外部消费者依赖
 DiagnosticPackComputationID，并通过 Pack 拥有的 Metric / return coordinate 定位 evidence。完整
 universe 由 MetricComputation DAG 中的 GraphViewComputationID 锁定和恢复，不在每个 MetricResult
-中重复复制。跨 identity spaces 比较必须通过 canonical identity 映射；Metric 内部 group ID 只在
-本次 run 内稳定。
+中重复复制。任何未来逐主体跨 identity-space 运算必须通过显式 canonical identity 映射；当前
+ComparisonProjection 不执行这种对齐。Metric 内部 group ID 只在本次 run 内稳定。
 
 ## DiagnosticPack
 
@@ -802,6 +801,27 @@ Pack 内 MetricComputationIDs 仍用于计算复用、失效与下钻；相同 b
 后端是否按 Metric 分别缓存、持久化或共享载荷属于物理策略。Pack 不定义新的事实层、Audit query
 系统或统一 graph-health score。完整决定见
 [ADR-029](adr/029-metric-pack-and-domain-scoped-computation-composition.md)。
+
+## Pack Projection
+
+**状态：Accepted conceptual contract；具体读取与呈现 API 未固定。**
+
+从 Pack result 进入 Pack 已声明的 Metric / return coordinate，并结合
+FormulaDescription、实际 bindings 与实验说明读取已有 evidence。Projection 可以形成 summary、
+table、排序、分页或其他读取形态，但不重新执行 Formula，不改变总体或分母，也不产生新的
+Computation、MetricResult 或事实。若读取需要新统计证据，应声明 Pack 内 Metric。
+
+## ComparisonProjection
+
+**状态：Accepted conceptual contract；具体 pairing 与呈现 API 未固定。**
+
+在明确 experiment comparison coordinate 上并列读取两个 Pack results 的元 Projection。
+默认自动配对要求对应 Pack metric coordinate 使用相同 MetricFormulaID、相同规范参数且没有歧义；
+单边存在或无法唯一配对的 Metric 分别呈现，不解释成零、空、未定义或不适用。
+
+ComparisonProjection 不执行 Formula、不建立 Computation / Result、不自动对齐 identity spaces，
+也不合并两侧主体级 evidence。每侧下钻仍回到自己的 Pack。可计算 Comparison / Delta 明确延后，
+完整决定见 [ADR-030](adr/030-pack-projection-and-comparison-boundary.md)。
 
 ## DiagnosticReport
 

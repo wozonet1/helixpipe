@@ -1,6 +1,7 @@
 ### **ADR-015: 确立 data-centric graph view 语义边界**
 
-**状态：** 已被 ADR-019、ADR-020、ADR-022、ADR-025 部分取代 (Partially superseded)
+**状态：** 已被 ADR-019、ADR-020、ADR-022、ADR-025、ADR-030 部分取代
+(Partially superseded)
 
 **日期：** 2026-07-02
 
@@ -15,7 +16,7 @@
 
 - awareness / constraint layers 不是互斥阶段；
 - PhysicalGraph 是 record-grounded 事实底座，TaskGraph 不改写全局事实有效性；
-- graph view delta 和 seed usage 需要保留实验语义。
+- graph view comparison 和 seed usage 需要保留实验语义。
 
 **已不再有效：**
 
@@ -25,10 +26,12 @@
 - biology-aware、graph-aware、experiment-aware 没有动机包含关系，且从 record processing 起
   作为同一类约束共同成立；
 - graph-aware 的根角色主要是 canonical graph 后的结构安全与检查线。
+- `GraphViewDelta` 可以用一套通用底层机制自动推导 node、edge、属性和 Metric 结果变化。
 
 当前 Metric / View / Component 边界见 ADR-019，Computation / Result / manifest 身份见 ADR-020，
 FrozenResearchGraph 内的 augmentation sibling branches 见 ADR-022；当前 awareness 动机根、
-语义主导权与关系模型见 ADR-025。以下正文保留原始决定。
+语义主导权与关系模型见 ADR-025；当前 Pack Projection、双 Pack Comparison 与可计算 Delta 延后
+边界见 ADR-030。以下正文保留原始决定。
 
 #### **背景 (Context)**
 

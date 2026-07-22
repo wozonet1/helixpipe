@@ -1,7 +1,7 @@
 ### **ADR-019: 确立统一语义 View、后端查询编译与动作写入边界**
 
-**状态：** 部分由 ADR-024 与 ADR-029 取代；由 ADR-023 补充
-（Partially superseded by ADR-024 and ADR-029; amended by ADR-023）
+**状态：** 部分由 ADR-024 与 ADR-029 取代；由 ADR-023、ADR-030 补充
+（Partially superseded by ADR-024 and ADR-029; amended by ADR-023 and ADR-030）
 
 **仍然有效：** 统一 query compiler / backend mechanics、Selector 与完整查询职责分离、
 Definition -> bound Computation -> Result 分层、只读查询与 owning Component 写动作分离，以及
@@ -35,6 +35,10 @@ producers。以下正文保留当时决定，不据此倒灌改写。
 MetricComputation 内部 DAG 与 evidence dependency；进一步确认 DiagnosticPack 是 Pack 外部的
 公共执行、引用与 checkpoint 边界。以下正文中下游直接依赖内部 MetricComputationID 的宽泛表述
 不再作为当前公共边界。
+
+**后续补充：** [ADR-030](030-pack-projection-and-comparison-boundary.md) 保留本文的只读 Projection
+与 MetricResult 丰富证据边界；进一步确认双 Pack Comparison 只是 experiment-aware 元 Projection，
+不自动执行 subject alignment 或可计算 Delta。
 
 **后续补充：** [ADR-023](023-layer-modes-scope-transitions-and-task-projections.md) 保留本文的
 统一 View 核心、Definition / bound Computation 分层和 per-fold 命名 View；进一步固定

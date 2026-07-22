@@ -6,9 +6,10 @@
 ## 当前阶段
 
 HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
-Pipeline / Pack checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。代表性 diagnostics
-已经完成语义表达能力速通；Formula、binding、MetricResult 与 Pack 的根边界已经收敛，当前主线
-进入 Projection 与 Comparison / Delta 的最小语义设计。
+Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 与 Scope Transition
+顶层语义已经稳定。代表性 diagnostics 已经完成语义表达能力速通；Formula、binding、
+MetricResult、Pack 与只读比较根边界已经收敛，当前主线回到“连通覆盖与碎片化”的方向解释与
+关系投影。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -33,6 +34,8 @@ Pipeline / Pack checkpoint、LayerMode 与 Scope Transition 顶层语义已经�
   [`ADR-028`](adr/028-metric-formula-registration-and-runtime-binding.md)
 - Metric、DiagnosticPack 与领域内 Computation 组合：
   [`ADR-029`](adr/029-metric-pack-and-domain-scoped-computation-composition.md)
+- Pack Projection、双 Pack Comparison 与可计算 Delta 延后：
+  [`ADR-030`](adr/030-pack-projection-and-comparison-boundary.md)
 - Ligand-context committed scopes 与配对图世界：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
@@ -77,6 +80,11 @@ Metric 是产生独立有效统计证据的最小语义单位，MetricComputatio
 “数据世界主干”只是前者的领域解释。Pack 保证 evidence 与 bound universe 可恢复；后端可以按
 Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029。
 
+Pack Projection 只读取已有 Metric evidence；ComparisonProjection 在明确 experiment comparison
+coordinate 上并列两个 Packs。自动配对使用对应 Pack metric coordinate、相同 MetricFormulaID 与
+相同参数；单边或歧义结果分别呈现，两侧下钻保持独立。当前不根据返回类型自动执行 subject
+alignment 或 Delta；可计算 Comparison / Delta 等待用户显式声明。完整决定见 ADR-030。
+
 当前还确认 ligand-context presence 与 augmentation 是正交实验轴。唯一 PhysicalGraph 之后先
 建立 preserving ligand-context 与 narrowing DTI-only committed scopes，每个 branch 再分别建立
 FrozenResearchGraph 和 base / augmented LayerModes；纯 DTI 从头 compilation 用于验证 forked
@@ -84,16 +92,16 @@ DTI-only 的跨编译语义等价。完整决定见 ADR-027。
 
 ## 下一个合理 checkpoint
 
-完成 ADR-029 与 Metric / Pack living docs 的审核—修正—提交闭环。随后设计：
-
-- Projection 怎样结合 RegisteredFormula 与实际 binding 呈现结果而不重新解释公式；
-- Comparison / Delta 怎样显式对齐兼容 producers 并复用同一 Formula 计算语言。
+完成 ADR-030 与 Projection / Comparison living docs 的审核—修正—提交闭环。随后回到连通分量
+的方向解释：无向连通、弱连通、强连通与关系投影分别回答什么实验问题，以及哪些结果可以直接
+比较。
 
 ## 当前明确不做
 
 - 不固定 class、field、storage schema 或最终 Python API；
 - 不固定 MetricFormula DSL 的具体语法、完整类型系统或 GraphOperator backend protocol；
 - 不设计 dashboard、具体交互界面或报告布局；
+- 不从 Formula 返回类型自动推导可计算 Comparison / Delta，不隐藏 subject alignment；
 - 不把正常 research-scope selection、fold task projection 写成 drop `AuditFact`；
 - 不把 diagnostics 变成自动替代研究者判断的通用健康 verdict；
 - 不为补充指标列表而重新开展宽泛文献或软件搜索。

@@ -1,6 +1,11 @@
 ### **ADR-027: 确立 ligand-context committed scope 与配对图世界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已被 ADR-030 部分取代（Partially superseded by ADR-030）
+
+**后续修订：** 本文的配对 branch、LayerMode、scope、共享 Policy 与 comparison conditions 保持
+有效。[ADR-030](030-pack-projection-and-comparison-boundary.md) 将当前自动 comparison 能力收紧为
+两个 DiagnosticPacks 的并列 ComparisonProjection；本文把 full-to-DTI-only Graph delta 列为当前
+必备 evidence 的表述不再要求框架自动计算统一 Delta。可计算 Delta 继续延后。
 
 **决策形成日期：** 2026-07-19
 

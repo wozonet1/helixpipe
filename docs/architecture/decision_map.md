@@ -239,7 +239,7 @@
 
 - **Decision:** 同一次 DTI + ligand compilation 只形成一个权威 PhysicalGraph；其后由 bound GraphViews 与 owning Pipeline 建立 preserving ligand-context branch 和 narrowing DTI-only committed branch。DTI-only 排除 ligand-only entities 与失去端点闭合的 relations，同时保留 dual-role drug entities。两个 branches 共享核心 DTI population、target assignment 与预先绑定且不可回写的比较 Policy，再各自建立 FrozenResearchGraph 与 base / augmented LayerModes。纯 DTI 从头 compilation 是 forked DTI-only 的跨编译语义等价 control，允许非行为性的额外 provenance，但核心 entities / relations 必须一一对应。
 - **Owned by:** `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/glossary.md`, `docs/notes/design/graph_diagnostics.md`
-- **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互能够在共同 compilation、明确 delta 和可验证等价坐标上解释，同时避免把实验范围选择误写成第二份 PhysicalGraph truth。
+- **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互能够在共同 compilation、明确配对坐标和可验证等价 evidence 上解释，同时避免把实验范围选择误写成第二份 PhysicalGraph truth。
 - **Status:** accepted; concrete policy, comparison and execution APIs deferred
 
 ### D30. DiagnosticPack 是公共 checkpoint，Metric 是内部有效统计与复用单位
@@ -248,6 +248,13 @@
 - **Owned by:** `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
 - **Why it matters:** 这同时保留 Metric 的细粒度计算复用与 Pack 的完整实验上下文，避免裸 Metric 成为脱离 graph world 和因果前缀的默认公共对象，也避免物理缓存、ResultRef 或重复 universe 形成第二套依赖身份。
 - **Status:** accepted; concrete Pack, result, projection and storage APIs deferred
+
+### D31. Comparison 是双 Pack 元 Projection，可计算 Delta 延后
+
+- **Decision:** Pack Projection 只读取已有 Metric evidence；`ComparisonProjection` 在明确 experiment comparison coordinate 上并列两个 Pack results。默认配对要求对应 Pack metric coordinate 使用相同 MetricFormulaID、相同参数且无歧义；单边或歧义 Metric 分别呈现。Comparison 不执行 Formula、不生成新 Result、不自动 subject alignment，两侧下钻保持独立。返回类型不足以决定科研差异运算，可计算 Comparison / Delta 等待用户显式声明主体对应、运算、missing policy 与 evidence 粒度。
+- **Owned by:** `docs/adr/030-pack-projection-and-comparison-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 同一个 Mapping、Set 或 Partition 可以对应多种合理比较；框架宁可严格少配对，也不把未声明的科研假设隐藏进 renderer。研究者仍能立即并列检查不同 modes 的同一指标，未来又保留显式扩展可计算 Delta 的空间。
+- **Status:** accepted; concrete projection, pairing and calculable delta APIs deferred
 
 ## Maintenance Rule
 

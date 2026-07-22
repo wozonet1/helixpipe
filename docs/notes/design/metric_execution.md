@@ -28,6 +28,8 @@
   GraphViews、typed subject kind 和 identity space；
 - Pack 必须保证 Metric evidence 与 bound universe 可读取或确定性恢复；per-Metric 物化属于内部
   storage / performance policy，不建立公共 Result identity；
+- Pack Projection 只读取已有 evidence；ComparisonProjection 只并列两个 PackResults，不执行
+  Formula、不产生新 Result，也不自动 subject alignment；可计算 Comparison / Delta 延后；
 - GraphView、Metric 和终止于观察结果的 Diagnostics 保持只读；只有 owning Component /
   Pipeline 能推进主干；
 - Audit 使用 AuditQuery，不与 GraphView 共享领域对象名；
@@ -128,6 +130,11 @@ DiagnosticPack summary
 主体级结果是按需物化、缓存还是重放，属于 storage / performance policy，不改变这条只读
 查询语义。
 
+两个 Packs 的默认 Comparison 是这一读取模型上的 experiment-aware 元 Projection。对应 Pack
+metric coordinate 使用相同 MetricFormulaID、相同规范参数且没有歧义时并列呈现；单边或歧义
+Metric 分别呈现。每侧 evidence reference 仍独立指回自己的 Pack，当前不构造联合 subject-level
+结果。完整决定见 ADR-030。
+
 ## 5. 当前明确延后
 
 - DiagnosticPack facade、Pack result、FormulaDescription、RegisteredFormula registry、SubjectSet、
@@ -136,6 +143,7 @@ DiagnosticPack summary
 - node / edge result、member set 和 evidence reference 的最终 schema；
 - eager materialization、lazy replay、缓存、分页和 dump 格式；
 - summary、table、plot-ready projection 与客户端查询协议；
+- 可计算 Comparison / Delta、跨 Pack subject alignment、missing policy 与联合 evidence 协议；
 - 用户可读 identity projection、edge identity 和跨 identity space 对齐的物理实现；
 - task target、negative sample 和 visibility 在统一查询中的最终字段；
 - Web、Notebook、CLI、MCP 和可视化消费者的具体接口。

@@ -135,7 +135,7 @@ sets 做 projection，或由独立匿名集合 producer 提供局部总体。
 它回答：
 
 ```text
-增强信息是否足以形成所需实验条件，并且它在相同冻结研究对象上改变了谁和什么结构？
+增强信息是否足以形成所需实验条件，并且相同冻结研究对象在两种 modes 下分别呈现什么结构证据？
 ```
 
 检查应在同一个 FrozenResearchGraph 上，通过绑定 `LayerMode(base)` 与
@@ -143,6 +143,11 @@ sets 做 projection，或由独立匿名集合 producer 提供局部总体。
 GraphViewDefinition 保持同一公式，LayerMode 只改变本次允许读取的关系层。检查可以观察增强关系
 的覆盖、每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部
 结构的影响。具体公式与阈值尚未固定。
+
+当前比较只把两个 modes 的 Pack results 作为 experiment-aware 坐标并列呈现：对应
+Pack metric coordinate 使用相同 MetricFormulaID、相同参数且无歧义时自动配对，单边或歧义结果
+分别呈现。两侧 evidence 各自下钻，不根据返回类型自动计算逐主体差值、集合 delta 或 identity
+alignment。真正可计算的 Comparison / Delta 等待用户显式声明运算与证据语义。
 
 ### 3.3 Fold 与协议验证
 
@@ -173,10 +178,10 @@ augmented LayerModes。
 
 DTI-only branch 排除 ligand-only entities 与失去端点闭合的 relations，同时保留具有 drug 身份的
 dual-role entities。两个 branches 必须共享核心 DTI population、target assignment 与其他比较
-条件；运行期间不能根据 Metric、delta 或模型结果回写已经绑定的比较 Policy，也不能在 DTI-only
-后续计算中重新引入被排除的 ligand context。
+条件；运行期间不能根据 Metric、ComparisonProjection 或模型结果回写已经绑定的比较 Policy，
+也不能在 DTI-only 后续计算中重新引入被排除的 ligand context。
 
-除了同一 PhysicalGraph 内的精确 projection / delta，纯 DTI 数据从头 compilation 还作为更严格的
+除了同一 PhysicalGraph 内的配对 Pack projection，纯 DTI 数据从头 compilation 还作为更严格的
 cross-compilation control。它与 forked DTI-only 允许有额外的非行为性 type/source provenance
 差异，但核心 entities / relations 必须能够一一对应。相关 Metrics 只观察各 bound GraphViews 的
 匿名形式结构；ligand / drug / source 选择与等价判断属于 experiment-aware comparison coordinate，
@@ -192,7 +197,7 @@ cross-compilation control。它与 forked DTI-only 允许有额外的非行为�
 - 连通与碎片化；
 - 度数与连接集中；
 - 多个候选之间以及候选相对于采样分布的同坐标比较；
-- augmentation 覆盖、集中、冗余和结构变化。
+- augmentation 覆盖、集中、冗余和结构条件的并列差异。
 
 这些证据直接服务当前条件性增益实验：选择增强条件充分、同时没有明显结构异常的候选，
 并明确该选择只能支持相应条件下的科研结论。
@@ -258,6 +263,7 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 - summary、table、plot-ready projection 和 evidence reference 的具体接口；
 - 具体界面、图形编码和交互；
 - graph health 总分或自动科研结论；
+- 根据 Formula 返回类型自动生成可计算 Comparison / Delta、subject alignment 或联合 evidence；
 - `metric_execution.md` 中延后的具体 formula facade、执行路由和结果查询接口。
 - 连通分量采用弱连通、强连通还是其他方向解释。
 
