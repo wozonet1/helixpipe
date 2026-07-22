@@ -108,6 +108,30 @@ OMX operating manuals into this file.
   A later release-polish pass may translate public-facing docs and docstrings
   into English consistently.
 
+## 上下文恢复与专题切换
+
+- 会话开始、长时间中断后恢复或上下文被压缩时，先用 `docs/current_focus.md` 恢复当前主线，
+  再用 `docs/architecture/decision_map.md` 定位当前概念的 owning ADR 与 owning living doc。
+  若维护者给出了 checkpoint、branch 或工作区预期，同时核对实际 git 状态。对话摘要、memory、
+  旧回复和交接文字只作为定位入口，不能替代当前权威文档成为架构依据。
+- Agent 负责判断当前掌握程度是否足以作出实质设计判断，不要求维护者在交接时逐一列出所有
+  需要阅读的 ADR。出现以下任一情况时，默认重新阅读最小的直接 owner 集合，不先向维护者询问：
+  1. 当前只掌握摘要、二手转述或历史 working note；
+  2. 无法清楚区分已经接受的前提、最近未记录的讨论与真正开放的问题；
+  3. 话题跨越了根语义边界，例如从科研指标进入 Formula、从 Formula 进入 Comparison / Delta、
+     从语义设计进入 API 或实现；
+  4. 新方案看起来需要重新定义已有核心概念，或与记忆中的 ADR 结论存在张力；
+  5. 上下文压缩、会话切换或较长时间间隔使既有细节可能已经丢失。
+- 重读应按不确定性和决策风险选择范围：优先完整阅读直接 owning ADR / living doc，再按其中引用
+  补充 glossary、延后设计记录或直接决定链。不要为了形式完整机械重读所有 ADR；若同一专题在
+  当前会话中连续推进、直接 owner 已完整阅读且没有新的边界变化，可以继续使用已恢复的上下文。
+- 第一次进入或重新进入一个专题时，先在内部完成一次状态归类，并在需要帮助维护者校准时简短
+  报告：`已接受前提`、`最近讨论但尚未记录`、`真正开放问题`、`本轮建议`。已经由当前权威文档
+  决定的问题应直接改列为前提，不得因为摘要不完整而重新论证；Agent 的新推导不得静默升级为
+  accepted contract。
+- 话题切换检查是 Agent 的正常工作，不是新的审批关卡。完成必要阅读后应直接给出范围适中的
+  判断或方案；只有不同解释会明显改变根设计时，才按本文件的澄清规则暂停询问维护者。
+
 ## Design Discussion Output Discipline
 
 - Think as deeply as needed, but expose only what the maintainer needs for the
