@@ -114,9 +114,12 @@ graph worlds、task projections、Graph Metric 和 diagnostics evidence。
 图公式可以计算数量、比例、连通、路径和传播机会，却不能依据序列、分子结构、数据库身份、
 领域名称或具体 canonical identity 选择特殊对象。
 
-MetricFormula 只使用完成当前计算所需的最小形式信息。连通性公式只需要匿名节点和边；只有研究
-相对总体性质的公式才接收匿名集合或不透明类别分区。执行与结果层可以保存 canonical identity
-用于成员证据和回查，但公式不能据此区别对待对象。
+MetricFormula 只使用完成当前计算所需的最小形式信息。它以匿名 Graph / EntitySet / RelationSet、
+标量、映射或划分等基础结构组成抽象表达式，通过 MetricComputation 唯一的 `universe` receiver
+取得 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，并通过显式 producer bindings
+取得局部或其他 Data；Formula 自身不绑定 GraphView。连通性公式只需要匿名图结构，
+只有研究相对总体性质的公式才接收额外匿名集合或不透明类别分区。执行与结果层可以保存
+canonical identity 用于成员证据和回查，但公式不能据此区别对待对象。
 
 Graph-aware 允许研究者按实验目的自由声明总体、LayerMode、sampling、augmentation、Metric 和
 summary；它提供完整、可比较的图证据，不证明某种现实数据分布充分，也不判断哪张图普遍
@@ -156,8 +159,9 @@ Data World Derivation 与 Scope Transition 也是该计算本体论的应用：�
 形成或改变具体数据内容；后者在既有有效 canonical members 中改变可见总体。它们不能因为物理
 实现都表现为“看到的数据不同”而被合并。
 
-Definition、Policy 和 MetricFormula 同时也是 Author-aware 关注的用户编写对象，但
-computation-aware 在这里仅主导它们如何进入计算身份、依赖和重放。
+Definition、Policy、MetricFormula 与 RegisteredFormula 同时也是 Author-aware 关注的用户编写
+对象，但 computation-aware 在这里仅主导纯 Formula、producer bindings 与行为条件如何进入计算
+身份、依赖和重放；人类可读模板不因此成为计算依赖。
 
 ## 4. Awareness 之间的五种关系
 
@@ -222,8 +226,8 @@ Biology-aware facts。
 **现实动机：** 真实用户会持续带来框架核心预先不知道的数据源、方法、实验规则和输出。框架
 需要吸收这些由用户拥有的外部变化，而不能要求用户先理解并修改内部编排、依赖图和存储机制。
 
-**原生对象：** Processor、Definition、Policy、MetricFormula、Metric pack、preset、backend、
-exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
+**原生对象：** Processor、Definition、Policy、MetricFormula、RegisteredFormula、Metric pack、
+preset、backend、exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
 
 **原生问题：**
 

@@ -2,7 +2,7 @@
 
 > 状态：当前设计工作记录，不是 ADR，也不固定最终 Metric、preset、API、阈值、后端或界面。
 >
-> 更新时间：2026-07-19。
+> 更新时间：2026-07-22。
 >
 > 本文件记录 HelixPipe 在研究子图候选选择、augmentation 检查和 fold 验证中需要回答的
 > 科研问题，以及这些问题如何组织为可复用图结构证据与 experiment-aware 诊断。论文依据
@@ -20,10 +20,12 @@ FrozenResearchGraph、augmentation sibling worlds 和 per-fold TaskGraph 的职�
 需要观察哪些图结构证据、在哪些实验坐标上比较，以及这些证据不能被解释成什么。
 ```
 
-MetricFormula 是 graph-aware 的只读统计 Action，原生回答“这个已绑定 GraphView 呈现什么图
-条件”；GraphOperator、backend 和 executor 只负责机械计算。Experiment-aware 不把 Formula
-改造成另一类对象，而是决定为什么观察、观察哪个 GraphView、采用什么参照和比较坐标，以及
-结果能够支持哪种科研结论。
+MetricFormula 是 graph-aware 的只读抽象表达式 Action，只认识匿名基础结构、形式变量、参数、
+GraphOperators 和有序返回签名，不绑定具体 GraphView。MetricComputation 把实际
+GraphViewComputation 绑定为唯一 `universe` receiver，并把其他匿名 producers 绑定到显式变量；
+GraphOperator、backend 和 executor 只负责机械计算。Experiment-aware 不把 Formula 改造成另一类
+对象，而是决定为什么观察、绑定哪个 GraphView、采用什么参照和比较坐标，以及结果能够支持哪种
+科研结论。
 
 当前接受的总体关系是：
 
@@ -35,10 +37,16 @@ experiment-aware 选择 GraphView、参照和比较方式
 候选选择 / augmentation 检查 / fold 验证
 ```
 
-GraphView 是端点闭合的完整图统计总体。MetricFormula 隐式读取其中全部 entities、relations 与
-graph structure，不使用 Selector、type / category / source 或具体 identity。只有局部集合相对于
-完整总体的问题才声明匿名 EntitySet / RelationSet / local subgraph；这些集合由独立 producers
-作为 Data dependencies 提供，factory 只做类型连接，不读取实际成员。
+GraphView 是端点闭合的完整图统计总体。具体 MetricComputation binding 决定 `universe` 指向哪个
+GraphViewComputation；Formula 只通过 `universe.graph`、`universe.entities` 和
+`universe.relations` 读取完整根对象，不使用 Selector、type / category / source 或具体 identity。
+局部集合由 Selector、query 或其他独立 producers 绑定到 Formula 作者声明的显式变量；binding
+只做基础结构检查、连接和规范化，不读取实际成员或隐藏数据转换。默认 `universe` 与显式局部输入
+从逻辑上共同覆盖全集与部分，但不能相互替代。
+
+Formula 预声明显式输入、参数与有序返回的基础结构类型，一个 Formula 的有序返回共同形成一个
+主要输出。RegisteredFormula 独立包装每个输入和结果变量的人类可读名称、说明或文字模板；框架
+不预设固定科研角色词表，也不从表达式自动推断局部参照总体的科学含义。
 
 每个 Metric 必须完整处置自己声明的评价主体。主体可以得到数值、分类、partition membership、
 明确零值或带原因的 undefined / not-applicable 结果，不能无声遗漏。MetricResult 保存或引用完整
@@ -236,7 +244,8 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 形成上述结论时，继续依次检查：
 
 1. **科研问题**：研究者为什么需要观察它？
-2. **观察对象**：它读取哪个完整 GraphView，以及是否需要匿名局部集合或结果关系？
+2. **观察对象**：MetricComputation 把哪个 GraphViewComputation 绑定为 `universe`，还需要把哪些
+   匿名 producers 绑定到 Formula 显式变量？
 3. **证据形状**：需要哪些数值、分布、主体级值、成员集合和下钻入口？
 4. **比较方式**：与哪个候选、base / augmented sibling、fold 或参考分布比较？
 5. **解释边界**：结果能够说明什么，不能直接推出什么？
@@ -245,11 +254,11 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 
 - 各类指标的最终公式、名称、参数和普遍阈值；
 - 默认 Metric preset 和候选自动选择策略；
-- Metric API、结果 schema、注册、执行和 backend 路由；
+- MetricResult schema、具体注册 API、执行和 backend 路由；
 - summary、table、plot-ready projection 和 evidence reference 的具体接口；
 - 具体界面、图形编码和交互；
 - graph health 总分或自动科研结论；
-- `metric_execution.md` 中延后的 formula facade、执行路由和结果查询接口。
+- `metric_execution.md` 中延后的具体 formula facade、执行路由和结果查询接口。
 - 连通分量采用弱连通、强连通还是其他方向解释。
 
 ## 7. 下一轮讨论

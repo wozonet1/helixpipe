@@ -198,9 +198,12 @@ identity-aware Selector；`GraphView` 则提供 identity-neutral、端点闭合�
 普通 EntitySet / RelationSet、targets 和标量 query results 不冒充 GraphView。二者可以共享
 Selector 编译、集合操作和 backend mechanics，但 awareness 决定合法对象与 identity policy。
 
-MetricFormula 隐式读取完整 GraphView universe，不包含 Selector。相对于总体的匿名局部集合先由
-独立 query / producer 产生，再作为 Data dependency 接入公式。Registry（注册表）和 Ontology
-（本体系统）仍提供字段、类型、值域和层级语义，但这些选择规则停在公式之外。
+MetricFormula 是匿名基础结构上的纯表达式，不包含 Selector，也不绑定 GraphView。具体
+GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` receiver；它只提供完整
+Graph、EntitySet 与 RelationSet。相对于该总体的匿名局部集合先由独立 query / producer 产生，
+再绑定到 Formula 的显式形式变量。Registry（注册表）
+和 Ontology（本体系统）仍提供字段、类型、值域和层级语义，但这些选择规则停在公式之外。
+RegisteredFormula 可以为这些形式变量与有序结果提供开放的人类可读说明，但不改变计算 identity。
 
 ### Common Wrong Move
 
@@ -216,8 +219,9 @@ MetricFormula 隐式读取完整 GraphView universe，不包含 Selector。相�
 
 - `fact_selector = context selector + subject selector + event selector`。
 - 普通用户入口应是 dropped records、warnings、leakage blocks、fold assignments 等 recipes。
-- ADR-024: `AuditQuery` 与 `GraphView` 共享 query compiler 和 backend mechanics，但 GraphView
-  只表示闭合图总体；MetricFormula 不认识 Selector 或具体 identity。
+- ADR-024 / ADR-028: `AuditQuery` 与 `GraphView` 共享 query compiler 和 backend mechanics，但
+  GraphView 只表示闭合图总体；MetricFormula 不认识 Selector 或具体 identity，也不绑定
+  GraphView，RegisteredFormula 独立承担 author-aware 说明。
 
 ---
 
@@ -441,9 +445,11 @@ MetricComputation 并改变主干，该 Metric 是 policy evidence。不要用�
 
 在 canonical graph 之后，`GraphViewDefinition` 是产生闭合图统计总体的只读 Action；最新
 sequential computation hub（此前暂称 `GraphComposition`）是 thin Context，既有 graph-producing
-Computation 是 Data 来源。Bound GraphView 再作为 MetricComputation 的 Data，MetricFormula
-作为其 Action，匿名局部集合通过独立 producer IDs 接入。这样 Query、Metric 与 Component 共享
-同一依赖拆解方法，但 AuditFact 与 MetricResult 不会被错误合并为同一种证据。
+Computation 是 Data 来源。具体 GraphViewComputationID 在 MetricComputation 中绑定为
+MetricFormula 唯一的 `universe` receiver，匿名局部集合和上游 Metric outputs 通过独立 producer
+IDs 绑定到显式形式变量。MetricFormula 作为纯 Action 预声明参数和有序返回签名，RegisteredFormula 的
+文字模板不进入计算 identity。这样 Query、Metric 与 Component 共享同一依赖拆解方法，但
+AuditFact 与 MetricResult 不会被错误合并为同一种证据。
 
 `Composition` 只记录能决定当前数据读取世界的直接语义依赖，不物化数据，也不等于 UI 展示位置、
 pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相同 payload，仍形成不同 Computation
@@ -464,7 +470,7 @@ pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相�
 
 - 编译侧：`SourceSnapshot + Component Action / Policy + sequential hub -> ComponentComputation`。
 - 图侧：`graph-producing Computation + GraphViewDefinition + sequential hub -> GraphView Computation`。
-- 统计侧：`GraphViewComputationID + anonymous set producer IDs + MetricFormula -> MetricComputation`。
+- 统计侧：`universe: GraphViewComputationID + explicit producer bindings + MetricFormula -> MetricComputation`；RegisteredFormula 只提供 authoring / presentation metadata。
 - 旧 `GraphComposition` / `CompilationComposition` 的角色统一纳入 ComputationHub 对象族，但具体
   class、schema 和 API 仍待后续设计。
 

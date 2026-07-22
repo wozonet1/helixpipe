@@ -1,13 +1,14 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-07-19。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
+> 更新时间：2026-07-22。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
 > ADR 和 git 历史保存。
 
 ## 当前阶段
 
 HelixPipe 的 GraphView 统计总体、MetricFormula、MetricComputation、Computation identity、
-Pipeline checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。当前主线继续推进
-experiment-aware（面向具体实验条件）的图诊断科研设计。
+Pipeline checkpoint、LayerMode 与 Scope Transition 顶层语义已经稳定。代表性 diagnostics 已经
+完成语义表达能力速通，当前主线进入 Formula、binding、MetricResult 与 Comparison / Delta 的
+最小 API 语义设计。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -28,6 +29,8 @@ experiment-aware（面向具体实验条件）的图诊断科研设计。
   [`ADR-023`](adr/023-layer-modes-scope-transitions-and-task-projections.md)
 - GraphView 统计总体、MetricFormula 与 AuditQuery：
   [`ADR-024`](adr/024-graph-view-metric-formula-and-audit-query-boundary.md)
+- MetricFormula 抽象计算、RegisteredFormula 与运行时 binding：
+  [`ADR-028`](adr/028-metric-formula-registration-and-runtime-binding.md)
 - Ligand-context committed scopes 与配对图世界：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
@@ -55,8 +58,14 @@ experiment-aware（面向具体实验条件）的图诊断科研设计。
 
 当前已经确认，连通 Metric 的基底结果必须覆盖 bound GraphView 的完整 entity universe：每个
 entity 都属于且只属于一个连通分量，孤立 entity 形成单成员分量；每个分量的成员、数量与比例
-都可查询，最大分量和孤立比例只是默认薄投影。MetricFormula 不使用 Selector 或具体 identity，
-GraphOperator / backend 只负责机械计算。
+都可查询，最大分量和孤立比例只是默认薄投影。MetricFormula 是不绑定 GraphView、Selector 或
+具体 identity 的抽象表达式；具体 GraphViewComputation 只在 MetricComputation 中绑定为唯一
+`universe` receiver，并只提供完整 Graph、EntitySet 与 RelationSet；GraphOperator / backend 只负责
+机械计算。
+
+Formula 已经确认采用基础结构检查、显式输入和参数、有序返回签名与一个主要输出；
+RegisteredFormula 独立包装开放的人类可读名称、说明和文字模板。Binding 只连接、检查和规范化
+producer bindings，不执行 Data，也不隐藏选择、转换或 identity 对齐。完整决定见 ADR-028。
 
 当前还确认 ligand-context presence 与 augmentation 是正交实验轴。唯一 PhysicalGraph 之后先
 建立 preserving ligand-context 与 narrowing DTI-only committed scopes，每个 branch 再分别建立
@@ -65,17 +74,16 @@ DTI-only 的跨编译语义等价。完整决定见 ADR-027。
 
 ## 下一个合理 checkpoint
 
-先完成 ADR-027 及 ligand-context comparison living docs 的小规模审核—修正—提交闭环。随后回到
-“连通覆盖与碎片化”，继续讨论一至三个紧密相关问题：
+先完成 ADR-028 与 Formula / binding living docs 的审核—修正—提交闭环。随后设计：
 
-- 连通分量采用怎样的方向解释，哪些关系投影可以直接比较；
-- 指标需要哪些对象投影和比较坐标，哪些结果不能直接横向比较；
-- 哪些指标可直接复用成熟图算法库，哪些 experiment-aware 语义必须由 HelixPipe 持有。
+- MetricResult 怎样保存一个主要输出中的有序结果项与完整 evidence；
+- Projection 怎样结合 RegisteredFormula 与实际 binding 呈现结果而不重新解释公式；
+- Comparison / Delta 怎样显式对齐兼容 producers 并复用同一 Formula 计算语言。
 
 ## 当前明确不做
 
-- 不固定 class、field、schema 或公共 API；
-- 不设计 MetricFormula DSL、factory API、匿名集合类型或 GraphOperator backend protocol；
+- 不固定 class、field、storage schema 或最终 Python API；
+- 不固定 MetricFormula DSL 的具体语法、完整类型系统或 GraphOperator backend protocol；
 - 不设计 dashboard、具体交互界面或报告布局；
 - 不把正常 research-scope selection、fold task projection 写成 drop `AuditFact`；
 - 不把 diagnostics 变成自动替代研究者判断的通用健康 verdict；

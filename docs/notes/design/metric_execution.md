@@ -3,7 +3,7 @@
 > 状态：延后的实现设计线索，不是 ADR，也不是当前 Metric API、backend protocol 或结果 schema
 > 契约。
 >
-> 更新时间：2026-07-19。
+> 更新时间：2026-07-22。
 >
 > 本文件从已退役的 `graph_view_design_working_notes.md` 中保留尚未被正式文档接管、但未来设计
 > Metric 执行层时仍可能有用的内容。当前科研指标设计应先读
@@ -14,9 +14,11 @@
 
 本文件不重复论证以下结论：
 
-- MetricFormula 隐式读取已绑定 GraphView 的完整 canonical entity / relation / graph universe；
-- 匿名局部集合由独立 query / producer 产生，MetricComputation 依赖已绑定
-  GraphViewComputationIDs 与局部集合 producer IDs；
+- MetricFormula 是不绑定具体 GraphView 的抽象表达式 Action；具体 MetricComputation 把
+  GraphViewComputationID 绑定为唯一 `universe` receiver，并把匿名局部集合或上游 Metric outputs
+  绑定到显式形式变量；
+- Formula 预声明显式输入、参数和有序返回的基础结构类型；完整有序返回共同形成一个主要输出；
+- RegisteredFormula 独立包装开放的人类可读名称、说明与文字模板，不改变计算 identity；
 - MetricResult 由 producer MetricComputationID 索引，Result 不进入逻辑依赖 DAG；
 - MetricResult 可以保存或引用主体级值、完整 member sets 与 partitions，并绑定实际输入
   GraphViews、typed subject kind 和 identity space；
@@ -26,35 +28,43 @@
 - HelixPipe 拥有实验身份、范围、可见性、来源和结果解释契约，成熟后端拥有查询优化和机械
   图算法。
 
-这些边界当前由 ADR-019、ADR-020、ADR-024、glossary、decision map 和 design principles
+这些边界当前由 ADR-019、ADR-020、ADR-024、ADR-028、glossary、decision map 和 design principles
 共同表达。
 如本文件与正式文档冲突，以正式文档为准。
 
 ## 2. Formula、factory 与 executor 的当前边界
 
-`MetricFormula` 是怎样计算统计证据的不可变语义 Action。它不直接消费 `InteractionStore`、
-DataFrame、数据库连接、文件或 pipeline 内部状态，也不解释具体主体或 backend identity。
+`MetricFormula` 是怎样计算统计证据的不可变抽象表达式 Action。它不直接消费
+`InteractionStore`、DataFrame、数据库连接、文件或 pipeline 内部状态，也不解释具体主体、
+GraphViewDefinition 或 backend identity。
 
-Formula 天然可以读取 bound GraphView 的完整 entity、relation 与 graph universe。只有当科研问题
-需要局部集合相对于完整总体的性质时，才声明匿名 EntitySet、RelationSet 或 local subgraph
-变量。Formula 内部不使用 Selector；type、category、source、task role 与其他局部集合先由公式
-外部的 identity-neutral query / producer 确定。
+Formula 可以使用规范化的 `universe.graph`、`universe.entities` 与 `universe.relations` 读取当前
+receiver 的三个完整根对象；receiver 只在 MetricComputation 中绑定具体 GraphViewComputationID，
+每个 Formula 至多一个。Formula 还可以声明匿名 Graph、EntitySet、RelationSet、Mapping 或
+Partition 等显式变量。Formula 内部不使用
+ontology-aware Selector；type、category、source、task role 与其他局部集合先由公式外部的
+identity-neutral query / producer 确定。
 
-匿名局部集合以 producer ComputationID 作为 MetricComputation 的 Data dependency。Factory 只
-负责抽象类型检查、producer wiring、参数规范化和 capability requirement 检查；不执行 View、
-枚举实际成员、检查空集或根据 payload 改写 formula / plan。执行器解析实际集合后，按 Formula
-已经声明的 empty、zero、undefined 与 not-applicable 行为产生结果。
+显式变量以 producer ComputationID 作为 MetricComputation 的 Data dependency。Binding / factory
+只负责基础结构检查、producer wiring、参数规范化和 capability requirement 检查；不执行 View、
+枚举实际成员、检查空集、过滤关系、改变方向、对齐 identity spaces 或根据 payload 改写 Formula。
+执行器解析实际输入后，按 Formula 已经声明的有序返回签名以及 empty、zero、undefined 与
+not-applicable 行为产生一个主要输出。
 
 Formula 可以调用注册的 GraphOperator，从完整 GraphView 与已经绑定的局部集合推导邻域、端点、
 连通分量、路径或其他局部集合。GraphOperator 不拥有 Selector、identity、type 或 source 选择
 逻辑；这些仍在公式外部。
 
 若科研问题围绕指定实体，调用方必须先在 Metric 系统外解析具体 identity，并产生匿名集合
-producer。Formula、metric-facing query 和 factory 都不能根据具体主体 identity 选择或特化主体；
+producer。Formula、metric-facing query 和 binding 都不能根据具体主体 identity 选择或特化主体；
 用户可读身份只在结果 projection 和下钻时恢复。
 
-最终 facade、Factory、MetricDefinition、anonymous set query、expression node、GraphOperator
-和 GraphPredicate 的类名、调用语法与规范化计划仍未决定。
+`RegisteredFormula` 为 Formula 整体、每个显式输入、参数和有序结果提供可自定义名称、说明或
+文字模板，并可以用 `{universe}` 空位呈现实际 bound graph。框架不固定 `reference_graph` 等科研
+角色词表，也不从最终集合自动推断参照总体；同一纯 Formula 可以拥有多个不同说明的注册包装。
+
+不再需要 MetricDefinition。最终 facade、Factory、RegisteredFormula registry、anonymous set
+query、expression node、GraphOperator 和 GraphPredicate 的类名、调用语法与规范化计划仍未决定。
 
 ## 3. 统一计算计划不要求单一执行后端
 
@@ -108,7 +118,8 @@ Metric summary / group
 
 ## 5. 当前明确延后
 
-- facade、SubjectSet、expression node 和 GraphOperator backend protocol 的最终 API；
+- facade、RegisteredFormula registry、SubjectSet、expression node 和 GraphOperator backend
+  protocol 的最终 API；
 - immutable Metric plan 的节点类型、规范化和能力发现；
 - node / edge result、member set 和 evidence reference 的最终 schema；
 - eager materialization、lazy replay、缓存、分页和 dump 格式；

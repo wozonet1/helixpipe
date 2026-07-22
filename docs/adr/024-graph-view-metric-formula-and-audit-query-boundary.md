@@ -1,6 +1,17 @@
 ### **ADR-024: 确立 GraphView 统计总体、MetricFormula 与 AuditQuery 边界**
 
-**状态：** 已接受；由 ADR-027 补充 (Accepted; amended by ADR-027)
+**状态：** 部分由 ADR-028 取代；由 ADR-027 补充
+（Partially superseded by ADR-028; amended by ADR-027）
+
+**仍然有效：** GraphView 端点闭合、Formula identity-neutral、Selector 位于 Formula 外、factory
+不执行 Data、MetricResult 保存丰富证据，以及 AuditQuery 与 GraphView 的领域边界。
+
+**已不再有效：** “MetricFormula 隐式读取 bound GraphView 完整总体”以及暂留
+`MetricDefinition` 的回答。
+
+**当前规则：** 见 [ADR-028](028-metric-formula-registration-and-runtime-binding.md)；具体
+GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` receiver，author-aware 说明由
+RegisteredFormula 独立包装。
 
 **决策形成日期：** 2026-07-19
 
@@ -30,6 +41,13 @@
 GraphView、MetricFormula、Data World Derivation 与 Scope Transition 分层；进一步确认同一
 PhysicalGraph 上的 bound GraphViews 可以形成配对 experiment scopes，再由 owning Pipeline
 commit 为后续 candidate / freeze / augmentation 的 sibling branches。
+
+**后续取代：** [ADR-028](028-metric-formula-registration-and-runtime-binding.md) 保留本文的
+GraphView 端点闭合、Formula identity-neutral、Selector 位于 Formula 外、factory 不执行 Data、
+MetricResult 保存丰富证据与 AuditQuery 独立边界；取代本文“MetricFormula 隐式读取 bound
+GraphView”及暂留 `MetricDefinition` 的回答。当前 MetricFormula 是抽象表达式函数，具体
+GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` receiver；author-aware 说明由
+RegisteredFormula 独立包装。
 
 #### **背景 (Context)**
 

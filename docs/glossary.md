@@ -558,8 +558,8 @@ Scope Transition。
 **状态：Accepted。**
 
 GraphViewComputation 产生的 identity-neutral、端点闭合、只读图统计总体。它完整提供当前
-entity、relation 与 graph universe，可以供 MetricFormula 或 Component policy 使用，但不会自行
-推进主干，也不存在第二种“mainline View”类型。
+Graph 结构、entity universe 与 relation universe，可以供 MetricFormula 或 Component policy 使用，
+但不会自行推进主干，也不存在第二种“mainline View”类型。
 
 持久化 GraphViewResult 仍然只读；是否物化不决定它是否被 downstream lineage 正式采纳。
 
@@ -707,25 +707,52 @@ data-change `AuditFact`。
 局部集合 producers 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行
 切换。
 
-同一 MetricDefinition 既可以用于 terminal Diagnostics，也可以被 Component 作为 policy evidence
+同一 MetricFormula 既可以用于 terminal Diagnostics，也可以被 Component 作为 policy evidence
 消费；不建立两套 Metric 系统。
 
-## MetricFormula / MetricDefinition / MetricComputation
+## MetricFormula
 
 **状态：Accepted conceptual contract；具体 API 未固定。**
 
-`MetricFormula` 是只读统计 Computation 的语义 Action。它隐式读取 bound GraphView 的完整
-entity / relation / graph universe，声明必要的匿名局部集合变量、计算规则、主体覆盖义务、空集 /
-未定义行为、显式参数与行为版本，并可以调用机械 GraphOperators。
+`MetricFormula` 是只读统计 Computation 的抽象表达式 Action。它只认识 graph-aware 基础结构，
+声明可选且唯一的 `universe` receiver、显式形式输入、参数、由选择 / 集合 / 标量运算与
+GraphOperators 组成的纯表达式，以及预先固定的有序返回签名和 empty / zero / undefined /
+not-applicable 语义。
 
-Formula 不使用 Selector，也不认识具体主体 identity、type、category、source 或 backend identity。
-匿名 EntitySet / RelationSet / local subgraph 由独立 query 或 producer 产生，并以 producer
-ComputationID 作为 Data dependency。Factory 只检查抽象类型、连接 producer IDs 和规范化参数；
-不执行 Data、不枚举成员，也不根据实际空集改写 plan。
+Formula 不绑定或认识具体 GraphView、LayerMode、scope、fold、ontology、主体 identity、source 或
+backend。Formula 内可以使用匿名 selection / filter 与 GraphOperator，但 ontology-aware
+SubjectSelector 位于 Formula 外。具体 GraphView 只在 MetricComputation 中绑定为 `universe`
+receiver；它只提供完整 Graph、EntitySet 与 RelationSet。其他匿名 Graph / EntitySet / RelationSet /
+Mapping / Partition 由独立 producers 提供。
 
-`MetricDefinition` 暂时表示 Formula 与这些有类型 Data slots 形成的不可变声明 / plan；最终名称
-和对象边界继续延后。`MetricComputation` 依赖实际 GraphViewComputationIDs、匿名集合 producer
-IDs、显式参数、行为条件和必要的上游 MetricComputationIDs。
+一个 Formula 的有序返回共同形成一个主要输出，不形成 named Result DAG nodes。第一版只要求
+基础结构检查与扁平返回，不固定完整类型系统、嵌套结果或具体 DSL。完整决定见
+[ADR-028](adr/028-metric-formula-registration-and-runtime-binding.md)。
+
+## RegisteredFormula
+
+**状态：Accepted conceptual contract；具体 registry 与模板 API 未固定。**
+
+对 MetricFormula 的 author-aware 注册包装。它可以为 Formula 整体、每个显式输入、参数和有序
+结果提供开放的人类可读名称、说明或文字模板，并用 `{universe}` 类空位呈现当前 bound graph。框架
+不预设 `reference_graph`、`evaluated_relations` 等科研角色词表；Formula 作者负责解释局部参照
+总体和结果含义，呈现层只替换实际 binding 的易读名称。
+
+同一个 MetricFormula 可以拥有多个 RegisteredFormula。标题、说明、模板和本次应用名称属于
+authoring / presentation metadata，不改变数学计算 identity；变量或结果公共名称的变化可以是
+authoring compatibility change，但不要求重算。
+
+## MetricComputation
+
+**状态：Accepted conceptual contract；具体 binding API 未固定。**
+
+把 MetricFormula 与 `universe -> GraphViewComputationID`、显式变量 producer IDs、规范化参数、thin
+Context / ComputationHub 和行为条件绑定后的只读 Computation。它可以依赖匿名集合 producers 与
+必要的上游 MetricComputationIDs，但不依赖 Result、storage path 或展示名称。
+
+Binding 只连接、检查和规范化，不执行 Data、枚举成员、隐藏筛选 / 方向转换 / identity 对齐，
+也不根据实际 payload 改写 Formula。Factory 是形成这种 binding 的 authoring convenience，不再
+引入独立 MetricDefinition。
 
 Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 storage backend。
 
@@ -733,9 +760,10 @@ Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 
 
 **状态：Accepted。**
 
-绑定实际 GraphViews、匿名局部集合、公式、参数、typed subject kind 和 identity space 的只读
-计算产物。它可以保存或引用 node-level / edge-level values、完整 member sets、partitions 与
-明确的 zero / undefined / not-applicable disposition，支持下钻和组合。
+绑定实际 GraphViews、匿名局部集合、Formula、有序返回签名、参数、typed subject kind 和
+identity space 的只读计算产物。它可以保存或引用一个主要输出中的有序结果项、node-level /
+edge-level values、完整 member sets、partitions 与明确的 zero / undefined / not-applicable
+disposition，支持下钻和组合。
 
 每个评价主体都必须获得值、分类、membership、零值或带原因的未定义 / 不适用结果。Summary、
 table、plot、sample 和 report 都是该丰富结果的薄 projection，不能为了默认展示裁剪基底证据。

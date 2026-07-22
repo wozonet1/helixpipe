@@ -165,17 +165,17 @@
 - **Why it matters:** 防止 core 扩张为通用图算法或数据库框架，同时保留真正承载实验语义的 View、diagnostics、adapter 和 projection 边界。
 - **Status:** accepted
 
-### D19. MetricFormula 只消费完整 GraphView 与匿名局部集合
+### D19. MetricFormula 保持抽象计算，RegisteredFormula 独立承载人类说明
 
-- **Decision:** MetricFormula 是只读 MetricComputation 的语义 Action，隐式读取 bound GraphView 的完整 entity / relation / graph universe；额外变量只接受独立 producer 提供的匿名局部集合。Formula 与 factory 不使用 Selector 或具体 identity，GraphOperator / backend 只负责机械计算。
-- **Owned by:** `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`
-- **Why it matters:** 同一抽象公式可以跨 graph worlds、LayerModes 与 scopes 重放；统计总体选择、数学公式和机械后端不再互相污染。
-- **Status:** accepted; API naming and implementation deferred
+- **Decision:** MetricFormula 是只读 MetricComputation 的抽象表达式 Action，只认识 graph-aware 基础结构、可选且唯一的 `universe` receiver、显式变量、参数与有序返回签名；`universe` 只提供 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，其他 producers 绑定到显式变量。RegisteredFormula 为输入和结果提供开放的名称、说明与文字模板，不建立固定科研角色词表，也不改变计算 identity。MetricDefinition 不再需要。
+- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
+- **Why it matters:** 同一纯 Formula 可以跨 graph worlds、主体结构和使用语境复用，同时让人类说明、实际 binding 与数学计算各自拥有清楚责任。
+- **Status:** accepted; concrete API and implementation deferred
 
-### D20. MetricComputation 可组合，MetricResult 可查询
+### D20. MetricComputation 显式绑定，MetricResult 保存一个有序主要输出
 
-- **Decision:** MetricResult 保存或引用主体级计算值、完整 member sets、partitions 和明确的 zero / undefined / not-applicable disposition；每个评价主体都必须被处置。下游依赖 producer MetricComputationID，而不是 Result；summary、table、plot 和 report 都是薄 projection。
-- **Owned by:** `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
+- **Decision:** MetricComputation 把唯一 `universe` receiver、显式变量、参数、Context 与行为条件绑定到规范 MetricFormula；binding 只连接、检查和规范化，不隐藏选择、转换或对齐。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用其中的主体级值、完整 member sets、partitions 和明确 disposition；下游只依赖 producer MetricComputationID。
+- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 默认摘要不会裁剪基底证据，用户可以从同一 MetricResult 重新分组、比较和下钻，同时保持存储与机械集合运算可由不同后端实现。
 - **Status:** accepted; API and storage format deferred
 
