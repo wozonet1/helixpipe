@@ -274,7 +274,7 @@ event class。
 ### What It Means In HelixPipe
 
 Physical Graph、Frozen Research Graph 和 per-fold TaskGraph 是逻辑上可区分、可重建的实验产物；
-`GraphViewDefinition` 是可复用查询声明，`FoldPlan` 是无 Result 的并行依赖 Hub。它们都不要求
+`GraphScopeDefinition` 是可复用图范围声明，`FoldPlan` 是无 Result 的并行依赖 Hub。它们都不要求
 对应固定的 Python class、DataFrame 或数据库表，但三者不能被混成同一类可物化 artifact。
 
 Data-affecting Component / Pipeline 根据完整 Action / Policy 产生新的 Data World Derivation，
@@ -293,7 +293,7 @@ LayerMode 只决定 bound GraphView 在该 world 中可以读取哪些既有 rel
 差异重新解释成原地增删数据。
 
 绑定具体 Data 与 Context 后的 `GraphViewComputation` 才可以执行、缓存或物化 Result；
-`GraphViewDefinition` 本身不执行。FoldPlan 只以 keyed mapping 引用已经成立的 per-fold
+`GraphScopeDefinition` 本身不执行。FoldPlan 只以 keyed mapping 引用已经成立的 per-fold
 PipelineComputationID。无论选择哪种后端形式，系统都必须保留 producer identity、Definition、
 Registry / Ontology 版本和必要来源链路，使同一实验语义能够被重放和比较。
 
@@ -352,7 +352,7 @@ Registry / Ontology 版本和必要来源链路，使同一实验语义能够被
   组织 children。
 - ADR-018: 候选研究子图报告可以先交给用户选择；确认后生成新的冻结研究子图，而不原地
   修改物理图或候选 View。
-- GraphViewDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。
+- GraphScopeDefinition 的组合返回新对象；组件读取 View 后产生新的领域产物，View 本身不隐式写入。
 
 ---
 
@@ -443,13 +443,12 @@ GraphView / Metric 为主体并最终停在观察结果的工作流才是 Diagno
 MetricComputation 并改变主干，该 Metric 是 policy evidence。不要用“叶子 Computation”作为
 对象类别，也不要仅因为一个对象产生报告就把它命名为 Component。
 
-在 canonical graph 之后，`GraphViewDefinition` 是产生闭合图统计总体的只读 Action；最新
-sequential computation hub（此前暂称 `GraphComposition`）是 thin Context，既有 graph-producing
-Computation 是 Data 来源。具体 GraphViewComputationID 在 MetricComputation 中绑定为
-MetricFormula 唯一的 `universe` receiver，匿名局部集合和上游 Metric outputs 通过独立 producer
-IDs 绑定到显式形式变量。MetricFormula 作为纯 Action 预声明参数和有序返回签名，RegisteredFormula 的
-文字模板不进入计算 identity。这样 Query、Metric 与 Component 共享同一依赖拆解方法，但
-AuditFact 与 MetricResult 不会被错误合并为同一种证据。
+在 canonical graph 之后，`GraphScopeDefinition` 是产生闭合图范围的可复用只读声明；应用它或
+执行其他合法 GraphViewExpression 可以形成 GraphViewComputation。具体 MetricComputation 把
+immediate GraphViewComputationID 绑定为 MetricFormula 唯一输入图；Formula 不消费上游
+MetricResult 做普通 value 运算。MetricFormula 作为纯图算法 Action 预声明参数和有序返回签名，
+RegisteredFormula 的文字模板不进入计算 identity。这样 Query、Metric 与 Component 共享同一
+依赖拆解方法，但 AuditFact 与 MetricResult 不会被错误合并为同一种证据。
 
 `Composition` 只记录能决定当前数据读取世界的直接语义依赖，不物化数据，也不等于 UI 展示位置、
 pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相同 payload，仍形成不同 Computation
@@ -469,8 +468,8 @@ pipeline step 序号或前一个物理表。不同 policy 即使偶然产生相�
 ### Current Examples
 
 - 编译侧：`SourceSnapshot + Component Action / Policy + sequential hub -> ComponentComputation`。
-- 图侧：`graph-producing Computation + GraphViewDefinition + sequential hub -> GraphView Computation`。
-- 统计侧：`universe: GraphViewComputationID + explicit producer bindings + MetricFormula -> MetricComputation`；RegisteredFormula 只提供 authoring / presentation metadata。
+- 图侧：`graph-producing Computation + graph-valued Action / GraphScopeDefinition + thin dependencies -> GraphViewComputation`。
+- 统计侧：`input GraphViewComputationID + MetricFormula + parameters + thin dependencies -> MetricComputation`；RegisteredFormula 只提供 authoring / presentation metadata。
 - 旧 `GraphComposition` / `CompilationComposition` 的角色统一纳入 ComputationHub 对象族，但具体
   class、schema 和 API 仍待后续设计。
 
@@ -541,22 +540,24 @@ Pipeline 只引用上一个 PipelineComputationID，而不展开其内部 Step /
 - Native question: 当前关系是在组合独立 siblings、保存 owner 内因果顺序，还是暂时观察既有
   数据世界？
 - Derivation: 三者对身份、顺序和后续可见 scope 的影响不同，必须分别表达为 Parallel Hub、
-  Sequential Hub 和 GraphView；Pipeline mainline 与 DiagnosticPack metric chain 是 Sequential Hub
-  在不同 responsibility domains 中的具体应用。
+  Sequential Hub 和 GraphView；Pipeline mainline 与 DiagnosticPack 正式 Metric evidence grouping
+  是 Sequential Hub 在不同 responsibility domains 中的具体应用。
 
 ### What It Means In HelixPipe
 
 `ParallelComputationHub` 用稳定 keyed mapping 组合互不依赖的 Computations，成员顺序不进入身份；
 `SequentialComputationHub` 保存一个根级组合内部的有序因果 children，前后顺序进入身份。Hub 只
 传递依赖，不执行动作，也没有 ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为
-Component / Hub DAG；DiagnosticPack 则规范化为 Metric / Hub DAG。两者复用同一 Hub 对象族，但
-内部 Hub 不混放 Component 与 Metric responsibilities，也不跨根级组合共享。每个具体
-DiagnosticPackComputation 先绑定唯一 root GraphViewComputation；root View 已固定 Envelope，Pack
-内的 derived Views 只能沿同一 Envelope preserving / narrowing。
+Component / Hub DAG；DiagnosticPack 的 Hub 只组织正式 Metric evidence，但完整 typed ancestry
+可以包含 Metric -> GraphView -> Metric。两者复用同一 Hub 对象族，内部 Hub 不混放 Component 与
+Metric responsibilities，也不跨根级组合共享。每个具体 DiagnosticPackComputation 先绑定唯一
+root GraphViewComputation；root View 已固定 Envelope，Pack 内的 derived Views 只能沿同一 Envelope
+preserving / narrowing。
 
 `GraphWorldEnvelope` 联合 population 与 relation-layer 条件，表示具体 View 的最大可读图世界；
-`GraphViewDefinition` 始终只在 bound Envelope 内定义端点闭合图总体的可复用只读公式。绑定具体
-Data、Envelope condition 与 Context 的 GraphViewComputation 才产生 GraphView。GraphView 与 Metric
+`GraphScopeDefinition` 只在 bound Envelope 或输入 View 内正向声明端点闭合图范围。绑定具体
+Data、Envelope condition 与 graph-valued Action 的 GraphViewComputation 才产生 GraphView。
+GraphView 与 Metric
 可以为 Component 提供策略证据，但只有 Component 能产生新的 Data World Derivation；Pipeline 中
 这类动作链才解释为 data-changing mainline。DiagnosticPack 内的 Sequential Hub 只组织只读
 Metric 因果链。GraphViewComputation 只在共享同一规范 Envelope 的 Views 之间产生只读 Query
@@ -591,7 +592,7 @@ ComputationIDs，再绑定给跨 fold Metric；Metric 不认识 FoldPlan。当�
   layers，并破坏同一研究子图上的 base / augmented 公平比较。
 - 把未选研究子图 fact 或 fold-hidden fact 写成 drop AuditFact，混淆无效编译记录、研究范围选择和
   task projection。
-- 把 LayerMode 写进 GraphViewDefinition，或让 exporter 在没有新 scope 与 diagnostics 的情况下
+- 把 LayerMode 写进 GraphScopeDefinition，或让 exporter 在没有新 scope 与 diagnostics 的情况下
   继续删除模型输入图成员。
 
 ### Current Examples

@@ -7,11 +7,14 @@
 
 HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
 Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 与 Scope Transition
-顶层语义已经稳定。代表性 diagnostics 已完成语义表达能力速通；Formula、binding、MetricResult、
-Pack 与只读比较根边界已经收敛。ADR-031 已进一步固定 GraphWorldEnvelope 最大视野、GraphView
-正向选择、allowed / present content、Factory 规范展开以及 Pack / Metric / Hub 责任。本轮随后完成
-“连通覆盖与碎片化”的方向解释、关系投影、可比条件与抽样可达性边界。下一步可以用这个完整
-科研案例进入最小声明语言设计。
+顶层语义已经稳定。代表性 diagnostics 已完成语义表达能力速通，“连通覆盖与碎片化”的方向
+解释、关系投影、可比条件与抽样可达性边界也已经形成第一版科研语义。
+
+ADR-032 当前进一步固定运行前不可变的类型化实验表达树、GraphScopeDefinition、图根植 Formula、
+GraphViewExpression、Result Algebra、Graph Anchor、Metric -> View -> Metric ancestry 与 Hub
+责任。作者完整推导、节点内部规范表达式和 bound Computation DAG 现在明确分层；Factory /
+preset 在运行前静态展开，运行时不根据 payload 修改计划。下一步先审核并提交这个设计
+checkpoint，再从连通性案例选择最小端到端声明 / 编译纵向切片。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -40,6 +43,8 @@ Pack 与只读比较根边界已经收敛。ADR-031 已进一步固定 GraphWorl
   [`ADR-030`](adr/030-pack-projection-and-comparison-boundary.md)
 - GraphWorldEnvelope、正向 GraphView、Factory 展开与 Pack / Metric / Hub 分工：
   [`ADR-031`](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)
+- 类型化实验表达树、GraphScopeDefinition、图锚定与 Computation 提升：
+  [`ADR-032`](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)
 - Ligand-context 与 augmentation 的 2×2 配对图世界历史推导：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
@@ -65,45 +70,48 @@ Pack 与只读比较根边界已经收敛。ADR-031 已进一步固定 GraphWorl
 指标的机械计算可以复用，但必须绑定明确的图世界、LayerMode、scope、对象投影和比较参照，才能
 成为可解释的 experiment-aware 证据。
 
-当前已经确认，连通 Metric 的基底结果必须覆盖 bound GraphView 的完整 entity universe：每个
-entity 都属于且只属于一个连通分量，孤立 entity 形成单成员分量；每个分量的成员、数量与比例
-都可查询，最大分量和孤立比例只是默认薄投影。MetricFormula 是不绑定 GraphView、Selector 或
-具体 identity 的抽象表达式；具体 GraphViewComputation 只在 MetricComputation 中绑定为唯一
-`universe` receiver，并只提供完整 Graph、EntitySet 与 RelationSet；GraphOperator / backend 只负责
-机械计算。
+当前已经确认，连通 Metric 的基底结果必须覆盖 bound input GraphView 的完整 entity universe：
+每个 entity 都属于且只属于一个连通分量，孤立 entity 形成单成员分量；每个分量的成员、数量与
+比例都可查询，最大分量和孤立比例只是默认 Result Algebra / Projection 读取。MetricFormula 是
+不绑定具体 GraphView identity、Selector 或 ontology 的图根植抽象算法；具体 MetricComputation
+绑定唯一 input GraphViewComputationID，GraphOperator / backend 只负责匿名机械计算。
 
-Formula 已经确认采用基础结构检查、显式输入和参数、有序返回签名与一个主要输出；
-FormulaDescription 独立承担人类说明，并与 MetricFormula 共同组成 RegisteredFormula。Binding 只
-连接、检查和规范化 producer bindings，不执行 Data，也不隐藏选择、转换或 identity 对齐。第一版
-不支持 Formula 调用 Formula；独立有效中间统计通过 Pack 内 Metric dependencies 表达。完整决定
-见 ADR-028 与 ADR-029。
+Formula 已经确认采用基础结构检查、参数、有序返回签名与一个主要输出；FormulaDescription 独立
+承担人类说明，并与 MetricFormula 共同组成 RegisteredFormula。类别、来源、关系层、端点角色和
+阈值由 GraphScopeDefinition 或其他 graph-valued preparation expression 先形成输入 View；Formula
+不消费上游 MetricResult 做普通 value 运算，也不调用 Formula。标准计数、聚合和集合读取由
+Result Algebra 承担。完整历史与当前决定见 ADR-028、ADR-029 与 ADR-032。
 
-Metric 是产生独立有效统计证据的最小语义单位，MetricComputationID 用于 Pack 内 DAG、失效、复用
-与下钻；DiagnosticPack 是默认公共执行、引用、checkpoint、summary 和查询边界。Sequential Hub
-当前表示根级组合内部的有序因果 children：Pipeline 内组织 Components，Pack 内组织 Metrics，
-“数据世界主干”只是前者的领域解释。Pack 保证 evidence 与 bound universe 可恢复；后端可以按
-Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029。
+Metric 是产生独立有效统计证据的最小语义单位，MetricComputationID 用于 Pack 内失效、复用与
+下钻；DiagnosticPack 是默认公共执行、引用、checkpoint、summary 和查询边界。Pack Hub 只组织
+正式 Metric evidence；完整 typed ancestry 可以包含 Metric -> GraphView -> Metric，中间 Views
+通过普通 Computation dependencies 存在。Pack 保证 evidence、Graph Anchor 与输入图可恢复；
+后端可以按 Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029 与
+ADR-032。
 
-Pack Projection 只读取已有 Metric evidence；ComparisonProjection 在明确 experiment comparison
-coordinate 上并列两个 Packs。自动配对只在相同 MetricFormulaID、相同参数且候选关系唯一时成立；
-同一 Formula 多次绑定造成歧义时，不按 Factory 路径、生成顺序或显示名称猜测。单边或歧义结果
-分别呈现，两侧下钻保持独立。当前不根据返回类型自动执行 subject alignment 或 Delta；可计算
-Comparison / Delta 等待用户显式声明。完整决定见 ADR-030 与 ADR-031。
+Pack Projection 读取已有 Metric evidence，并可调用注册的 Result Algebra 做标准、有类型的容器
+读取；ComparisonProjection 在明确 experiment comparison coordinate 上并列两个 Packs。自动配对
+只在相同 MetricFormulaID、相同参数且候选关系唯一时成立；同一 Formula 多次绑定造成歧义时，
+不按 Factory 路径、生成顺序或显示名称猜测。单边或歧义结果分别呈现，两侧下钻保持独立。当前
+不根据返回类型自动执行 subject alignment 或 Delta；可计算 Comparison / Delta 等待用户显式
+声明。完整决定见 ADR-030、ADR-031 与 ADR-032。
 
 GraphWorldEnvelope 当前统一表示具体 View 的最大可读图世界：population condition
 （DTI-only / ligand-context）与 relation-layer condition（base / augmented）形成 2×2 sibling
-Envelopes。Augmentation facts 由上游计算，Envelope 只组织读取上界。GraphViewDefinition 在 bound
-Envelope 内用正向 entity / relation clauses 与 endpoint closure 描述实际可见总体；切换 Envelope
+Envelopes。Augmentation facts 由上游计算，Envelope 只组织读取上界。GraphScopeDefinition 在 bound
+Envelope 或输入 View 内用正向 entity / relation clauses 与 endpoint closure 描述实际可见总体；
+切换 Envelope
 不是 Scope Transition，只有共享同一规范 Envelope 的实际 View dependency 才能形成 preserving /
 narrowing transition。完整决定见 ADR-031；2×2 科研设计与纯 DTI 跨编译等价 control 的历史推导见
 ADR-027。
 
 每个具体 DiagnosticPackComputation 先绑定唯一 root GraphView；该 View 已经固定 Envelope、最大
-实际 scope 与 allowed-content contract。Factory 是展开后消失的 preset / 语法糖，只能在 root View
-内形成 preserving / narrowing 的派生 Views 与 Metrics，不能枚举或切换 Envelope；present content
-只提供实际证据、warning 与处置，不默认改变 Pack topology。规范 Pack 保存 root
-GraphViewComputationID 与展开后的 Metric / Hub DAG。相同 Pack 声明绑定 sibling root Views 时形成
-不同 Pack computations，再由 ComparisonProjection 并列。完整决定见 ADR-031。
+实际 scope 与 allowed-content contract。Factory 是运行前展开后消失的 preset / 语法糖，只能在
+root View 内形成 preserving / narrowing 的 GraphViewExpressions 与 Metrics，不能枚举或切换
+Envelope；present content 只提供实际证据、warning 与处置，不默认改变 Pack topology。规范 Pack
+保存展开后的类型化表达结构、提升后的 Computation ancestry 与正式 Metric / Hub evidence 结构。
+相同 Pack 声明绑定 sibling root Views 时形成不同 Pack computations，再由 ComparisonProjection
+并列。完整决定见 ADR-031 与 ADR-032。
 
 连通方向当前采用分层解释：无向连通与忽略方向后的弱连通是同一 partition，作为覆盖与碎片化
 的默认第一层；强连通保留方向，回答双向 / 循环可达结构，只与弱连通作解释性并列。指定起点的
@@ -117,9 +125,9 @@ GraphViewComputationID 与展开后的 Metric / Hub DAG。相同 Pack 声明绑�
 
 ## 下一个合理 checkpoint
 
-审核本次“连通覆盖与碎片化”科研语义记录并完成独立 checkpoint。随后以该案例反推正向 View、
-Factory 展开与 RegisteredFormula 的最小声明语言纵向切片，不重新打开已经稳定的根边界；下一项
-科研指标专题保留为“度数与连接集中”。
+审核 ADR-032 的类型化实验表达树、GraphScopeDefinition、Graph Anchor 与 Computation 提升记录，
+完成独立 design checkpoint。随后以连通性案例反推最小端到端声明 / 编译纵向切片，不重新打开
+已经稳定的根边界；下一项科研指标专题保留为“度数与连接集中”。
 
 ## 当前明确不做
 

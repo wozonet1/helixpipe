@@ -1,6 +1,7 @@
 ### **ADR-020: 确立 Computation 身份、依赖 Hub 与复现边界**
 
-**状态：** 部分由 ADR-029 取代（Partially superseded by ADR-029）
+**状态：** 部分由 ADR-029 与 ADR-032 取代
+（Partially superseded by ADR-029 and ADR-032）
 
 **仍然有效：** Computation / Hub 是逻辑依赖节点，Result 不形成第二套身份，Parallel 与
 Sequential 关系必须区分，Hub 不执行也不产生 Result，Pipeline 是数据处理侧根 checkpoint。
@@ -12,6 +13,12 @@ Sequential 关系必须区分，Hub 不执行也不产生 Result，Pipeline 是�
 [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md)；Sequential Hub 当前表示一个
 根级组合边界内部的有序因果依赖，Pipeline 与 DiagnosticPack 分别约束其 Component 与 Metric
 children，“主干”只是 Pipeline 中的领域解释。
+
+**后续局部取代：** [ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)
+保留本文 Computation identity、Result 分离、Hub 无 Result、Pipeline checkpoint 与复用颗粒度；
+取代 GraphViewComputation 的 Action 只能是 GraphViewDefinition，以及 Hub 承载完整只读推导顺序
+的回答。当前图值表达式只有在需要正式依赖、复用或恢复时才提升为 GraphViewComputation，完整
+作者推导由类型化实验表达树保存。
 
 **日期：** 2026-07-17
 

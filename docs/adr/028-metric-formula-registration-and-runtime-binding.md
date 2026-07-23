@@ -1,17 +1,27 @@
 ### **ADR-028: 确立 MetricFormula 抽象计算、RegisteredFormula 与运行时绑定边界**
 
-**状态：** 已接受；由 ADR-029 补充；Factory 局部由 ADR-031 取代
-（Accepted; amended by ADR-029; Factory boundary partially superseded by ADR-031）
+**状态：** 部分由 ADR-032 取代；由 ADR-029 补充；Factory 局部由 ADR-031 取代
+（Partially superseded by ADR-032; amended by ADR-029; Factory boundary partially
+superseded by ADR-031）
 
-**后续补充：** 本文的 Formula、`universe`、显式输入、有序返回与 binding 根决定保持有效。
-[ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 为既有 author-aware 说明命名
-`FormulaDescription`，确认不新增 FormulaComputation，并补全 DiagnosticPack 的公共执行、引用与
-checkpoint 边界。
+**后续补充：** [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 为既有
+author-aware 说明命名 `FormulaDescription`，确认不新增 FormulaComputation，并补全
+DiagnosticPack 的公共执行、引用与 checkpoint 边界。Formula 对不感知具体 ontology 的形式图
+结构进行计算，并保留有序返回；FormulaDescription 当前继续有效。`universe` 可选性、显式
+Result inputs 与 binding 范围已由下面的 ADR-032 进一步修订。
 
 **后续局部取代：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md) 保留
 本文 Formula、RegisteredFormula、`universe`、显式变量与纯 binding 边界；取代“Factory 只形成
 一次已明确 producer binding”的偏窄回答。当前 Factory 是展开后消失的 Pack authoring 语法糖，
 规范 MetricComputation 仍只直接依赖 bound GraphView 与其他显式 producers。
+
+**后续局部取代：**
+[ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 保留 Formula
+对形式图结构的计算、有序返回、FormulaDescription 与 RegisteredFormula；取代 Formula 可以脱离
+形式图 receiver、把上游 Mapping / Partition / MetricResult 作为普通形式输入，以及用另一
+Formula 承担结果聚合的回答。当前 MetricFormula 声明一个形式 GraphView receiver，自身不绑定
+具体 Data 或 GraphViewComputation；实际输入 GraphView 由 MetricComputation application 绑定，
+标准 value 运算由 Result Algebra 承担。
 
 **决策形成日期：** 2026-07-22
 
@@ -20,7 +30,7 @@ checkpoint 边界。
 **Awareness basis：**
 
 - Semantic authority:
-  - graph-aware 主导 MetricFormula 的匿名形式计算语义；
+  - graph-aware 主导 MetricFormula 不感知具体 ontology 的形式图计算语义；
   - author-aware 主导 RegisteredFormula 的公共注册、说明与呈现契约；
   - computation-aware 主导 MetricComputation binding、identity 与重放。
 - Supporting: experiment-aware 只提供本次绑定和解释坐标，不进入通用 Formula。

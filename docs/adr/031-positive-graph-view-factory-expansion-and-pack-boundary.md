@@ -1,6 +1,13 @@
 ### **ADR-031: 确立 GraphWorldEnvelope、正向 GraphView 与 Factory 规范展开边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 部分由 ADR-032 取代（Partially superseded by ADR-032）
+
+**后续局部取代：**
+[ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 保留
+GraphWorldEnvelope、正向范围选择、allowed / present content、Factory 展开后消失以及 Pack 唯一
+root View；将 GraphViewDefinition 当前术语取代为 GraphScopeDefinition，并明确 Factory 根据
+冻结 allowed-content hierarchy 在运行前静态展开。GraphViewComputation 也可以由需要正式依赖或
+恢复的其他 graph-valued expression 提升形成。
 
 **决策形成日期：** 2026-07-23
 

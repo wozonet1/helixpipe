@@ -1,6 +1,7 @@
 ### **ADR-029: 确立 Metric、DiagnosticPack 与领域内 Computation 组合边界**
 
-**状态：** 已接受；由 ADR-030 与 ADR-031 补充（Accepted; amended by ADR-030 and ADR-031）
+**状态：** 部分由 ADR-032 取代；由 ADR-030 与 ADR-031 补充
+（Partially superseded by ADR-032; amended by ADR-030 and ADR-031）
 
 **后续补充：** 本文的 Metric / Pack / Hub / Result 边界保持有效。
 [ADR-030](030-pack-projection-and-comparison-boundary.md) 进一步固定 Pack Projection 与双 Pack
@@ -11,6 +12,13 @@ Factory 只存在于 Pack authoring / expansion 阶段；规范 Pack 保存展�
 绑定唯一 root GraphViewComputation。该 root View 已经固定 GraphWorldEnvelope；Pack 内 derived
 Views 只能 preserving / narrowing，MetricComputation 只直接依赖 bound GraphView。本文 Metric、
 Pack、Hub、Result 与公共 checkpoint 根边界继续有效。
+
+**后续局部取代：**
+[ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 保留 Metric
+最小有效统计单位、DiagnosticPack 公共 checkpoint、MetricComputationID 内部复用与 Hub 责任；
+取代 Pack 的完整 ancestry 只能是纯 Metric / Hub DAG，以及 Metric 之间通过上游 Result-shaped
+变量继续计算的回答。当前完整 ancestry 可以包含 Metric -> GraphView -> Metric，Hub 仍只组织
+正式 Metric evidence。
 
 **决策形成日期：** 2026-07-22
 

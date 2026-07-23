@@ -307,7 +307,8 @@ OMX operating manuals into this file.
   switch among record, resolved-relation, and topology-edge layers; provenance
   and Audit provide the drill-down path back to source records.
 - `SubjectSelector`, `GraphOperator`, `GraphPredicate`,
-  `GraphViewDefinition`, `LayerMode`, metric-facing facade, and calculation
+  `GraphScopeDefinition`, `GraphViewExpression`, `LayerMode`,
+  `MetricFormula`, `Result Algebra`, `Graph Anchor`, and the typed expression
   plan are the current conceptual vocabulary. Names and APIs explicitly marked
   deferred in the working notes are not accepted implementation contracts.
 - Reuse mature libraries and backends for mechanical graph algorithms, query
@@ -405,14 +406,17 @@ implementation family: a parallel hub groups independent keyed computations,
 while a sequential hub records causally ordered children inside one root
 composition. Hubs do not execute and do not own ResultBundles. Pipeline
 definitions canonicalize Step nesting into a Component / hub DAG;
-DiagnosticPacks canonicalize into a Metric / hub DAG. Their internal hubs do
-not mix the two responsibility domains. Data-changing mainline is the Pipeline
-interpretation of sequential order, not the generic Hub definition.
+DiagnosticPack hubs organize formal Metric evidence while the full typed
+ancestry may also contain GraphViewComputations, including predeclared
+Metric -> View -> Metric chains. Their internal hubs do not mix the two
+responsibility domains. Data-changing mainline is the Pipeline interpretation
+of sequential order, not the generic Hub definition.
 
-`GraphViewDefinition` defines a reusable read-only query formula and remains
-independent of a concrete LayerMode. A bound GraphViewComputation resolves the
-allowed base and task-independent augmentation relation layers and produces a
-QueryView branch. A View or Metric can provide policy evidence to a Component,
+`GraphScopeDefinition` defines a reusable read-only positive graph scope and
+remains independent of a concrete LayerMode. `GraphViewExpression` is the
+broader semantic category for any typed expression that returns a valid
+GraphView; a bound GraphViewComputation promotes one such expression when it
+needs independent dependency, reuse, or replay identity. A View or Metric can provide policy evidence to a Component,
 but only the owning Component can advance the data-changing mainline. When an
 owning Pipeline fixes a bound View as the committed downstream model-input
 graph, it establishes a Committed Scope Transition, not a second "mainline
@@ -535,7 +539,7 @@ core-object relocation.
   augmentation layers needed for candidate selection are stored with this
   self-contained artifact; each bound GraphViewComputation resolves a LayerMode
   containing base relations plus selected augmentation relation layers, while
-  GraphViewDefinition remains the reusable query formula.
+  GraphScopeDefinition remains the reusable positive scope declaration.
 - `TaskGraph`: task-specific experimental view: fold, train/test role, masks,
   labels, negative samples, evaluation scope, pool scope, cold-start sets.
 

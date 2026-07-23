@@ -8,8 +8,10 @@
 upstream augmentation、配对 Policy 与纯 DTI control。本文“先建立 ligand-context / DTI-only
 committed scopes，再在每个 branch 内嵌套 LayerModes”的不对称架构解释不再是当前答案。
 Population condition 与 relation-layer condition 现在共同形成 sibling `GraphWorldEnvelope`；
-GraphViewDefinition 在各 Envelope 内选择，Scope Transition 只比较共享同一规范 Envelope 的
-Views。以下正文保留当时形成 2×2 科研设计的历史推导。
+GraphScopeDefinition 在各 Envelope 内选择，Scope Transition 只比较共享同一规范 Envelope 的
+Views。`GraphScopeDefinition` 术语与当前类型化表达边界见
+[ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)；以下正文保留
+当时形成 2×2 科研设计的历史推导。
 
 **Comparison 后续修订：** 本文的 2×2 配对坐标、共享 Policy 与 comparison conditions 保持有效。
 [ADR-030](030-pack-projection-and-comparison-boundary.md) 将当前自动 comparison 能力收紧为两个

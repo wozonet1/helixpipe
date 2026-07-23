@@ -1,7 +1,7 @@
 ### **ADR-019: 确立统一语义 View、后端查询编译与动作写入边界**
 
-**状态：** 部分由 ADR-024 与 ADR-029 取代；由 ADR-023、ADR-030 补充
-（Partially superseded by ADR-024 and ADR-029; amended by ADR-023 and ADR-030）
+**状态：** 部分由 ADR-024、ADR-029 与 ADR-032 取代；由 ADR-023、ADR-030 补充
+（Partially superseded by ADR-024, ADR-029, and ADR-032; amended by ADR-023 and ADR-030）
 
 **仍然有效：** 统一 query compiler / backend mechanics、Selector 与完整查询职责分离、
 Definition -> bound Computation -> Result 分层、只读查询与 owning Component 写动作分离，以及
@@ -28,13 +28,20 @@ Component 产生的 Data World Derivation 保持分离。
 统一 query compiler、Selector 编译、backend mechanics、Definition / bound Computation 分层与
 只读 action 边界；取代 Audit 与 graph query 共享同一个领域 `View` 对象、普通主体集合也属于
 GraphView，以及 Metric 公式内部可以继续选择主体的回答。当前 Audit 使用 `AuditQuery`；
-GraphView 只表示端点闭合的图统计总体；MetricFormula 只消费完整 GraphView 与独立匿名集合
-producers。以下正文保留当时决定，不据此倒灌改写。
+GraphView 只表示端点闭合的图统计总体；MetricFormula 的当前形式 receiver 与实际 View binding
+规则由下面的 ADR-032 进一步取代。以下正文保留当时决定，不据此倒灌改写。
 
 **后续取代：** [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 保留本文的
 MetricComputation 内部 DAG 与 evidence dependency；进一步确认 DiagnosticPack 是 Pack 外部的
 公共执行、引用与 checkpoint 边界。以下正文中下游直接依赖内部 MetricComputationID 的宽泛表述
 不再作为当前公共边界。
+
+**后续取代：**
+[ADR-032](032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 保留统一 query
+mechanics、Definition -> bound Computation -> Result 与只读 / 写入分离；将当前图范围声明改称
+GraphScopeDefinition，并取代 Formula 消费独立集合 / 上游 Metric outputs 的回答。Formula 当前
+声明一个形式 GraphView receiver，自身不绑定具体 Data 或 GraphViewComputation；实际输入
+GraphView 由 MetricComputation application 绑定，标准 value 运算由 Result Algebra 承担。
 
 **后续补充：** [ADR-030](030-pack-projection-and-comparison-boundary.md) 保留本文的只读 Projection
 与 MetricResult 丰富证据边界；进一步确认双 Pack Comparison 只是 experiment-aware 元 Projection，

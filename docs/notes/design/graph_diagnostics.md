@@ -20,12 +20,13 @@ FrozenResearchGraph、augmentation sibling worlds 和 per-fold TaskGraph 的职�
 需要观察哪些图结构证据、在哪些实验坐标上比较，以及这些证据不能被解释成什么。
 ```
 
-MetricFormula 是 graph-aware 的只读抽象表达式 Action，只认识匿名基础结构、形式变量、参数、
-GraphOperators 和有序返回签名，不绑定具体 GraphView。MetricComputation 把实际
-GraphViewComputation 绑定为唯一 `universe` receiver，并把其他匿名 producers 绑定到显式变量；
-GraphOperator、backend 和 executor 只负责机械计算。Experiment-aware 不把 Formula 改造成另一类
-对象，而是决定为什么观察、绑定哪个 GraphView、采用什么参照和比较坐标，以及结果能够支持哪种
-科研结论。
+MetricFormula 是 graph-aware、与具体 Data binding 解耦的可注册统计图算法定义。它声明一个形式
+GraphView receiver，只认识不带具体 ontology 角色的图结构、参数、GraphOperators 和有序返回签名，
+不绑定具体 GraphView identity。Pack 先通过
+GraphScopeDefinition 或其他 graph-valued preparation expression 形成 Formula 所需的 input View，
+MetricComputation 再绑定该 immediate GraphViewComputationID；GraphOperator、backend 和 executor
+只负责机械计算。Experiment-aware 不把 Formula 改造成另一类对象，而是决定为什么观察、准备
+哪个 GraphView、采用什么参照和比较坐标，以及结果能够支持哪种科研结论。
 
 当前接受的总体关系是：
 
@@ -37,20 +38,22 @@ experiment-aware 选择 GraphView、参照和比较方式
 候选选择 / augmentation 检查 / fold 验证
 ```
 
-GraphView 是端点闭合的完整图统计总体。具体 MetricComputation binding 决定 `universe` 指向哪个
-GraphViewComputation；Formula 只通过 `universe.graph`、`universe.entities` 和
-`universe.relations` 读取完整根对象，不使用 Selector、type / category / source 或具体 identity。
-局部集合由 Selector、query 或其他独立 producers 绑定到 Formula 作者声明的显式变量；binding
-只做基础结构检查、连接和规范化，不读取实际成员或隐藏数据转换。默认 `universe` 与显式局部输入
-从逻辑上共同覆盖全集与部分，但不能相互替代。
+GraphView 是端点闭合的完整图值和统计总体。具体 MetricComputation binding 决定唯一 input
+GraphViewComputation；Formula 不使用 ontology-aware Selector、type / category / source 或具体
+identity。关系通道、类别总体和其他局部范围必须在 Formula 之前形成相应 GraphView；Formula
+内部只使用不带具体 ontology 角色的图结构和局部表达式。ADR-028 的 `universe` 可以保留为未来
+表面关键词候选，但当前 Formula declaration 必须保留形式 GraphView receiver，不能退化为
+value-only Formula，也不能把上游 MetricResult 当作普通输入；实际 GraphView 只由
+MetricComputation application 绑定。
 
-Formula 预声明显式输入、参数与有序返回的基础结构类型，一个 Formula 的有序返回共同形成一个
-主要输出。RegisteredFormula 独立包装每个输入和结果变量的人类可读名称、说明或文字模板；框架
+Formula 预声明参数与有序返回的基础结构类型，一个 Formula 的有序返回共同形成一个主要输出。
+RegisteredFormula 独立包装输入图空位、参数和结果变量的人类可读名称、说明或文字模板；框架
 不预设固定科研角色词表，也不从表达式自动推断局部参照总体的科学含义。
 
 每个 Metric 必须完整处置自己声明的评价主体。主体可以得到数值、分类、partition membership、
 明确零值或带原因的 undefined / not-applicable 结果，不能无声遗漏。MetricResult 保存或引用完整
-主体级证据；默认 summary、table 和 plot 只是薄 projection。
+主体级证据并保留 Graph Anchor；默认 summary、table 和 plot 通过 Result Algebra 做标准读取，
+不能在 Projection 中发明新的图算法或科研语义。
 
 ## 2. 四类可复用 graph-aware 原子指标
 
@@ -88,9 +91,10 @@ bound GraphView 中的每个 entity
 ```
 
 每个分量必须可查询完整 entity members、entity count 和占 GraphView 完整 entity universe 的
-比例。最大分量覆盖、孤立比例和只展示少数大分量都只是默认 projection，不能反向裁剪
-MetricResult。按实体类型或实验对象重新汇总时，Formula 仍不认识这些标签；上层对完整 member
-sets 做 projection，或由独立匿名集合 producer 提供局部总体。
+比例。最大分量覆盖、孤立比例和只展示少数大分量都只是默认 Result Algebra / projection 读取，
+不能反向裁剪 MetricResult。按实体类型或实验对象重新汇总时，Formula 仍不认识这些标签；相应
+类别先形成 GraphView，或由 Result Algebra / Projection 对完整 member evidence 做已定义的标准
+分组读取。
 
 方向解释当前采用以下边界：
 
@@ -108,7 +112,7 @@ sets 做 projection，或由独立匿名集合 producer 提供局部总体。
 完整证据保留，均值、中位数、分位数或分布只是 projection；entity identity 可以在计算后下钻
 恢复，但不能反向驱动 Formula 的选择或分支。
 
-关系投影由 GraphViewDefinition 或 Factory 展开后的派生 View 表达，不进入 Formula。这里必须
+关系投影由 GraphScopeDefinition 或 Factory 展开后的派生 View 表达，不进入 Formula。这里必须
 区分两个不同实验问题：
 
 1. **固定完整 entity universe，只改变可见关系**：未被当前关系覆盖的 entity 保留为孤立点，回答
@@ -185,11 +189,11 @@ DTI-only population 是 GraphWorldEnvelope 的总体条件；DTI-relation-only �
 增强信息是否足以形成所需实验条件，并且相同冻结研究对象在两种 modes 下分别呈现什么结构证据？
 ```
 
-检查应在同一个 FrozenResearchGraph 上，让同一 mode-independent GraphViewDefinition 分别绑定
+检查应在同一个 FrozenResearchGraph 上，让同一 mode-independent GraphScopeDefinition 分别绑定
 `GraphWorldEnvelope(relation-layer = base)` 与
 `GraphWorldEnvelope(relation-layer = base + selected augmentation layers)`，对两个 sibling
 graph worlds 进行同坐标、配对比较。LayerMode 是 Envelope 的 relation-layer axis，只改变本次
-最大允许读取的关系层；Definition 再在各 Envelope 内选择实际总体。检查可以观察增强关系的覆盖、
+最大允许读取的关系层；GraphScopeDefinition 再在各 Envelope 内选择实际总体。检查可以观察增强关系的覆盖、
 每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部结构的影响。
 具体公式与阈值尚未固定。
 
@@ -306,8 +310,8 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 形成上述结论时，继续依次检查：
 
 1. **科研问题**：研究者为什么需要观察它？
-2. **观察对象**：MetricComputation 把哪个 GraphViewComputation 绑定为 `universe`，还需要把哪些
-   匿名 producers 绑定到 Formula 显式变量？
+2. **观察对象**：Pack 先通过哪个 GraphScopeDefinition / GraphViewExpression 准备输入图，
+   MetricComputation 最终绑定哪个 immediate GraphViewComputation？
 3. **证据形状**：需要哪些数值、分布、主体级值、成员集合和下钻入口？
 4. **比较方式**：与哪个候选、base / augmented sibling、fold 或参考分布比较？
 5. **解释边界**：结果能够说明什么，不能直接推出什么？
@@ -326,6 +330,7 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 ## 7. 下一轮讨论
 
 “连通与碎片化”的方向解释、关系投影、抽样可达性、可比条件与加边一致性检查已经形成第一版
-科研语义。下一轮可用这一完整案例反推 `GraphView + Factory + RegisteredFormula` 的最小声明
-语言纵向切片；具体 class、field、schema 和 API 仍延后。下一项科研指标专题是与其紧密相关的
+科研语义。ADR-032 已进一步固定 Typed Expression Tree、GraphScopeDefinition、图根植
+MetricFormula、Graph Anchor 与 Result Algebra。下一轮可用这一完整案例反推最小端到端声明 /
+编译纵向切片；具体 class、field、schema 和 API 仍延后。下一项科研指标专题是与其紧密相关的
 “度数与连接集中”。

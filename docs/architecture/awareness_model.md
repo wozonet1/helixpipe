@@ -114,12 +114,13 @@ graph worlds、task projections、Graph Metric 和 diagnostics evidence。
 图公式可以计算数量、比例、连通、路径和传播机会，却不能依据序列、分子结构、数据库身份、
 领域名称或具体 canonical identity 选择特殊对象。
 
-MetricFormula 只使用完成当前计算所需的最小形式信息。它以匿名 Graph / EntitySet / RelationSet、
-标量、映射或划分等基础结构组成抽象表达式，通过 MetricComputation 唯一的 `universe` receiver
-取得 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，并通过显式 producer bindings
-取得局部或其他 Data；Formula 自身不绑定 GraphView。连通性公式只需要匿名图结构，
-只有研究相对总体性质的公式才接收额外匿名集合或不透明类别分区。执行与结果层可以保存
-canonical identity 用于成员证据和回查，但公式不能据此区别对待对象。
+MetricFormula 只使用完成当前计算所需的最小形式信息。它声明一个形式 GraphView receiver，并以
+不带具体 ontology 角色的 Graph / EntitySet / RelationSet、标量、映射或划分等基础结构组成图根植
+表达式；Formula 自身不绑定具体 Data 或 GraphViewComputation，实际 input GraphView 由
+MetricComputation application 绑定。类别、来源、关系层、端点角色与阈值等范围选择先由
+GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View，Formula 不能据此
+理解 PPI、DTI 或具体主体。执行与结果层可以保存 canonical identity 用于成员证据和回查，但公式
+不能据此区别对待对象。
 
 Graph-aware 允许研究者按实验目的自由声明总体、LayerMode、sampling、augmentation、Metric 和
 summary；它提供完整、可比较的图证据，不证明某种现实数据分布充分，也不判断哪张图普遍
@@ -151,17 +152,20 @@ ComputationHub、行为条件、bound Computation、dependency DAG、Result / ma
   -> 新的 Computation
 ```
 
-Dependency DAG 是这一原则的第一种架构形式。Definition / bound Computation / Result 分层、
-Policy 与机械执行分离、Parallel / Sequential Hub、缓存、checkpoint 和重新物化边界都是进一步
-推论。Computation-aware 不判断算法、Policy 或 Metric 的科研适用性。
+运行前的类型化实验表达树保留作者完整推导，bound Computation DAG 则只提升足够大、可依赖、
+可复用或可恢复的语义节点。Definition / bound Computation / Result 分层、Policy 与机械执行
+分离、Parallel / Sequential Hub、Graph Anchor、缓存、checkpoint 和重新物化边界都是进一步
+推论。Computation-aware 不判断算法、Policy 或 Metric 的科研适用性，也不把后端局部优化提升为
+科研身份。
 
 Data World Derivation 与 Scope Transition 也是该计算本体论的应用：前者由 data-affecting Action
 形成或改变具体数据内容；后者在既有有效 canonical members 中改变可见总体。它们不能因为物理
 实现都表现为“看到的数据不同”而被合并。
 
-Definition、Policy、MetricFormula 与 RegisteredFormula 同时也是 Author-aware 关注的用户编写
-对象，但 computation-aware 在这里仅主导纯 Formula、producer bindings 与行为条件如何进入计算
-身份、依赖和重放；人类可读模板不因此成为计算依赖。
+GraphScopeDefinition、Policy、MetricFormula、Result Algebra 与 RegisteredFormula 同时也是
+Author-aware 关注的用户编写对象，但 computation-aware 在这里仅主导规范 Action、producer
+bindings、行为条件与表达式 source mapping 如何进入计算身份、依赖和重放；人类可读模板不因此
+成为计算依赖。
 
 ## 4. Awareness 之间的五种关系
 
@@ -226,9 +230,9 @@ Biology-aware facts。
 **现实动机：** 真实用户会持续带来框架核心预先不知道的数据源、方法、实验规则和输出。框架
 需要吸收这些由用户拥有的外部变化，而不能要求用户先理解并修改内部编排、依赖图和存储机制。
 
-**原生对象：** Processor、Definition、Policy、MetricFormula、FormulaDescription、
-RegisteredFormula、DiagnosticPack、preset、backend、exporter 等对象的公共声明、注册、规范化、
-验证、发现和错误契约。
+**原生对象：** Processor、Definition、Policy、GraphScopeDefinition、MetricFormula、
+FormulaDescription、Result Algebra、RegisteredFormula、DiagnosticPack、preset、backend、
+exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
 
 **原生问题：**
 
@@ -242,14 +246,15 @@ RegisteredFormula、DiagnosticPack、preset、backend、exporter 等对象的公
 同样的工程技术只有在吸收用户拥有的外部变化时才属于 Author-aware。为了内部维护而使用
 dataclass、registry、模块化或关注点分离仍只是一般工程实践。
 
-实验编写者组合已有 Definition、Formula、Policy、DiagnosticPack 和 preset；扩展编写者在有类型
-契约下注册新的 Processor、provider、Capability、operator、backend 或 exporter 原语。二者是
-同一 concern 的不同深度，不形成两套语义系统。
+实验编写者组合已有 GraphScopeDefinition、Formula、Policy、DiagnosticPack 和 preset；扩展编写
+者在有类型契约下注册新的 Processor、provider、Capability、operator、Result Algebra operation、
+backend 或 exporter 原语。二者是同一 concern 的不同深度，不形成两套语义系统。
 
-HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。它们各自保留原生类型和责任，
-共享确定性规范化、类型检查、注册发现、结构化错误、可检查 Definition / Action 和统一
-Computation binding。不同学习层级必须规范化为同一真实语义；框架隐藏机械复杂度，不隐藏科研
-选择。
+HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。GraphScopeDefinition 负责范围
+选择，MetricFormula 负责在不带具体 ontology 角色的图结构上定义算法，Result Algebra 负责标准
+value 读取；它们各自保留原生类型和责任，共享确定性规范化、类型检查、注册发现、结构化错误、
+类型化表达编译和统一 Computation binding。不同学习层级必须规范化为同一真实语义；框架隐藏
+机械复杂度，不隐藏科研选择。
 
 自动推导只产生已声明前提的机械后果，不能补写用户未声明的科研目的、population、Metric
 适用性或科学解释。存在多个合理答案时，必须由用户声明，或显式采用可命名、可检查、可覆盖的

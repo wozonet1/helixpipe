@@ -94,7 +94,7 @@
 ### D09. `split_records` 是 protocol-aware fold view construction
 
 - **Decision:** `split_records` 不是普通随机切分脚本，而是生成 per-fold TaskGraph Pipelines 及其
-  命名 `GraphViewDefinition` / 答案集合的统一动作。只有当 split 必须一次全局求解或保存共同成员
+  命名 `GraphScopeDefinition` / 答案集合的统一动作。只有当 split 必须一次全局求解或保存共同成员
   assignment 时，才先建立共享 SplitAssignmentComputation。FoldPlan 在 children
   成立后以 parallel hub 组织它们，不是该动作的反向输入。当前 partition、label split、background
   leakage filtering 链条属于待迁移实现，不再是未来固定 component 边界。
@@ -165,18 +165,18 @@
 - **Why it matters:** 防止 core 扩张为通用图算法或数据库框架，同时保留真正承载实验语义的 View、diagnostics、adapter 和 projection 边界。
 - **Status:** accepted
 
-### D19. MetricFormula 保持抽象计算，FormulaDescription 独立承载人类说明
+### D19. MetricFormula 保持图根植抽象计算，FormulaDescription 独立承载人类说明
 
-- **Decision:** MetricFormula 是只读 MetricComputation 的抽象表达式 Action，只认识 graph-aware 基础结构、可选且唯一的 `universe` receiver、显式变量、参数与有序返回签名；`universe` 只提供 bound GraphView 的完整 Graph、EntitySet 与 RelationSet，其他 producers 绑定到显式变量。FormulaDescription 为输入和结果提供开放的名称、说明与文字模板；二者共同组成 RegisteredFormula，但只有 Formula 进入计算 identity。MetricDefinition 与 FormulaComputation 都不需要。
-- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
-- **Why it matters:** 同一纯 Formula 可以跨 graph worlds、主体结构和使用语境复用，同时让人类说明、实际 binding 与数学计算各自拥有清楚责任。
+- **Decision:** MetricFormula 是与具体 Data binding 解耦、可独立识别和注册的图根植统计图算法定义；它声明唯一形式 GraphView receiver，只认识不带具体 ontology 角色的 graph-aware 基础结构、参数与有序返回签名。类别、来源、关系层和阈值等范围选择先由 GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View，实际 GraphViewComputationID 再由 MetricComputation application 绑定。Formula 不消费上游 MetricResult 作为普通 value input。FormulaDescription 为输入图、参数和结果提供开放说明；二者共同组成 RegisteredFormula，但只有 Formula 进入计算 identity。MetricDefinition 与 FormulaComputation 都不需要。
+- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`
+- **Why it matters:** 同一纯图算法可以跨 graph worlds 和使用语境复用，同时让图范围、数学计算、人类说明与结果读取各自拥有清楚责任。
 - **Status:** accepted; concrete API and implementation deferred
 
-### D20. MetricComputation 显式绑定并作为 Pack 内统计复用单元
+### D20. MetricComputation 绑定输入 View 并作为 Pack 内统计复用单元
 
-- **Decision:** MetricComputation 把唯一 `universe` receiver、显式变量、参数、Context 与行为条件绑定到规范 MetricFormula；binding 只连接、检查和规范化，不隐藏选择、转换或对齐。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用其中的主体级值、完整 member sets、partitions 和明确 disposition。MetricComputationID 用于 Pack 内依赖、失效、复用和下钻；Pack 外部依赖 DiagnosticPackComputationID。
-- **Owned by:** `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/019-unified-semantic-view-and-action-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 默认摘要不会裁剪基底证据，多个 Packs 又能复用相同 bound Metric；用户从 Pack 进入具体 MetricResult 下钻，而不把内部物化或脱离上下文的裸 Metric 提升为第二套公共依赖。
+- **Decision:** MetricComputation 把唯一 input GraphViewComputationID、参数、Context 与行为条件绑定到规范 MetricFormula；Pack 负责先形成 Formula 所需的图值输入，Metric 不认识 Pack root 或 Factory 来源。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用丰富 evidence 并保留 Graph Anchor。MetricComputationID 用于 Pack 内依赖、失效、复用和下钻；Pack 外部依赖 DiagnosticPackComputationID。
+- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
+- **Why it matters:** 默认摘要不会裁剪基底证据，多个 Packs 又能复用相同 bound Metric；用户可以沿表达谱系精确回到输入图，而不把 Result 或内部物化提升为第二套依赖。
 - **Status:** accepted; API and storage format deferred
 
 ### D21. 派生图对象采用后端无关的 Computation 身份
@@ -195,9 +195,9 @@
 
 ### D23. ComputationHub 显式区分并行组合与 owner 内有序因果关系
 
-- **Decision:** `ParallelComputationHub` 以稳定 keyed mapping 组合独立 children，顺序不进入身份；`SequentialComputationHub` 记录一个根级组合内部的有序因果 children，顺序进入身份。Pipeline Hub 组织 ComponentComputations，DiagnosticPack Hub 组织 MetricComputations；Hub 不执行、无 Result，也不自行赋予 data-changing mainline 语义。
-- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`
-- **Why it matters:** Plan 与 Composition 都能压缩依赖，但一个表达 siblings，一个表达 causality；把 Pipeline 的主干解释写成 Hub 根语义会迫使只读 diagnostics 发明第二套顺序对象，把两种 responsibilities 混进同一 Hub 又会破坏各自 checkpoint。
+- **Decision:** `ParallelComputationHub` 以稳定 keyed mapping 组合独立 children，顺序不进入身份；`SequentialComputationHub` 记录一个根级组合内部真正需要组织的有序因果 children，顺序进入身份。Pipeline Hub 组织 ComponentComputations，DiagnosticPack Hub 只组织正式 Metric evidence；GraphViewComputations 通过普通 producer dependencies 存在。Hub 不执行、无 Result，不保存类型化表达树或人类语义。
+- **Owned by:** `docs/adr/020-computation-identity-dependency-hubs-and-reproducibility.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`
+- **Why it matters:** 表达树保存作者完整推导，DAG 保存计算依赖，Hub 只压缩正式 grouping；把 View、Factory 或说明塞进 Hub 会重新混淆依赖、内容与呈现。
 - **Status:** accepted; final names and API deferred
 
 ### D24. Audit 随 component result bundle 产生并复用
@@ -230,8 +230,8 @@
 
 ### D28. LayerMode、命名任务集合与 committed model-input graph 分层
 
-- **Decision:** `LayerMode` 是 GraphWorldEnvelope 的 relation-layer axis，解析为 base relations 加选定 task-independent augmentation relation layers；GraphViewDefinition 保持 mode-independent，并在 bound Envelope 内形成闭合图总体。Per-fold Pipeline 以共同 assignment 和命名 EntitySet / RelationSet results 表达 train / validation / test roles 与 targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立同 Envelope 内的 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、Envelope、scope 或 masking。
-- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`
+- **Decision:** `LayerMode` 是 GraphWorldEnvelope 的 relation-layer axis，解析为 base relations 加选定 task-independent augmentation relation layers；GraphScopeDefinition 保持 mode-independent，并在 bound Envelope 内形成闭合图总体。Per-fold Pipeline 以共同 assignment 和命名 EntitySet / RelationSet results 表达 train / validation / test roles 与 targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立同 Envelope 内的 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、Envelope、scope 或 masking。
+- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`
 - **Why it matters:** 避免一个模糊 visibility 对象同时承担 layer permission、查询选择、task role 和模型范围，也防止 exporter 在 diagnostics 之后暗中改变实际训练图。
 - **Status:** accepted; final class / field / API, protocol details and metric formulas deferred
 
@@ -244,24 +244,31 @@
 
 ### D30. DiagnosticPack 是公共 checkpoint，Metric 是内部有效统计与复用单位
 
-- **Decision:** Metric 是产生独立有效统计证据的最小语义单位，MetricFormula 是其内部 Action；每个具体 DiagnosticPackComputation 绑定唯一 root GraphViewComputation，并以 Metric / ComputationHub DAG 形成默认公共执行、依赖、checkpoint、summary 和查询边界。Root View 已固定 Envelope，Pack 内 derived Views 只能 preserving / narrowing。Metric 只直接依赖 bound GraphView；Pack 内 MetricComputationIDs 可跨 Packs 复用，evidence 通过 MetricComputationID 与 Formula return position 下钻。单 Metric 物化只是内部策略，Pack 必须使 evidence 及其 bound universe 可恢复，但不在每个 MetricResult 复制完整 GraphView。
-- **Owned by:** `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 这同时保留 Metric 的细粒度计算复用与 Pack 的完整实验上下文，避免裸 Metric 成为脱离 graph world 和因果前缀的默认公共对象，也避免物理缓存、ResultRef 或重复 universe 形成第二套依赖身份。
+- **Decision:** Metric 是产生独立有效统计证据的最小语义单位，MetricFormula 是其内部图算法 Action；每个具体 DiagnosticPackComputation 绑定唯一 root GraphViewComputation，并以正式 Metric / Hub evidence 结构形成公共 checkpoint。Pack 的完整 typed ancestry 可以包含 Metric -> GraphView -> Metric；中间 GraphViewComputations 通过普通 dependencies 存在，不成为 Hub children。Pack 内 MetricComputationIDs 可跨 Packs 复用，evidence 通过 MetricComputationID 与 Formula return position 下钻并保留 Graph Anchor。
+- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 这同时保留 Metric 的细粒度计算复用、图值链和 Pack 的完整实验上下文，避免裸 Metric、ResultRef、重复 universe 或 Hub 中间步骤形成第二套身份。
 - **Status:** accepted; concrete Pack, result, projection and storage APIs deferred
 
 ### D31. Comparison 是双 Pack 元 Projection，可计算 Delta 延后
 
-- **Decision:** Pack Projection 只读取已有 Metric evidence；`ComparisonProjection` 在明确 experiment comparison coordinate 上并列两个 Pack results。默认配对要求两侧使用相同 MetricFormulaID、相同参数且候选关系唯一；同一 Formula 多次绑定造成歧义时，不按 Factory 路径、生成顺序或显示名称猜测。单边或歧义 Metric 分别呈现。Comparison 不执行 Formula、不生成新 Result、不自动 subject alignment，两侧下钻保持独立。返回类型不足以决定科研差异运算，可计算 Comparison / Delta 等待用户显式声明主体对应、运算、missing policy 与 evidence 粒度。
-- **Owned by:** `docs/adr/030-pack-projection-and-comparison-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
+- **Decision:** Pack Projection 读取已有 Metric evidence，并可调用注册的 Result Algebra 做标准、有类型的容器读取；它不产生新图算法、科研分母或 MetricResult。`ComparisonProjection` 在明确 experiment comparison coordinate 上并列两个 Pack results。默认配对要求两侧使用相同 MetricFormulaID、相同参数且候选关系唯一；Comparison 不自动 subject alignment，两侧下钻保持独立。返回类型不足以决定科研差异运算，可计算 Comparison / Delta 等待用户显式声明主体对应、运算、missing policy 与 evidence 粒度。
+- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/030-pack-projection-and-comparison-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 同一个 Mapping、Set 或 Partition 可以对应多种合理比较；框架宁可严格少配对，也不把未声明的科研假设隐藏进 renderer。研究者仍能立即并列检查不同 modes 的同一指标，未来又保留显式扩展可计算 Delta 的空间。
 - **Status:** accepted; concrete projection, pairing and calculable delta APIs deferred
 
-### D32. GraphWorldEnvelope 固定最大视野，GraphView 正向选择，Factory 只展开规范 Metrics
+### D32. GraphWorldEnvelope 固定最大视野，GraphScopeDefinition 正向选择
 
-- **Decision:** GraphWorldEnvelope 联合 population 与 relation-layer 条件，固定具体 View 的最大可读 graph world；不同 Envelope 条件是 siblings，Scope Transition 只在同 Envelope Views 之间成立。GraphViewDefinition 在 Envelope 内用正向 entity / relation clauses 与 endpoint closure 描述当前可见图总体。具体 Pack 先绑定唯一 root GraphView；其 allowed-content contract 决定第一版 Factory 的稳定枚举空间，Pack 内 derived Views 只能 preserving / narrowing，GraphViewResult 的 present content 只提供实际证据与处置。Factory 是展开后消失的语法糖，不枚举 Envelope，也不是 Computation、Hub child、Metric 位置或 Comparison identity；规范 Pack 保存 root GraphViewComputationID 与展开后的 Metric / Hub DAG。不同 Envelope 使用不同 Pack computations，再由 ComparisonProjection 并列。Hub 只记录真实 Metric dependencies，不从 ancestry 推导图内容。
-- **Owned by:** `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
-- **Why it matters:** 这把“最多允许看见什么”与“具体 View 选择什么”分开，并让 ligand-context 与 augmentation 处于对称的实验条件层；同时避免 Factory、Hub 历史、实际空数据和呈现位置形成第二套 Pack 身份。相同展开结果可以复用，Metric 仍只直接理解 bound GraphView。
+- **Decision:** GraphWorldEnvelope 联合 population 与 relation-layer 条件，固定具体 View 的最大可读 graph world；不同 Envelope 条件是 siblings，Scope Transition 只在同 Envelope Views 之间成立。GraphScopeDefinition 在 Envelope 或输入 View 内用正向 entity / relation clauses 与 endpoint closure 描述当前可见图范围。具体 Pack 先绑定唯一 root GraphView；其冻结 allowed-content contract 决定第一版 Factory 的静态枚举空间。Factory 在运行前展开后消失，不枚举 Envelope，也不是 Computation、Hub child、Metric 位置或 Comparison identity；present content 只提供实际证据与处置。
+- **Owned by:** `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/glossary.md`
+- **Why it matters:** 这把“最多允许看见什么”“本次声明看什么”“运行后实际看见什么”分开，同时避免 Factory、Hub 历史、空 payload 和呈现位置形成第二套 Pack 身份。
 - **Status:** accepted; concrete selector, factory, warning and plan APIs deferred
+
+### D33. 类型化实验表达树保存作者推导，Computation DAG 只提升正式复用节点
+
+- **Decision:** 所有 preset、Factory 与静态 policy 在运行前展开为不可变 Typed Expression Tree；实验树保留作者逐步推导，单个节点内部表达式可以规范化，bound Computation DAG 只提升足够大、可依赖、可复用或可恢复的节点。GraphViewExpression 表示任何返回合法 GraphView 的表达式；GraphViewComputation 不再只来自 GraphScopeDefinition。所有 MetricResults 都保留 Graph Anchor，并通过回溯表达树、再沿 DAG 和局部表达式前向重放精确恢复图值，不能从 Set / Partition payload 猜测子图。当前不新增 ExperimentComputation。
+- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/glossary.md`, `docs/architecture/awareness_model.md`
+- **Why it matters:** 作者说明、静态编译、计算身份、自动共享、Metric -> View -> Metric 依赖与结果下钻终于使用同一条可追溯链，同时避免把每个内部 operator、Hub 或 Result 提升成科研身份。
+- **Status:** accepted; concrete expression IR, replay and compiler APIs deferred
 
 ## Maintenance Rule
 

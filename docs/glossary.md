@@ -103,6 +103,23 @@ Context 或物理载荷。Definition 本身不执行，也没有 Result。
 便利 preset、YAML 或布尔开关必须先规范化为明确 Definition / Policy，不能由各 executor 在运行时
 分别解释。
 
+## Typed Expression Tree / 类型化表达树
+
+**状态：Accepted authoring / compiler structure；具体 IR 与 API 未固定。**
+
+运行前由实验声明、Definition、Policy、Formula、Factory 和 preset 完整展开形成的不可变类型化
+表达结构。它保留作者原始逐步推导以及各步骤的人类说明；运行时只执行、物化和报告，不能根据
+present payload 或 Metric 结果改变其 topology。
+
+表达树节点可以返回 GraphView、EntitySet、RelationSet、Partition、Mapping 或 Scalar。整棵树
+不因后端优化而重排；只有单个节点内部表达式可以在保持可观察语义时规范化。表达树包含的内部
+步骤多于正式 Computation DAG，只有足够大、可复用、可依赖、可恢复或反复读取的语义节点才提升
+为 Computation。
+
+它是 authoring / compiler structure，不新增覆盖全部 Pipeline 与 DiagnosticPack roots 的
+ExperimentComputation。完整决定见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+
 ## Preset / 预设
 
 **状态：Accepted convenience input。**
@@ -170,8 +187,8 @@ ComputationID 单向索引。Result 不进入依赖 DAG，也不定义 Computati
   不赋予 child 数据世界主干语义，也不能混放两种 responsibility。
 
 Hub 只记录规范 Computation dependencies，不根据 producer ancestry 推导当前 GraphView 的 allowed
-或 present content，也不保存 Factory authoring 历史。图内容由 GraphWorldEnvelope、
-GraphViewDefinition 与 GraphViewResult 解释。
+或 present content，也不保存 Factory authoring 历史、类型化表达树或人类说明。图内容由
+GraphWorldEnvelope、GraphScopeDefinition、GraphViewExpression 与 GraphViewResult 解释。
 
 此前的 `GraphComposition` / `CompilationComposition` 是旧工作名称。完整决定见
 [ADR-020](adr/020-computation-identity-dependency-hubs-and-reproducibility.md) 与
@@ -223,9 +240,9 @@ Selector 使用 auth ID、实体类型、关系两端、relation type、source /
 Selector 不使用自由 metadata 作为兜底扩展；稳定需要的字段应显式进入 schema。
 
 不同 awareness 对 Selector 的合法能力不同：`AuditQuery` 可以按具体 identity 追问 record 命运；
-Metric-facing GraphView、匿名局部集合 producer、MetricFormula 和 factory 必须保持
-identity-neutral，不能按任何具体主体身份定义统计总体。若科研问题从指定
-身份集合开始，应先在 Metric 系统外解析并产生匿名集合 producer。
+GraphScopeDefinition 负责在 graph-aware 权限内形成 Metric 的输入范围，MetricFormula 自身不按
+具体 subject identity、type、source 或 ontology role 选择统计总体。若科研问题需要先限定主体，
+该范围必须在 Formula 之前形成输入 GraphView，而不是作为独立集合 producer 绑定进 Formula。
 
 ## RelationRecord / 关系记录
 
@@ -387,7 +404,7 @@ GraphView、Metric 和 terminal Diagnostics 只读，不自行产生 Data World 
 
 **状态：Accepted root semantic term；最终 Definition / Computation / ID / API 未固定。**
 
-位于已经成立的 graph artifacts 与具体 GraphViewDefinition 之间，表示一个 graph-world branch 在
+位于已经成立的 graph artifacts 与具体 GraphScopeDefinition 之间，表示一个 graph-world branch 在
 既定实验条件下允许具体 Views 读取的最大 entity / relation universe。当前至少联合两个正交轴：
 
 ```text
@@ -400,7 +417,7 @@ relation-layer condition
 
 二者形成 sibling Envelopes。Population condition 决定最大可读 canonical entities 与 base
 relations；relation-layer condition 通过 LayerMode 决定最大允许读取哪些已经由上游计算的
-augmentation relation layers。Envelope 不计算或重新裁决 facts，GraphViewDefinition 只在其内部
+augmentation relation layers。Envelope 不计算或重新裁决 facts，GraphScopeDefinition 只在其内部
 进一步正向选择。
 
 底层可以把 Envelope 规范化为正向 selector contract / selector set，但其规则只表达最大读取上界，
@@ -504,7 +521,7 @@ GraphWorldEnvelope 的 relation-layer axis，在 bound GraphViewComputation 中�
 base relations + selected task-independent augmentation relation layers
 ```
 
-LayerMode 不进入 GraphViewDefinition，也不包含 population condition、train / validation / test
+LayerMode 不进入 GraphScopeDefinition，也不包含 population condition、train / validation / test
 role、fold assignment、target selection、negative samples、Selector 或 features。允许读取某 layer
 不表示查询公式必须实际读取它。不同 LayerModes 形成 sibling Envelope conditions，应在 model /
 exporter 消费前完成适用 graph-aware diagnostics；身份完全相同时可以复用结果。
@@ -574,55 +591,75 @@ validation / test target RelationSets、negative samples、evaluation / pool sco
 manifest。
 
 TaskGraph 不改变 PhysicalGraph facts 的有效性。Role 来自 owning PipelineResult 中的命名集合
-位置与具体绑定，不从 GraphViewDefinition 公式内容自动推断。Positive canonical relations 可以
+位置与具体绑定，不从 GraphScopeDefinition 公式内容自动推断。Positive canonical relations 可以
 由命名 target RelationSets 暴露；negative samples 必须来自显式 producer Computation。
 
-## GraphViewDefinition / 条件图 View 定义
+## GraphScopeDefinition / 图范围定义
 
-**状态：Accepted。**
+**状态：Accepted；取代 GraphViewDefinition 当前术语。**
 
-可复用、只读、mode-independent 的正向闭合图描述。它在 bound GraphWorldEnvelope 内用 entity /
-relation selection clauses 声明当前可见总体；多条 clauses 可以形成 union，没有被声明纳入的有效
-facts 仍存在于上游数据世界，但不进入当前 View。选中的 relation 自动纳入两个端点，显式 entity
-clauses 还负责保留孤立实体，共同形成完整 entity universe、relation universe 与 endpoint closure。
+可复用、只读、mode-independent 的正向图范围声明。它在 bound GraphWorldEnvelope 或输入
+GraphView 上用 entity / relation selection clauses 声明当前可见总体；多条 clauses 可以形成 union，
+没有被声明纳入的有效 facts 仍存在于上游数据世界，但不进入当前 View。选中的 relation 自动纳入
+两个端点，显式 entity clauses 还负责保留孤立实体，共同形成完整 entity universe、relation
+universe 与 endpoint closure。
 
 Definition 不绑定具体 Data、GraphWorldEnvelope、LayerMode、fold、Context 或 backend payload，
 也不创造 augmentation facts 或越过 Envelope。Definition 继承只是 authoring 复用，不自动建立
 GraphViewComputation dependency；同一 Envelope 内需要恢复更宽成员时，必须回到仍包含相关 facts
 的共同上游建立 sibling View；需要更大的最大视野时则切换 sibling Envelope。只返回 target
-relations、局部主体集合、标量或 Audit facts 的查询定义不属于 GraphViewDefinition。
+relations、局部主体集合、标量或 Audit facts 的查询定义不属于 GraphScopeDefinition。
 
-Definition 本身不执行。具体语法与 API 尚未固定，完整决定见
+Definition 定义的是“看哪部分图”，不是 GraphView 这个 value 的全部语义；应用 Definition 才是
+Action，执行结果是 GraphView。`GraphViewDefinition` 是 ADR-032 之前的历史名称。具体语法与 API
+尚未固定，完整决定见
 [ADR-024](adr/024-graph-view-metric-formula-and-audit-query-boundary.md) 与
-[ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)。
+[ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)，术语取代与当前边界见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## GraphViewComputation / 条件图 View 计算
 
 **状态：Accepted conceptual computation；具体 API 未固定。**
 
-把 GraphViewDefinition 与 graph-producing Data producer、GraphWorldEnvelope condition、thin
-Context / Sequential Hub 和其他行为条件绑定后形成的只读 Computation。它产生 GraphViewResult，
-并以自身 ComputationID 进入依赖 DAG；只有与前序 View 共享同一规范 Envelope 时，结果才可相对
-上游 ScopeState 建立 preserving 或 narrowing Query Scope Transition。
+把一个需要正式依赖、复用或恢复的 GraphViewExpression 与输入 graph-valued producer、
+GraphWorldEnvelope condition、thin Context / dependencies 和其他行为条件绑定后形成的只读
+Computation。其 Action 可以是应用 GraphScopeDefinition，也可以是 MetricFormula 中被提升的其他
+graph-valued expression。它产生 GraphViewResult，并以自身 ComputationID 进入依赖 DAG；只有与
+前序 View 共享同一规范 Envelope 时，结果才可相对上游 ScopeState 建立 preserving 或 narrowing
+Query Scope Transition。
 
 规范 Envelope 与 underlying graph / ontology contract 决定 Envelope allowed universe；规范
-Definition 在其内决定 View allowed content。执行后 GraphViewResult 报告 present content 与实际
-成员证据。Present content 支持 warning、empty / zero / undefined / not-applicable 处置，不建立
-新的 Computation / Hub identity，也不默认改变 Pack topology。
+GraphScopeDefinition 或其他 graph-valued expression 在其内决定 View allowed content。执行后
+GraphViewResult 报告 present content 与实际成员证据。Present content 支持 warning、empty /
+zero / undefined / not-applicable 处置，不建立新的 Computation / Hub identity，也不默认改变
+Pack topology。
 
 ## GraphView / 图统计总体
 
 **状态：Accepted。**
 
-GraphViewComputation 产生的 identity-neutral、端点闭合、只读图统计总体。它完整提供当前
-Graph 结构、entity universe 与 relation universe，可以供 MetricFormula 或 Component policy 使用，
-但不会自行推进主干，也不存在第二种“mainline View”类型。
+类型化图表达式产生的 identity-neutral、端点闭合、只读图值和图统计总体。它完整提供当前 Graph
+结构、entity universe 与 relation universe，可以供 MetricFormula、后续 GraphViewExpression 或
+Component policy 使用，但不会自行推进主干，也不存在第二种“mainline View”类型。
 
 持久化 GraphViewResult 仍然只读；是否物化不决定它是否被 downstream lineage 正式采纳。
 
 `QueryView` 是 ADR-019 / ADR-023 阶段对普通只读 graph query result 的历史宽泛名称。当前设计
 只把端点闭合的完整图总体称为 GraphView；普通 EntitySet / RelationSet、target set、标量和
 Audit query result 不再属于 GraphView。
+
+## GraphViewExpression / 图视图表达式
+
+**状态：Accepted semantic expression category；不要求同名公共 class。**
+
+任何返回类型仍为合法 GraphView 的类型化表达式节点。GraphScopeDefinition 应用于输入图、
+MetricFormula 内尚未执行最终 value extraction 的图值前缀，以及其他保持 canonical identities、
+同一 Envelope、endpoint closure 和 preserving / narrowing 的只读图操作都可以属于该类别。
+
+GraphViewExpression 不自动取得 ComputationID。只有其结果需要被正式依赖、跨上层共享、独立恢复
+或反复读取时，才提升为 GraphViewComputation。产生新节点或新关系 identity 的凝聚图、line graph
+等不属于第一版 GraphViewExpression；它们作为未来 DerivedGraph 问题延后。完整决定见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## GraphOperator / GraphPredicate
 
@@ -748,8 +785,9 @@ Recipe 与 Projection 都不保存新的事实，也不进入 data-changing main
 **状态：Accepted。**
 
 以 GraphViews 与 Metrics 为主体，最终停在 observation results 的只读 workflow。Diagnostics 可以
-通过 DiagnosticPack 内部的 Metric / Hub DAG 组织 MetricResults、warnings、tables、plots 和
-drill-down，但不建立 data-changing mainline，也不追加 data-change `AuditFact`。
+通过 DiagnosticPack 的正式 Metric / Hub evidence 结构以及完整 typed Computation ancestry 组织
+MetricResults、warnings、tables、plots 和 drill-down，但不建立 data-changing mainline，也不追加
+data-change `AuditFact`。
 
 判断边界看终点：Metric 若被 Component 消费并据此改变主干，它是 policy evidence；只有最终停在
 观察结果的工作流才是 terminal Diagnostics。
@@ -760,8 +798,8 @@ drill-down，但不建立 data-changing mainline，也不追加 data-change `Aud
 
 产生一份独立有效统计证据的最小只读语义单位，也是
 `MetricFormula -> MetricComputation -> MetricResult` 对象族的口语总称。Graph / task Metric 从
-已完成 biology -> canonical graph 编译的 nodes / edges 开始，通过 bound GraphViews 与匿名局部
-集合 producers 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行切换。
+已完成 biology -> canonical graph 编译的 nodes / edges 开始，通过 MetricComputation 绑定的
+GraphView 读取数据，不在 RelationRecord、ResolvedEdge 和 topology edge 层级间自行切换。
 
 同一 MetricFormula 既可以用于 terminal Diagnostics，也可以被 Component 作为 policy evidence
 消费；不建立两套 Metric 系统。MetricFormula 是 Metric 的内部 Action，不新增独立
@@ -771,28 +809,32 @@ FormulaComputation。
 
 **状态：Accepted conceptual contract；具体 API 未固定。**
 
-`MetricFormula` 是只读统计 Computation 的抽象表达式 Action。它只认识 graph-aware 基础结构，
-声明可选且唯一的 `universe` receiver、显式形式输入、参数、由选择 / 集合 / 标量运算与
-GraphOperators 组成的纯表达式，以及预先固定的有序返回签名和 empty / zero / undefined /
-not-applicable 语义。
+`MetricFormula` 是与具体 Data 和 GraphViewComputation binding 解耦、可独立识别并通常通过
+RegisteredFormula 注册复用的统计图算法 Action。它声明一个形式 GraphView receiver，只认识不带
+具体 ontology 角色的 graph-aware 基础结构、参数、由图结构 / 集合 / 标量运算与 GraphOperators
+组成的纯表达式，以及预先固定的有序返回签名和 empty / zero / undefined / not-applicable 语义。
 
 Formula 不绑定或认识具体 GraphView、LayerMode、scope、fold、ontology、主体 identity、source 或
 backend。Formula 内可以使用匿名 selection / filter 与 GraphOperator，但 ontology-aware
-SubjectSelector 位于 Formula 外。具体 GraphView 只在 MetricComputation 中绑定为 `universe`
-receiver；它只提供完整 Graph、EntitySet 与 RelationSet。其他匿名 Graph / EntitySet / RelationSet /
-Mapping / Partition 由独立 producers 提供。
+SubjectSelector 位于 Formula 外；类别、来源、关系层、端点角色和阈值由上游
+GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View。Formula 不把
+上游 MetricResult、Mapping 或 Partition 当作脱离图的普通 receiver，也不调用另一个 Formula。
 
 一个 Formula 的有序返回共同形成一个主要输出，不形成 named Result DAG nodes。第一版只要求
-基础结构检查与扁平返回，不固定完整类型系统、嵌套结果或具体 DSL。完整决定见
-[ADR-028](adr/028-metric-formula-registration-and-runtime-binding.md)。
+基础结构检查与扁平返回，不固定完整类型系统、嵌套结果或具体 DSL。ADR-028 的 `universe`
+仍可作为未来表面关键词候选，但当前语义要求 Formula 声明且仅声明一个形式 GraphView receiver，
+每次 MetricComputation application 再绑定一个实际 input GraphView；不再允许没有形式图 receiver
+的 value-only Formula。历史决定见
+[ADR-028](adr/028-metric-formula-registration-and-runtime-binding.md)，当前边界见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## FormulaDescription
 
 **状态：Accepted conceptual contract；具体模板 API 未固定。**
 
-MetricFormula 的 author-aware 人类解释契约。它为 Formula 整体、每个显式输入、参数、
-`universe` 空位和有序结果提供开放的名称、说明或文字模板，不进入数学计算 identity。计算端不
-需要它执行 Formula；呈现端结合它与实际 bindings 解释结果。
+MetricFormula 的 author-aware 人类解释契约。它为 Formula 整体、输入 GraphView 空位、参数和
+有序结果提供开放的名称、说明或文字模板，不进入数学计算 identity。计算端不需要它执行
+Formula；呈现端结合它与实际 binding 解释结果。
 
 ## RegisteredFormula
 
@@ -810,71 +852,108 @@ authoring compatibility change，但不要求重算。
 
 **状态：Accepted conceptual contract；具体 binding API 未固定。**
 
-把 MetricFormula 与 `universe -> GraphViewComputationID`、显式变量 producer IDs、规范化参数、thin
-Context / ComputationHub 和行为条件绑定后的最小有效只读统计 Computation。它可以在同一
-DiagnosticPack 的规范化 DAG 内依赖匿名集合 producers 与必要的上游 MetricComputationIDs，但不
-依赖 Result、storage path、展示名称或外层 Pack membership。
+把 MetricFormula 与唯一 input GraphViewComputationID、规范化参数、thin Context / dependencies
+和行为条件绑定后的最小有效只读统计 Computation。Pack 可以先从 root View 形成 Formula 所需的
+preserving / narrowing input View，再进行 Formula binding。MetricComputation 不依赖 Result、
+storage path、展示名称或外层 Pack membership。
 
-Binding 只连接、检查和规范化，不执行 Data、枚举成员、隐藏筛选 / 方向转换 / identity 对齐，
-也不根据实际 payload 改写 Formula。MetricComputation 只直接看到 bound
-GraphViewComputationID 与其他显式 producers；该 View 的上游 graph producer、Factory 来源、兄弟
-Views 与无关 Metrics 只保留在 Pack authoring 或传递 ancestry 中，不摊平为 Metric 的直接知识。
+Binding 只连接、检查和规范化，不执行 Data、枚举成员、隐藏范围选择 / 方向转换 / identity
+对齐，也不根据实际 payload 改写 Formula。MetricComputation 只直接看到自己的 input
+GraphViewComputationID；该 View 的上游 graph producer、Pack root、Factory 来源、兄弟 Views 与
+无关 Metrics 只保留在 Pack authoring 或传递 ancestry 中，不摊平为 Metric 的直接知识。
 
 Metric 不认识 Pipeline stage、FoldPlan、知名 View 名称、DataFrame 或 storage backend。
 MetricComputationID 用于 Pack 内依赖、失效、复用与下钻；Pack 外部默认依赖
-DiagnosticPackComputationID。Pack root View 与 immediate View dependency 的完整决定见
-[ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)。
+DiagnosticPackComputationID。Pack root View、immediate View dependency 与 graph-rooted Formula
+的完整决定见 [ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md) 与
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## MetricResult / Metric 结果
 
 **状态：Accepted。**
 
-由 MetricComputationID 索引、绑定实际 GraphViews、匿名局部集合、Formula、有序返回签名、参数、
-typed subject kind 和 identity space 的 Pack 内只读计算产物。它可以保存或引用一个主要输出中的
-有序结果项、node-level / edge-level values、完整 member sets、partitions 与明确的 zero /
+由 MetricComputationID 索引，并关联实际 input GraphView、Formula、有序返回签名、参数、typed
+subject kind、identity space 与表达谱系的 Pack 内只读计算产物。它可以保存或引用一个主要输出
+中的有序结果项、node-level / edge-level values、完整 member sets、partitions 与明确的 zero /
 undefined / not-applicable disposition，支持下钻和组合。
 
 每个评价主体都必须获得值、分类、membership、零值或带原因的未定义 / 不适用结果。Summary、
 table、plot、sample 和 report 都是该丰富结果的薄 projection，不能为了默认展示裁剪基底证据。
 
-Pack 内下游 Metric 依赖 producer MetricComputationID，而不是 Result；Pack 外部消费者依赖
-DiagnosticPackComputationID，并通过 `MetricComputationID + Formula ordered return position` 定位
-Pack 内 evidence。完整 universe 由 MetricComputation DAG 中的 GraphViewComputationID 锁定和
-恢复，不在每个 MetricResult 中重复复制。任何未来逐主体跨 identity-space 运算必须通过显式
-canonical identity 映射；当前 ComparisonProjection 不执行这种对齐。Metric 内部 group ID 只在
-本次 run 内稳定。
+Pack 外部消费者依赖 DiagnosticPackComputationID，并通过 `MetricComputationID + Formula ordered
+return position` 定位 Pack 内 evidence。完整输入图由 MetricComputation ancestry 中的
+GraphViewComputationID 锁定和恢复，不在每个 MetricResult 中重复复制。任何未来逐主体跨
+identity-space 运算必须通过显式 canonical identity 映射；当前 ComparisonProjection 不执行这种
+对齐。Metric 内部 group ID 只在本次 run 内稳定。
+
+每个 MetricResult 都具有 Graph Anchor，可以沿冻结的类型化表达树和 Computation ancestry 回到
+Formula application、输入 GraphView、内部表达式坐标与完整计算路径；这不表示 Scalar、Set、
+Mapping 或 Partition payload 本身可以直接变成图。完整规则见下面的 Graph Anchor 与 ADR-032。
+
+## Graph Anchor / 图锚点
+
+**状态：Accepted conceptual contract；具体 source mapping 与 replay coordinate 未固定。**
+
+Result 沿冻结类型化表达树和 Computation ancestry 准确定位其 Formula application、输入
+GraphView、内部表达式坐标与完整计算路径的能力。所有 MetricResults，包括 Scalar，都具有图
+锚点；引擎可以重新执行产生它们的任意内部表达式，图锚定不要求 payload 本身是一张图。
+
+下钻先从 Result coordinate 定位 bound Formula、输入 GraphView、所需内部表达式与最近可恢复
+checkpoint，再沿原 Computation dependencies 和冻结表达式前向重新执行。不得从 Set / Partition
+payload 猜测 induced subgraph。Partition group 的局部 View 由引擎在同一次重放中重新求得 group
+membership 与原图上下文；作者和用户不需要预先保存或声明额外图值分支。Scalar 同样可以重放
+完整计算并查看输入图与图值中间状态，但 scalar payload 本身不被反向猜测成新的局部子图。完整
+决定见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+
+## Result Algebra / 结果代数
+
+**状态：Accepted typed read capability；具体 operator catalog 与 API 未固定。**
+
+Result 基础类型自带的标准、有类型读取运算，例如标量读取、计数、简单聚合、排序和集合交并。
+Projection 可以调用这些运算读取既有 evidence；它们继承输入 Result 的 Graph Anchor 与 provenance，
+但不重新执行 Formula，也不为每次 accessor / aggregation 建立新的 Formula、MetricComputation 或
+MetricResult。
+
+Result Algebra 不能改变科研总体、分母、方向、missing 语义或 identity alignment，也不能接受
+任意 renderer lambda 形成隐藏算法。需要新的图统计算法或独立科研解释时，应在运行前声明
+Metric；跨 Pack Delta 继续要求显式科研语义。完整决定见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## Diagnostic Factory / Metric Factory
 
 **状态：Accepted authoring convenience；具体接口未固定。**
 
-Pack 编写阶段可使用的参数化枚举策略 / 语法糖。Factory 根据具体 Pack 已绑定的 root GraphView
-allowed-content contract、作者指定的 RegisteredFormulas、变量准备规则与枚举参数，在同一
-Envelope 内展开为零个或多个规范 MetricComputations 及其 preserving / narrowing View bindings。
-它不能切换 Envelope，也不是 Computation、Hub child、Result owner、Metric 位置或 Comparison
-pairing identity。
+Pack 编写阶段可使用的参数化枚举策略 / 语法糖。Factory 在运行前根据具体 Pack root GraphView
+的符号 allowed-content contract、作者指定的 RegisteredFormulas、图值准备规则与枚举参数，在
+同一 Envelope 内展开为零个或多个规范 MetricComputations 及其 preserving / narrowing
+GraphViewExpressions。它不能读取 present payload、切换 Envelope，也不是 Computation、Hub child、
+Result owner、Metric 位置或 Comparison pairing identity。
 
-Factory 展开后从规范 Pack 中消失；多个 Factories 与显式 Metric 声明的输出按
-MetricComputationID 合并，再由 Pack normalizer 根据真实依赖建立 Metric / Hub DAG。必须保存展开
-后的规范语义，不能只保存 Factory 调用。Factory 名称、顺序和路径最多属于非行为性 authoring
-provenance，不进入计算 identity。完整决定见
-[ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)。
+Factory 展开后从规范 Pack 中消失；多个 Factories 与显式 Metric 声明形成完整类型化表达树，再
+按规范 GraphView / Metric identity 自动共享提升后的 Computations。必须保存展开后的规范语义，
+不能只保存 Factory 调用。Factory 名称、顺序和路径最多属于非行为性 authoring provenance，不
+进入计算 identity。完整决定见
+[ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md) 与
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
 
 ## DiagnosticPack
 
 **状态：Accepted conceptual contract；具体 authoring、result 与执行 API 未固定。**
 
-面向某类 diagnostics target，由 Metric / ComputationHub DAG 形成的根级组合 Computation。它是
-diagnostics 默认公共执行、依赖、checkpoint 与读取边界，结构上对应数据处理侧 Pipeline；单
-Metric Pack 合法。默认 summary、projection、report 与查询从 Pack 开始，用户需要不同 Metric
-子集时声明新 Pack。
+面向某类 diagnostics target、以正式 Metric evidence 与同域 ComputationHubs 形成的根级组合
+Computation。它是 diagnostics 默认公共执行、依赖、checkpoint 与读取边界，结构上对应数据处理
+侧 Pipeline；单 Metric Pack 合法。默认 summary、projection、report 与查询从 Pack 开始，用户
+需要不同 Metric 子集时声明新 Pack。
 
 可复用 Pack 声明可以显式声明 Metrics 或使用零个、一个、多个 Factories；每个具体
 DiagnosticPackComputation 先绑定唯一 root GraphViewComputation。Root View 已经固定 Envelope、
 最大实际 scope 与 allowed-content contract；Pack 内 derived Views 只能沿同一 Envelope preserving /
-narrowing。规范化后 Pack 保存 root GraphViewComputationID 与展开后的 Metric / Hub DAG，不再拥有
-Factory。Pack Hub 仍只组织 MetricComputations / nested same-domain Hubs；GraphViewComputations
-作为 Pack / Metric Data dependencies，不混入 Hub children。
+narrowing。规范化后 Pack 保存 root GraphViewComputationID、完整类型化表达 source mapping、
+提升后的 GraphView / Metric Computation ancestry 与正式 Metric / Hub evidence 结构，不再拥有
+Factory。Pack Hub 仍只组织 MetricComputations / nested same-domain Hubs；
+GraphViewComputations 作为 Pack / Metric Data dependencies，不混入 Hub children。完整 ancestry
+可以包含预先声明的 Metric -> GraphView -> Metric 链。
 
 同一 Pack 声明可以分别绑定不同 sibling root Views，形成不同 DiagnosticPackComputations；一次
 具体 Pack 计算不能包含多个 Envelope branches。跨 Envelope 证据由这些 Packs 通过
@@ -892,9 +971,10 @@ Pack 内 MetricComputationIDs 仍用于计算复用、失效与下钻；相同 b
 **状态：Accepted conceptual contract；具体读取与呈现 API 未固定。**
 
 从 Pack result 通过 `MetricComputationID + Formula ordered return position` 定位已有 evidence，并
-结合 FormulaDescription、实际 bindings 与实验说明读取。Projection 可以形成 summary、
-table、排序、分页或其他读取形态，但不重新执行 Formula，不改变总体或分母，也不产生新的
-Computation、MetricResult 或事实。若读取需要新统计证据，应声明 Pack 内 Metric。
+结合 FormulaDescription、实际 bindings 与实验说明读取。Projection 可以调用已注册 Result
+Algebra 形成 summary、table、排序、分页或其他读取形态，但不重新执行 Formula，不改变总体、
+分母、方向、missing 或主体对应，也不产生新的 Computation、MetricResult 或事实。若读取需要
+新图算法或独立科研证据，应声明 Pack 内 Metric。
 
 Factory 路径、章节、显示顺序和应用别名不属于计算 coordinate。Projection 可以注入 presentation
 metadata，并在不同读取上下文中多次呈现同一个 MetricResult，而不复制 Pack membership。
