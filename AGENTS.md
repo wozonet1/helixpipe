@@ -173,10 +173,22 @@ OMX operating manuals into this file.
   internal recalibration private instead of announcing percentage regressions.
   When a stable question is completed, report progress coarsely from confirmed
   conclusions and the few remaining design questions.
-- Apply a root-alignment gate to new or redefined concepts. Confirm the concept's
-  semantic authority and root meaning before deriving schemas, APIs, migration plans, or distant
-  consequences from it. If the root is not aligned, stop after understanding
-  and the core judgment.
+- 维护者不需要先掌握完整设计地图再决定下一步问什么。Agent 应根据当前权威文档、已经接受的
+  前提、尚未记录的讨论和最近的纵向切片，主动选择下一组最值得设计或分析的一至三个同根问题，
+  并先说明为什么现在讨论它们，而不是把整个开放问题空间交给维护者自行导航。
+- 对新的、重新定义的或跨越根语义边界的概念，采用两阶段的根模型对齐节奏：
+
+  1. **根模型阶段：** 先列出 `已接受前提`、`本轮建议的根假设`、`Agent 正在依赖的隐藏假设`，
+     再只向前推导二至四步直接后果，并给出一个足以检验根模型的例子或反例。隐藏假设尤其要
+     暴露对象在规范化后是否保留、谁拥有根输入、对象能够看见什么、它负责计算 / 依赖 / 解释 /
+     呈现中的哪一部分。此阶段停下来让维护者尽早审阅根模型；不要提前设计坐标、冲突规则、
+     class、field、schema、API 或遥远后果。
+  2. **展开阶段：** 维护者确认根模型后，Agent 应一次性速通由它直接导出的 identity、依赖、
+     Result、复用、警告、Projection 和延后边界等相关后果，不要机械地逐点请求确认。只有新发现
+     的歧义会实质改变根设计时，才重新暂停并回到根模型阶段。
+
+  这不是对已经接受架构的重复审批关卡。当前 ADR、living doc 或维护者已确认的根模型应直接列为
+  `已接受前提` 并继续推导；只有真正新增、重定义或跨边界的部分需要停下来对齐。
 - Distinguish design status explicitly enough that readers can tell apart:
   already accepted premises, direct but unconfirmed deductions, provisional
   suggestions, and deliberately deferred decisions. Never allow a new agent
