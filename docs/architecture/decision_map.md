@@ -223,38 +223,45 @@
 
 ### D27. 数据世界派生、范围转变与 augmentation sibling fork 分层
 
-- **Decision:** Data World Derivation 由 data-affecting Action / Policy 形成、改变或派生具体数据内容；Scope Transition 只在既有有效 canonical members 中表达实验总体的保持或收紧。Scope 比较共享共同 canonical graph producer 的 entity 与 canonical base relation membership，类型为 `preserving` 或 `narrowing`；它既可用于 PhysicalGraph 之后的配对 experiment population，也可用于 FrozenResearchGraph 之后的 research / task scope。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。LayerMode、negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
-- **Owned by:** `docs/architecture/design_principles.md`, `docs/glossary.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`
-- **Why it matters:** 这把数据内容的增加/排除、frozen membership 的保持/收紧、LayerMode、task projection 和 lineage 分叉拆成不同关系；既保留 compile-time invalidity 与正常研究范围选择的区别，也保证 base / augmented 与跨 fold 对比共享同一个 FrozenResearchGraph。
+- **Decision:** Data World Derivation 由 data-affecting Action / Policy 形成、改变或派生具体数据内容；GraphWorldEnvelope 联合 population 与 relation-layer 条件，表示具体 View 的最大可读 graph world。Scope Transition 只在共享同一规范 Envelope 的 Views 之间表达既有有效 canonical members 的 `preserving` 或 `narrowing`；切换 Envelope 条件形成 sibling graph world，不是 scope widening / narrowing。Query transition 只读；只有 owning Component / Pipeline 正式采纳 ScopeState 才建立 Committed transition。Negative samples、roles 与 task projection 不属于 scope，正常范围选择不写成 drop AuditFact。
+- **Owned by:** `docs/architecture/design_principles.md`, `docs/glossary.md`, `docs/adr/022-frozen-research-graph-augmentation-branches.md`, `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`
+- **Why it matters:** 这把数据内容的派生、最大可读图世界、同一世界内 membership 的保持/收紧、task projection 和 lineage 分叉拆成不同关系；既避免把 augmentation 开关误写成 View scope 变化，也保留 compile-time invalidity 与正常研究范围选择的区别。
 - **Status:** accepted; concrete pipeline and result schemas deferred
 
 ### D28. LayerMode、命名任务集合与 committed model-input graph 分层
 
-- **Decision:** `LayerMode` 只在具体 GraphViewComputation 绑定时解析为 base relations 加选定 task-independent augmentation relation layers；GraphViewDefinition 保持 mode-independent 的闭合图公式。Per-fold Pipeline 以共同 assignment 和命名 EntitySet / RelationSet results 表达 train / validation / test roles 与 targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、LayerMode、scope 或 masking。
-- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`
+- **Decision:** `LayerMode` 是 GraphWorldEnvelope 的 relation-layer axis，解析为 base relations 加选定 task-independent augmentation relation layers；GraphViewDefinition 保持 mode-independent，并在 bound Envelope 内形成闭合图总体。Per-fold Pipeline 以共同 assignment 和命名 EntitySet / RelationSet results 表达 train / validation / test roles 与 targets，negative samples 由显式 producer Computation 生成。Owning Pipeline 固定 committed model-input graph 后建立同 Envelope 内的 Committed Scope Transition，并必须在 model / exporter 消费前完成适用 graph-aware diagnostics；Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。身份完全相同时可以复用 MetricResult，不适用项必须记录 skip reason。Exporter 不重新决定 split、role、Envelope、scope 或 masking。
+- **Owned by:** `docs/adr/023-layer-modes-scope-transitions-and-task-projections.md`, `docs/adr/024-graph-view-metric-formula-and-audit-query-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`
 - **Why it matters:** 避免一个模糊 visibility 对象同时承担 layer permission、查询选择、task role 和模型范围，也防止 exporter 在 diagnostics 之后暗中改变实际训练图。
 - **Status:** accepted; final class / field / API, protocol details and metric formulas deferred
 
 ### D29. Ligand-context 与 augmentation 形成配对正交图世界
 
-- **Decision:** 同一次 DTI + ligand compilation 只形成一个权威 PhysicalGraph；其后由 bound GraphViews 与 owning Pipeline 建立 preserving ligand-context branch 和 narrowing DTI-only committed branch。DTI-only 排除 ligand-only entities 与失去端点闭合的 relations，同时保留 dual-role drug entities。两个 branches 共享核心 DTI population、target assignment 与预先绑定且不可回写的比较 Policy，再各自建立 FrozenResearchGraph 与 base / augmented LayerModes。纯 DTI 从头 compilation 是 forked DTI-only 的跨编译语义等价 control，允许非行为性的额外 provenance，但核心 entities / relations 必须一一对应。
-- **Owned by:** `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/glossary.md`, `docs/notes/design/graph_diagnostics.md`
-- **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互能够在共同 compilation、明确配对坐标和可验证等价 evidence 上解释，同时避免把实验范围选择误写成第二份 PhysicalGraph truth。
+- **Decision:** 同一次 DTI + ligand compilation 只形成一个权威 PhysicalGraph；其后以 `DTI-only | ligand-context` population condition 与 `base | augmented` relation-layer condition 形成 2×2 sibling GraphWorldEnvelopes。DTI-only 最大总体排除 ligand-only entities 与失去端点闭合的 relations，同时保留 dual-role drug entities；augmentation relations 由上游计算，Envelope 只决定最大读取许可。四个条件共享核心 DTI population、target assignment 与预先绑定且不可回写的比较 Policy。纯 DTI 从头 compilation 是 DTI-only Envelope 的跨编译语义等价 control，允许非行为性的额外 provenance，但核心 entities / relations 必须一一对应。
+- **Owned by:** `docs/adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`, `docs/notes/design/graph_diagnostics.md`
+- **Why it matters:** 让 ligand context 与 augmentation 的主效应及交互在共同 compilation、对称的最大可读图世界、明确配对坐标和可验证等价 evidence 上解释，同时避免把实验条件切换误写成 Scope Transition 或第二份 PhysicalGraph truth。
 - **Status:** accepted; concrete policy, comparison and execution APIs deferred
 
 ### D30. DiagnosticPack 是公共 checkpoint，Metric 是内部有效统计与复用单位
 
-- **Decision:** Metric 是产生独立有效统计证据的最小语义单位，MetricFormula 是其内部 Action；DiagnosticPack 是 Metric / ComputationHub DAG 的根级组合 Computation，也是默认公共执行、依赖、checkpoint、summary 和查询边界。单 Metric Pack 合法；用户需要不同 Metric 子集时声明新 Pack。Pack 内 MetricComputationIDs 可跨 Packs 复用，Pack 通过 Metric / return coordinate 支持下钻；单 Metric 物化只是内部策略。Pack 必须使 evidence 及其 bound universe 可恢复，但不在每个 MetricResult 复制完整 GraphView。
-- **Owned by:** `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
+- **Decision:** Metric 是产生独立有效统计证据的最小语义单位，MetricFormula 是其内部 Action；每个具体 DiagnosticPackComputation 绑定唯一 root GraphViewComputation，并以 Metric / ComputationHub DAG 形成默认公共执行、依赖、checkpoint、summary 和查询边界。Root View 已固定 Envelope，Pack 内 derived Views 只能 preserving / narrowing。Metric 只直接依赖 bound GraphView；Pack 内 MetricComputationIDs 可跨 Packs 复用，evidence 通过 MetricComputationID 与 Formula return position 下钻。单 Metric 物化只是内部策略，Pack 必须使 evidence 及其 bound universe 可恢复，但不在每个 MetricResult 复制完整 GraphView。
+- **Owned by:** `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 这同时保留 Metric 的细粒度计算复用与 Pack 的完整实验上下文，避免裸 Metric 成为脱离 graph world 和因果前缀的默认公共对象，也避免物理缓存、ResultRef 或重复 universe 形成第二套依赖身份。
 - **Status:** accepted; concrete Pack, result, projection and storage APIs deferred
 
 ### D31. Comparison 是双 Pack 元 Projection，可计算 Delta 延后
 
-- **Decision:** Pack Projection 只读取已有 Metric evidence；`ComparisonProjection` 在明确 experiment comparison coordinate 上并列两个 Pack results。默认配对要求对应 Pack metric coordinate 使用相同 MetricFormulaID、相同参数且无歧义；单边或歧义 Metric 分别呈现。Comparison 不执行 Formula、不生成新 Result、不自动 subject alignment，两侧下钻保持独立。返回类型不足以决定科研差异运算，可计算 Comparison / Delta 等待用户显式声明主体对应、运算、missing policy 与 evidence 粒度。
-- **Owned by:** `docs/adr/030-pack-projection-and-comparison-boundary.md`, `docs/glossary.md`
+- **Decision:** Pack Projection 只读取已有 Metric evidence；`ComparisonProjection` 在明确 experiment comparison coordinate 上并列两个 Pack results。默认配对要求两侧使用相同 MetricFormulaID、相同参数且候选关系唯一；同一 Formula 多次绑定造成歧义时，不按 Factory 路径、生成顺序或显示名称猜测。单边或歧义 Metric 分别呈现。Comparison 不执行 Formula、不生成新 Result、不自动 subject alignment，两侧下钻保持独立。返回类型不足以决定科研差异运算，可计算 Comparison / Delta 等待用户显式声明主体对应、运算、missing policy 与 evidence 粒度。
+- **Owned by:** `docs/adr/030-pack-projection-and-comparison-boundary.md`, `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
 - **Why it matters:** 同一个 Mapping、Set 或 Partition 可以对应多种合理比较；框架宁可严格少配对，也不把未声明的科研假设隐藏进 renderer。研究者仍能立即并列检查不同 modes 的同一指标，未来又保留显式扩展可计算 Delta 的空间。
 - **Status:** accepted; concrete projection, pairing and calculable delta APIs deferred
+
+### D32. GraphWorldEnvelope 固定最大视野，GraphView 正向选择，Factory 只展开规范 Metrics
+
+- **Decision:** GraphWorldEnvelope 联合 population 与 relation-layer 条件，固定具体 View 的最大可读 graph world；不同 Envelope 条件是 siblings，Scope Transition 只在同 Envelope Views 之间成立。GraphViewDefinition 在 Envelope 内用正向 entity / relation clauses 与 endpoint closure 描述当前可见图总体。具体 Pack 先绑定唯一 root GraphView；其 allowed-content contract 决定第一版 Factory 的稳定枚举空间，Pack 内 derived Views 只能 preserving / narrowing，GraphViewResult 的 present content 只提供实际证据与处置。Factory 是展开后消失的语法糖，不枚举 Envelope，也不是 Computation、Hub child、Metric 位置或 Comparison identity；规范 Pack 保存 root GraphViewComputationID 与展开后的 Metric / Hub DAG。不同 Envelope 使用不同 Pack computations，再由 ComparisonProjection 并列。Hub 只记录真实 Metric dependencies，不从 ancestry 推导图内容。
+- **Owned by:** `docs/adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md`, `docs/glossary.md`
+- **Why it matters:** 这把“最多允许看见什么”与“具体 View 选择什么”分开，并让 ligand-context 与 augmentation 处于对称的实验条件层；同时避免 Factory、Hub 历史、实际空数据和呈现位置形成第二套 Pack 身份。相同展开结果可以复用，Metric 仍只直接理解 bound GraphView。
+- **Status:** accepted; concrete selector, factory, warning and plan APIs deferred
 
 ## Maintenance Rule
 

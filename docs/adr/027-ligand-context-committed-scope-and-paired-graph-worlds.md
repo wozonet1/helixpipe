@@ -1,11 +1,20 @@
 ### **ADR-027: 确立 ligand-context committed scope 与配对图世界**
 
-**状态：** 已被 ADR-030 部分取代（Partially superseded by ADR-030）
+**状态：** 已被 ADR-030 与 ADR-031 部分取代
+（Partially superseded by ADR-030 and ADR-031）
 
-**后续修订：** 本文的配对 branch、LayerMode、scope、共享 Policy 与 comparison conditions 保持
-有效。[ADR-030](030-pack-projection-and-comparison-boundary.md) 将当前自动 comparison 能力收紧为
-两个 DiagnosticPacks 的并列 ComparisonProjection；本文把 full-to-DTI-only Graph delta 列为当前
-必备 evidence 的表述不再要求框架自动计算统一 Delta。可计算 Delta 继续延后。
+**2026-07-23 后续修订：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md)
+保留本文的一次共同 compilation、唯一 PhysicalGraph、共同核心 DTI population、2×2 正交实验轴、
+upstream augmentation、配对 Policy 与纯 DTI control。本文“先建立 ligand-context / DTI-only
+committed scopes，再在每个 branch 内嵌套 LayerModes”的不对称架构解释不再是当前答案。
+Population condition 与 relation-layer condition 现在共同形成 sibling `GraphWorldEnvelope`；
+GraphViewDefinition 在各 Envelope 内选择，Scope Transition 只比较共享同一规范 Envelope 的
+Views。以下正文保留当时形成 2×2 科研设计的历史推导。
+
+**Comparison 后续修订：** 本文的 2×2 配对坐标、共享 Policy 与 comparison conditions 保持有效。
+[ADR-030](030-pack-projection-and-comparison-boundary.md) 将当前自动 comparison 能力收紧为两个
+DiagnosticPacks 的并列 ComparisonProjection；本文把 full-to-DTI-only Graph delta 列为当前必备
+evidence 的表述不再要求框架自动计算统一 Delta。可计算 Delta 继续延后。
 
 **决策形成日期：** 2026-07-19
 

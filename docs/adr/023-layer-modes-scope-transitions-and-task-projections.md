@@ -1,7 +1,14 @@
 ### **ADR-023: LayerMode、下游图范围转变与任务投影**
 
-**状态：** 部分由 ADR-024 取代并补充；由 ADR-027 补充
-（Partially superseded and amended by ADR-024; amended by ADR-027）
+**状态：** 部分由 ADR-024 与 ADR-031 取代并补充；由 ADR-027 补充
+（Partially superseded and amended by ADR-024 and ADR-031; amended by ADR-027）
+
+**2026-07-23 后续修订：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md)
+保留本文的 LayerMode 关系层读取许可，以及 preserving / narrowing Scope Transition；当前将
+LayerMode 解释为 `GraphWorldEnvelope` 的 relation-layer axis。Population 与 relation-layer 条件
+共同决定具体 View 的最大可读 graph world；切换任一条件会建立 sibling Envelope，不属于同一
+View lineage 的 Scope Transition。Scope Transition 只在共享同一规范 Envelope 的 Views 之间
+成立。以下正文与 ADR-027 补充段保留当时的历史推导，不再作为这项层级关系的当前答案。
 
 **决策形成日期：** 2026-07-18
 
@@ -37,7 +44,8 @@ ADR-024 同时补充本文对 Scope Transition 的推导：Data World Derivation
 Query / Committed Scope Transition 应用于 PhysicalGraph 之后、candidate / freeze 之前的配对
 实验总体：同一 PhysicalGraph 可以产生 preserving ligand-context branch 与 narrowing DTI-only
 branch；每个 branch 再分别建立自己的 FrozenResearchGraph 与 LayerModes。本文正文保留当时以
-同一 FrozenResearchGraph 为主要对象的表述。
+同一 FrozenResearchGraph 为主要对象的表述。该不对称层级已由 ADR-031 的 GraphWorldEnvelope
+模型取代。
 
 #### **背景 (Context)**
 

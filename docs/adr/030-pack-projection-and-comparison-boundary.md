@@ -1,6 +1,11 @@
 ### **ADR-030: 确立 Pack Projection、双 Pack Comparison 与可计算 Delta 延后边界**
 
-**状态：** 已接受 (Accepted)
+**状态：** 已接受；由 ADR-031 补充（Accepted; amended by ADR-031）
+
+**后续补充：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md) 将 Pack 内
+Metric / return coordinate 收窄为 `MetricComputationID + Formula ordered return position` 的读取
+定位；Factory 枚举路径与呈现位置不进入该坐标或自动配对。本文并列 Comparison、歧义不猜测、
+单边缺席与可计算 Delta 延后的根决定继续有效。
 
 **决策形成日期：** 2026-07-22
 

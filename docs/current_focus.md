@@ -1,15 +1,16 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-07-22。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
+> 更新时间：2026-07-23。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
 > ADR 和 git 历史保存。
 
 ## 当前阶段
 
 HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
 Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 与 Scope Transition
-顶层语义已经稳定。代表性 diagnostics 已经完成语义表达能力速通；Formula、binding、
-MetricResult、Pack 与只读比较根边界已经收敛，当前主线回到“连通覆盖与碎片化”的方向解释与
-关系投影。
+顶层语义已经稳定。代表性 diagnostics 已完成语义表达能力速通；Formula、binding、MetricResult、
+Pack 与只读比较根边界已经收敛。本轮进一步固定 GraphWorldEnvelope 最大视野、GraphView 正向
+选择、allowed / present content、Factory 规范展开以及 Pack / Metric / Hub 责任，待完成 ADR-031
+审核—修正—提交闭环后，主线可返回“连通覆盖与碎片化”的方向解释，或进入具体声明语言设计。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -36,7 +37,9 @@ MetricResult、Pack 与只读比较根边界已经收敛，当前主线回到“
   [`ADR-029`](adr/029-metric-pack-and-domain-scoped-computation-composition.md)
 - Pack Projection、双 Pack Comparison 与可计算 Delta 延后：
   [`ADR-030`](adr/030-pack-projection-and-comparison-boundary.md)
-- Ligand-context committed scopes 与配对图世界：
+- GraphWorldEnvelope、正向 GraphView、Factory 展开与 Pack / Metric / Hub 分工：
+  [`ADR-031`](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)
+- Ligand-context 与 augmentation 的 2×2 配对图世界历史推导：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
   [`notes/design/graph_diagnostics.md`](notes/design/graph_diagnostics.md)
@@ -81,20 +84,32 @@ Metric 是产生独立有效统计证据的最小语义单位，MetricComputatio
 Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029。
 
 Pack Projection 只读取已有 Metric evidence；ComparisonProjection 在明确 experiment comparison
-coordinate 上并列两个 Packs。自动配对使用对应 Pack metric coordinate、相同 MetricFormulaID 与
-相同参数；单边或歧义结果分别呈现，两侧下钻保持独立。当前不根据返回类型自动执行 subject
-alignment 或 Delta；可计算 Comparison / Delta 等待用户显式声明。完整决定见 ADR-030。
+coordinate 上并列两个 Packs。自动配对只在相同 MetricFormulaID、相同参数且候选关系唯一时成立；
+同一 Formula 多次绑定造成歧义时，不按 Factory 路径、生成顺序或显示名称猜测。单边或歧义结果
+分别呈现，两侧下钻保持独立。当前不根据返回类型自动执行 subject alignment 或 Delta；可计算
+Comparison / Delta 等待用户显式声明。完整决定见 ADR-030 与 ADR-031。
 
-当前还确认 ligand-context presence 与 augmentation 是正交实验轴。唯一 PhysicalGraph 之后先
-建立 preserving ligand-context 与 narrowing DTI-only committed scopes，每个 branch 再分别建立
-FrozenResearchGraph 和 base / augmented LayerModes；纯 DTI 从头 compilation 用于验证 forked
-DTI-only 的跨编译语义等价。完整决定见 ADR-027。
+GraphWorldEnvelope 当前统一表示具体 View 的最大可读图世界：population condition
+（DTI-only / ligand-context）与 relation-layer condition（base / augmented）形成 2×2 sibling
+Envelopes。Augmentation facts 由上游计算，Envelope 只组织读取上界。GraphViewDefinition 在 bound
+Envelope 内用正向 entity / relation clauses 与 endpoint closure 描述实际可见总体；切换 Envelope
+不是 Scope Transition，只有共享同一规范 Envelope 的实际 View dependency 才能形成 preserving /
+narrowing transition。完整决定见 ADR-031；2×2 科研设计与纯 DTI 跨编译等价 control 的历史推导见
+ADR-027。
+
+每个具体 DiagnosticPackComputation 先绑定唯一 root GraphView；该 View 已经固定 Envelope、最大
+实际 scope 与 allowed-content contract。Factory 是展开后消失的 preset / 语法糖，只能在 root View
+内形成 preserving / narrowing 的派生 Views 与 Metrics，不能枚举或切换 Envelope；present content
+只提供实际证据、warning 与处置，不默认改变 Pack topology。规范 Pack 保存 root
+GraphViewComputationID 与展开后的 Metric / Hub DAG。相同 Pack 声明绑定 sibling root Views 时形成
+不同 Pack computations，再由 ComparisonProjection 并列。完整决定见 ADR-031。
 
 ## 下一个合理 checkpoint
 
-完成 ADR-030 与 Projection / Comparison living docs 的审核—修正—提交闭环。随后回到连通分量
-的方向解释：无向连通、弱连通、强连通与关系投影分别回答什么实验问题，以及哪些结果可以直接
-比较。
+完成 ADR-031 与 GraphWorldEnvelope / 正向 GraphView / Factory / Pack living docs 的审核—修正—
+提交闭环。随后回到连通分量的方向解释：无向连通、弱连通、强连通与关系投影分别回答什么实验
+问题，以及哪些结果可以直接比较；若维护者选择先进入 API，则从已经确认的正向 View 与 Factory
+展开语义反推最小声明语言，不重新打开根边界。
 
 ## 当前明确不做
 

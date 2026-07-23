@@ -1,10 +1,16 @@
 ### **ADR-029: 确立 Metric、DiagnosticPack 与领域内 Computation 组合边界**
 
-**状态：** 已接受；由 ADR-030 补充（Accepted; amended by ADR-030）
+**状态：** 已接受；由 ADR-030 与 ADR-031 补充（Accepted; amended by ADR-030 and ADR-031）
 
 **后续补充：** 本文的 Metric / Pack / Hub / Result 边界保持有效。
 [ADR-030](030-pack-projection-and-comparison-boundary.md) 进一步固定 Pack Projection 与双 Pack
 Comparison 的只读边界，并把可计算 Comparison / Delta 明确延后。
+
+**后续补充：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md) 确认
+Factory 只存在于 Pack authoring / expansion 阶段；规范 Pack 保存展开后的 Metric / Hub DAG 并
+绑定唯一 root GraphViewComputation。该 root View 已经固定 GraphWorldEnvelope；Pack 内 derived
+Views 只能 preserving / narrowing，MetricComputation 只直接依赖 bound GraphView。本文 Metric、
+Pack、Hub、Result 与公共 checkpoint 根边界继续有效。
 
 **决策形成日期：** 2026-07-22
 

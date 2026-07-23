@@ -550,22 +550,26 @@ Pipeline 只引用上一个 PipelineComputationID，而不展开其内部 Step /
 `SequentialComputationHub` 保存一个根级组合内部的有序因果 children，前后顺序进入身份。Hub 只
 传递依赖，不执行动作，也没有 ResultBundle。PipelineDefinition 将任意 Step 嵌套规范化为
 Component / Hub DAG；DiagnosticPack 则规范化为 Metric / Hub DAG。两者复用同一 Hub 对象族，但
-内部 Hub 不混放 Component 与 Metric responsibilities，也不跨根级组合共享。
+内部 Hub 不混放 Component 与 Metric responsibilities，也不跨根级组合共享。每个具体
+DiagnosticPackComputation 先绑定唯一 root GraphViewComputation；root View 已固定 Envelope，Pack
+内的 derived Views 只能沿同一 Envelope preserving / narrowing。
 
-`GraphViewDefinition` 始终只定义端点闭合图总体的可复用只读公式；绑定具体 Data、Context 与
-LayerMode 的 GraphViewComputation 才产生 GraphView。GraphView 与 Metric 可以为 Component 提供
-策略证据，但只有 Component 能产生新的 Data World Derivation；Pipeline 中这类动作链才解释为
-data-changing mainline。DiagnosticPack 内的 Sequential Hub 只组织只读 Metric 因果链。
-GraphViewComputation 可以产生只读 Query Scope Transition，联合比较 entity 与 canonical base
-relation membership，类型为 `preserving` 或 `narrowing`。Metric 通过
-GraphViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进主干。
-Augmentation 从共同 base producer 建立 sibling lineages：base 侧复用原 producer，augmented 侧
-派生 layer / delta；freeze 后由具体 GraphViewComputation 绑定解析后的 LayerMode。
+`GraphWorldEnvelope` 联合 population 与 relation-layer 条件，表示具体 View 的最大可读图世界；
+`GraphViewDefinition` 始终只在 bound Envelope 内定义端点闭合图总体的可复用只读公式。绑定具体
+Data、Envelope condition 与 Context 的 GraphViewComputation 才产生 GraphView。GraphView 与 Metric
+可以为 Component 提供策略证据，但只有 Component 能产生新的 Data World Derivation；Pipeline 中
+这类动作链才解释为 data-changing mainline。DiagnosticPack 内的 Sequential Hub 只组织只读
+Metric 因果链。GraphViewComputation 只在共享同一规范 Envelope 的 Views 之间产生只读 Query
+Scope Transition，联合比较 entity 与 canonical base relation membership，类型为 `preserving` 或
+`narrowing`。Metric 通过 GraphViewComputationIDs 追溯这些范围变化，但 evidence dependency 不推进
+主干。Augmentation 从共同 base producer 建立 sibling lineages：base 侧复用原 producer，augmented
+侧派生 layer / delta；freeze 后由 LayerMode 形成 relation-layer Envelope condition。
 
 Owning Component / Pipeline 正式采纳结果 ScopeState 时，才建立 Committed Scope Transition；
-不新增“主干 View”类型。物理物化不决定 semantic commit。每个新 graph world 或 Committed Scope
-Transition 都必须在 model / export 消费前完成适用 graph-aware diagnostics；输入与计算身份相同
-时可以复用结果，Diagnostics 内部的 Query Scope Transitions 不递归触发该义务。
+不新增“主干 View”类型。物理物化不决定 semantic commit。每个新 GraphWorldEnvelope 或同
+Envelope 内的 Committed Scope Transition 都必须在 model / export 消费前完成适用 graph-aware
+diagnostics；输入与计算身份相同时可以复用结果，Diagnostics 内部的 Query Scope Transitions 不
+递归触发该义务。
 
 所有 fold 共享同一 FrozenResearchGraph，并由同一个 FoldTaskGraphPipelineDefinition 实例化为
 独立 per-fold PipelineComputations。FoldPlan 是组织这些 children 的 parallel hub，不是它们的

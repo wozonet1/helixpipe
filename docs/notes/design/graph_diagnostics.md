@@ -2,7 +2,7 @@
 
 > 状态：当前设计工作记录，不是 ADR，也不固定最终 Metric、preset、API、阈值、后端或界面。
 >
-> 更新时间：2026-07-22。
+> 更新时间：2026-07-23。
 >
 > 本文件记录 HelixPipe 在研究子图候选选择、augmentation 检查和 fold 验证中需要回答的
 > 科研问题，以及这些问题如何组织为可复用图结构证据与 experiment-aware 诊断。论文依据
@@ -138,16 +138,24 @@ sets 做 projection，或由独立匿名集合 producer 提供局部总体。
 增强信息是否足以形成所需实验条件，并且相同冻结研究对象在两种 modes 下分别呈现什么结构证据？
 ```
 
-检查应在同一个 FrozenResearchGraph 上，通过绑定 `LayerMode(base)` 与
-`LayerMode(base + selected augmentation layers)` 的 GraphViews 进行同坐标、配对比较。
-GraphViewDefinition 保持同一公式，LayerMode 只改变本次允许读取的关系层。检查可以观察增强关系
-的覆盖、每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部
-结构的影响。具体公式与阈值尚未固定。
+检查应在同一个 FrozenResearchGraph 上，让同一 mode-independent GraphViewDefinition 分别绑定
+`GraphWorldEnvelope(relation-layer = base)` 与
+`GraphWorldEnvelope(relation-layer = base + selected augmentation layers)`，对两个 sibling
+graph worlds 进行同坐标、配对比较。LayerMode 是 Envelope 的 relation-layer axis，只改变本次
+最大允许读取的关系层；Definition 再在各 Envelope 内选择实际总体。检查可以观察增强关系的覆盖、
+每节点候选关系数量、连接集中、已有结构重复、实体类型差异，以及对连通、度数和局部结构的影响。
+具体公式与阈值尚未固定。
+
+两个 sibling GraphViews 分别作为具体 DiagnosticPackComputation 的唯一 root View；同一 Pack 声明
+可以复用，但一次 Pack 计算不能在内部从 base root View 切换到 augmented Envelope。Pack 内 Factory
+只对自己的 root View 做 preserving / narrowing 派生，两种 modes 的结果在 Pack 外通过
+ComparisonProjection 并列。
 
 当前比较只把两个 modes 的 Pack results 作为 experiment-aware 坐标并列呈现：对应
-Pack metric coordinate 使用相同 MetricFormulaID、相同参数且无歧义时自动配对，单边或歧义结果
-分别呈现。两侧 evidence 各自下钻，不根据返回类型自动计算逐主体差值、集合 delta 或 identity
-alignment。真正可计算的 Comparison / Delta 等待用户显式声明运算与证据语义。
+Metrics 使用相同 MetricFormulaID、相同参数且候选关系唯一时自动配对；同一 Formula 多次绑定
+造成歧义时，不按 Factory 路径、生成顺序或显示名称猜测，单边或歧义结果分别呈现。两侧
+evidence 各自下钻，不根据返回类型自动计算逐主体差值、集合 delta 或 identity alignment。真正
+可计算的 Comparison / Delta 等待用户显式声明运算与证据语义。
 
 ### 3.3 Fold 与协议验证
 
@@ -162,24 +170,26 @@ validation / test target sets 增加 partition、cold-start、目标边、negati
 跨-fold稳定性等协议检查。候选结构报告不能替代 fold 验证，fold-hidden valid facts 也不因此
 成为 drop AuditFact。
 
-当前采用一个持续检查不变量：PhysicalGraph 之后，每个新 graph world 或 committed downstream
-graph scope 都必须在 model / export 消费前完成适用 graph-aware diagnostics。若输入与适用
-Computation identity 完全相同，可以复用已有 MetricResult；若某项 Metric 不适用，应记录 skip
-reason，而不是静默省略整个 diagnostics boundary。
+当前采用一个持续检查不变量：PhysicalGraph 之后，每个新 GraphWorldEnvelope 或同 Envelope 内的
+committed downstream graph scope 都必须在 model / export 消费前完成适用 graph-aware
+diagnostics。若输入与适用 Computation identity 完全相同，可以复用已有 MetricResult；若某项
+Metric 不适用，应记录 skip reason，而不是静默省略整个 diagnostics boundary。
 
 ### 3.4 Ligand-context 与 augmentation 的配对比较
 
 当前 DTI reference experiment 还需要把 ligand context presence 与 augmentation 分成正交坐标。
-完整规则由 [ADR-027](../../adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
-拥有：同一次共同 compilation 只产生一个 PhysicalGraph；其后由 bound GraphViews 形成 preserving
-ligand-context scope 与 narrowing DTI-only scope，再由 owning Pipeline commit 为后续 sibling
-graph worlds。每个 branch 分别建立自己的 FrozenResearchGraph，并在 branch 内比较 base /
-augmented LayerModes。
+2×2 科研设计的历史推导见
+[ADR-027](../../adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)，当前架构规则由
+[ADR-031](../../adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md) 拥有：同一次共同
+compilation 只产生一个 PhysicalGraph；`DTI-only | ligand-context` population condition 与
+`base | augmented` relation-layer condition 共同形成四个 sibling GraphWorldEnvelopes。它们处于
+同一最大视野层级，不先把 population 建成 scope 再在 branch 内嵌套 LayerMode。
 
-DTI-only branch 排除 ligand-only entities 与失去端点闭合的 relations，同时保留具有 drug 身份的
-dual-role entities。两个 branches 必须共享核心 DTI population、target assignment 与其他比较
-条件；运行期间不能根据 Metric、ComparisonProjection 或模型结果回写已经绑定的比较 Policy，
-也不能在 DTI-only 后续计算中重新引入被排除的 ligand context。
+DTI-only population condition 排除 ligand-only entities 与失去端点闭合的 relations，同时保留
+具有 drug 身份的 dual-role entities。四个 Envelopes 必须共享核心 DTI population、target
+assignment 与其他比较条件；运行期间不能根据 Metric、ComparisonProjection 或模型结果回写已经
+绑定的比较 Policy，也不能让某个 DTI-only Envelope 读取被其 population condition 排除的 ligand
+context。
 
 除了同一 PhysicalGraph 内的配对 Pack projection，纯 DTI 数据从头 compilation 还作为更严格的
 cross-compilation control。它与 forked DTI-only 允许有额外的非行为性 type/source provenance

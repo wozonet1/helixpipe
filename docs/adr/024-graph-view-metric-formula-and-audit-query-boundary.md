@@ -1,7 +1,7 @@
 ### **ADR-024: 确立 GraphView 统计总体、MetricFormula 与 AuditQuery 边界**
 
-**状态：** 部分由 ADR-028 与 ADR-029 取代；由 ADR-027 补充
-（Partially superseded by ADR-028 and ADR-029; amended by ADR-027）
+**状态：** 部分由 ADR-028 与 ADR-029 取代；由 ADR-027 与 ADR-031 补充
+（Partially superseded by ADR-028 and ADR-029; amended by ADR-027 and ADR-031）
 
 **仍然有效：** GraphView 端点闭合、Formula identity-neutral、Selector 位于 Formula 外、factory
 不执行 Data、MetricResult 保存丰富证据，以及 AuditQuery 与 GraphView 的领域边界。
@@ -15,6 +15,11 @@ GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` rece
 RegisteredFormula 独立包装。Metric / Pack 公共引用边界见
 [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md)：MetricComputationID 保持为
 Pack 内计算与复用节点，Pack 外部依赖指向 DiagnosticPackComputationID。
+
+**后续补充：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md) 将
+GraphWorldEnvelope 固定为具体 View 的最大可读图世界，将 GraphViewDefinition 明确为 Envelope
+内的正向可见图描述，并把 Factory 提升为展开后消失的枚举语法糖；本文“Factory 只做固定输入
+类型连接”的正文保留为历史表述。
 
 **决策形成日期：** 2026-07-19
 

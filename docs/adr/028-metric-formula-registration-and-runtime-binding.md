@@ -1,11 +1,17 @@
 ### **ADR-028: 确立 MetricFormula 抽象计算、RegisteredFormula 与运行时绑定边界**
 
-**状态：** 已接受；由 ADR-029 补充（Accepted; amended by ADR-029）
+**状态：** 已接受；由 ADR-029 补充；Factory 局部由 ADR-031 取代
+（Accepted; amended by ADR-029; Factory boundary partially superseded by ADR-031）
 
 **后续补充：** 本文的 Formula、`universe`、显式输入、有序返回与 binding 根决定保持有效。
 [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 为既有 author-aware 说明命名
 `FormulaDescription`，确认不新增 FormulaComputation，并补全 DiagnosticPack 的公共执行、引用与
 checkpoint 边界。
+
+**后续局部取代：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md) 保留
+本文 Formula、RegisteredFormula、`universe`、显式变量与纯 binding 边界；取代“Factory 只形成
+一次已明确 producer binding”的偏窄回答。当前 Factory 是展开后消失的 Pack authoring 语法糖，
+规范 MetricComputation 仍只直接依赖 bound GraphView 与其他显式 producers。
 
 **决策形成日期：** 2026-07-22
 
