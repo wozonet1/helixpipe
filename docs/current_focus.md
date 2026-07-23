@@ -8,9 +8,10 @@
 HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
 Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 与 Scope Transition
 顶层语义已经稳定。代表性 diagnostics 已完成语义表达能力速通；Formula、binding、MetricResult、
-Pack 与只读比较根边界已经收敛。本轮进一步固定 GraphWorldEnvelope 最大视野、GraphView 正向
-选择、allowed / present content、Factory 规范展开以及 Pack / Metric / Hub 责任，待完成 ADR-031
-审核—修正—提交闭环后，主线可返回“连通覆盖与碎片化”的方向解释，或进入具体声明语言设计。
+Pack 与只读比较根边界已经收敛。ADR-031 已进一步固定 GraphWorldEnvelope 最大视野、GraphView
+正向选择、allowed / present content、Factory 规范展开以及 Pack / Metric / Hub 责任。本轮随后完成
+“连通覆盖与碎片化”的方向解释、关系投影、可比条件与抽样可达性边界。下一步可以用这个完整
+科研案例进入最小声明语言设计。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
@@ -104,12 +105,21 @@ ADR-027。
 GraphViewComputationID 与展开后的 Metric / Hub DAG。相同 Pack 声明绑定 sibling root Views 时形成
 不同 Pack computations，再由 ComparisonProjection 并列。完整决定见 ADR-031。
 
+连通方向当前采用分层解释：无向连通与忽略方向后的弱连通是同一 partition，作为覆盖与碎片化
+的默认第一层；强连通保留方向，回答双向 / 循环可达结构，只与弱连通作解释性并列。指定起点的
+单向可达性不是连通分量，通用 diagnostics 不允许点名某个 entity；需要个体层证据时，使用预先
+声明、对称、可复现的起点抽样，并保留每个样本的完整可达证据。
+
+关系投影默认固定完整 entity universe，只过滤关系，使未覆盖对象保留为孤立点；端点裁剪 View
+回答的是已参与对象内部怎样连接，两者不能直接比较。跨 View 的连通结果只有在 entity universe、
+方向 / traversal 规则和比较轴对齐时才可直接比较。固定总体且只加边时，分量不能被拆分；该
+单调性只是一致性检查，不表示加边必然改善科研质量。完整边界见专题设计笔记。
+
 ## 下一个合理 checkpoint
 
-完成 ADR-031 与 GraphWorldEnvelope / 正向 GraphView / Factory / Pack living docs 的审核—修正—
-提交闭环。随后回到连通分量的方向解释：无向连通、弱连通、强连通与关系投影分别回答什么实验
-问题，以及哪些结果可以直接比较；若维护者选择先进入 API，则从已经确认的正向 View 与 Factory
-展开语义反推最小声明语言，不重新打开根边界。
+审核本次“连通覆盖与碎片化”科研语义记录并完成独立 checkpoint。随后以该案例反推正向 View、
+Factory 展开与 RegisteredFormula 的最小声明语言纵向切片，不重新打开已经稳定的根边界；下一项
+科研指标专题保留为“度数与连接集中”。
 
 ## 当前明确不做
 

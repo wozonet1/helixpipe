@@ -75,8 +75,9 @@ Formula 预声明显式输入、参数与有序返回的基础结构类型，一
 研究图是否破碎为互不相连的部分，哪些对象被隔离在主要结构之外？
 ```
 
-这一类围绕孤立节点、连通分量、最大连通分量、分量大小及其主体成员提供证据。具体指标、
-有向性、关系投影和下钻要求留给后续专题逐项确认。
+这一类围绕孤立节点、连通分量、最大连通分量、分量大小及其主体成员提供证据。GraphView
+保留关系方向；具体 Formula / GraphOperator 明确本次计算怎样解释方向，不能由 backend 或呈现层
+隐式决定。
 
 当前已经确认，连通分量的基底结果是完整 entity partition，而不是最大分量摘要：
 
@@ -90,6 +91,52 @@ bound GraphView 中的每个 entity
 比例。最大分量覆盖、孤立比例和只展示少数大分量都只是默认 projection，不能反向裁剪
 MetricResult。按实体类型或实验对象重新汇总时，Formula 仍不认识这些标签；上层对完整 member
 sets 做 projection，或由独立匿名集合 producer 提供局部总体。
+
+方向解释当前采用以下边界：
+
+- **无向连通 / 弱连通**：对同一组有向关系忽略方向后得到的分量，与普通无向连通在机械上是
+  同一 partition，不保存两份重复证据。这是观察覆盖与碎片化的默认第一层，回答“只要存在关系，
+  研究对象是否仍落在同一结构块中”。
+- **强连通**：保留方向，要求分量内任意两个 entity 都能沿方向互相到达。它回答“哪些对象形成
+  双向可达或循环可达的结构”，不代表通用 graph health，也不能当成弱连通的同一指标或自动
+  Delta。两者可以并列解释，但不能把数值差直接解释为碎片化变化。
+
+指定一个起点后沿方向寻找可达对象，不会产生对完整 entity universe 的互斥完整 partition，因而
+属于 reachability evidence，而不是 connected-component evidence。通用 diagnostics 不接受研究者
+点名某个 entity 作为特殊起点；若需要 graph-aware、但不依赖具体生物身份的个体层研究，应预先
+声明抽样总体、样本数、对称抽样策略和随机种子，再对抽中的起点分别计算可达集合。每个样本的
+完整证据保留，均值、中位数、分位数或分布只是 projection；entity identity 可以在计算后下钻
+恢复，但不能反向驱动 Formula 的选择或分支。
+
+关系投影由 GraphViewDefinition 或 Factory 展开后的派生 View 表达，不进入 Formula。这里必须
+区分两个不同实验问题：
+
+1. **固定完整 entity universe，只改变可见关系**：未被当前关系覆盖的 entity 保留为孤立点，回答
+   某个关系通道覆盖了完整研究总体中的哪些对象。这是“覆盖与碎片化”的默认口径。
+2. **把 entity universe 同时裁到所选关系的端点**：未参与该关系的对象从分母消失，回答已参与
+   对象内部怎样连接。这是合法的另一种 View，但不能与固定总体结果直接比较。
+
+DTI-only population 是 GraphWorldEnvelope 的总体条件；DTI-relation-only 则是同一 Envelope 内的
+关系 View，二者不能混称为“DTI-only”。一个 Pack 只绑定一个 root GraphView / Envelope；Factory
+只能枚举该 Envelope 内 preserving / narrowing 的关系投影。Base 与 augmented sibling Envelopes
+分别运行 Pack，再由 ComparisonProjection 并列。
+
+直接比较遵守以下边界：
+
+- 同一 View 的无向连通与弱连通是同一 partition，无需比较；弱连通与强连通只能解释性并列；
+- 跨 Views 的弱连通对弱连通、或强连通对强连通，只有 entity universe 与方向 / traversal 规则
+  相同时才能直接比较；固定总体的 PPI-only 与 DTI-only 可以比较关系通道覆盖；
+- 固定总体与端点裁剪总体不能直接比较；DTI-only population 与 ligand-context 完整总体也只能
+  并列说明。若显式固定同一个 core DTI EntitySet，并说明路径是否允许经过 ligand context，才可
+  比较该共同核心对象的覆盖；
+- base / augmented 可在总体和 View 选择对齐、只改变关系层时作 paired comparison；抽样可达性
+  只有抽样总体、策略、样本数和方向规则一致时可比，逐起点配对还要求共享同一批抽样起点。
+
+固定 entity universe、方向解释和既有边不变，且 `R_base ⊆ R_augmented` 时，加入关系不可能让
+连通结构更碎：无向 / 弱连通的分量数不能增加、最大分量不能缩小、孤立 entity 不能增加；强连通
+分量可以合并但不能拆分。这是一项用于发现比较条件漂移或计算错误的数学一致性检查，不是
+“关系越多越健康”的科研结论。若增强同时引入新端点、改变总体或替换既有关系，该前提不成立，
+不能套用这一检查；PPI-only 与 DTI-only 也不是单纯的加边关系。
 
 ### 2.3 度数与连接集中
 
@@ -275,10 +322,10 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 - graph health 总分或自动科研结论；
 - 根据 Formula 返回类型自动生成可计算 Comparison / Delta、subject alignment 或联合 evidence；
 - `metric_execution.md` 中延后的具体 formula facade、执行路由和结果查询接口。
-- 连通分量采用弱连通、强连通还是其他方向解释。
 
 ## 7. 下一轮讨论
 
-下一轮继续“连通与碎片化”，先确定连通分量的方向解释与可比较关系投影，再讨论候选、
-base / augmented siblings 与 folds 的比较坐标。该专题稳定后，再进入与其紧密相关的“度数与
-连接集中”。在这些语义结论成立前，不设计具体界面或实现。
+“连通与碎片化”的方向解释、关系投影、抽样可达性、可比条件与加边一致性检查已经形成第一版
+科研语义。下一轮可用这一完整案例反推 `GraphView + Factory + RegisteredFormula` 的最小声明
+语言纵向切片；具体 class、field、schema 和 API 仍延后。下一项科研指标专题是与其紧密相关的
+“度数与连接集中”。
