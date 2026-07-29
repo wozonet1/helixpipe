@@ -1,0 +1,4 @@
+interface:
+  display_name: "HelixPipe Design Recording"
+  short_description: "把已确认设计写入唯一 owner 并完成最小权威闭环"
+  default_prompt: "Use $helixpipe-design-recording to record the decisions already confirmed in this discussion."

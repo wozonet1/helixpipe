@@ -1,0 +1,4 @@
+interface:
+  display_name: "HelixPipe Review"
+  short_description: "基于当前权威文档审查 HelixPipe 代码与设计 diff"
+  default_prompt: "Use $helixpipe-review to review the current HelixPipe diff and give a submission verdict."

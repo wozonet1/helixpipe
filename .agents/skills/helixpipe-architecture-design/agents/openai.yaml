@@ -1,0 +1,4 @@
+interface:
+  display_name: "HelixPipe Architecture Design"
+  short_description: "恢复权威上下文并推进 HelixPipe 语义边界设计"
+  default_prompt: "Use $helixpipe-architecture-design to restore the current architecture context and analyze the next semantic boundary."
