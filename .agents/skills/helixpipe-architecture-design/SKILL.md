@@ -14,14 +14,16 @@ description: Restore authoritative HelixPipe architecture context and guide sema
 5. Read `docs/architecture/awareness_model.md` when the question creates, redefines, or crosses a root semantic boundary.
 6. Treat summaries, memory, historical notes, and old replies only as navigation aids.
 
-Classify the recovered state before reasoning:
+Build a small authority ledger before reasoning:
 
 - accepted premises;
-- recent discussion not yet recorded;
+- maintainer-confirmed working conclusions not yet recorded;
 - genuinely open questions;
-- the smallest useful question for this turn.
+- explicitly deferred decisions.
 
-Do not reopen accepted decisions without new evidence.
+If a proposal changes an accepted answer, name the exact owning claim being
+revised and the invariants that remain unchanged. Do not reopen accepted
+decisions without new evidence.
 
 ## Maintain the dialogue return point
 
@@ -55,6 +57,8 @@ The maintainer has authorized these cursor updates as workflow-state
 maintenance. Do not use that standing authorization to edit ADRs, living
 architecture contracts, or glossary definitions. Do not update the cursor when
 the response merely adds explanation without changing the return address.
+Keep an unreviewed mechanism as an open question; do not encode it as the
+current working model merely because the agent proposed it.
 
 Close a correction turn with a short `本轮澄清` and `返回主线` note when useful.
 
@@ -83,15 +87,18 @@ For architecture-level questions:
 
 Prefer existing abstractions and mature mechanical tools. Add a core abstraction only when it protects an accepted invariant, resolves a repeated boundary failure, or is required by the nearest end-to-end slice.
 
-## Align a new root model
+## Advance one semantic delta
+
+Default to one root semantic change per turn and stop at the first material fork. In a requested
+full vertical slice, label downstream conclusions that depend on an unconfirmed premise.
 
 For a new, redefined, or cross-boundary concept, first present:
 
-1. accepted premises;
-2. the proposed root hypothesis;
-3. hidden assumptions;
-4. two to four direct consequences;
-5. one decisive example or counterexample.
+1. accepted premises and the exact proposed delta, including any owner claim it revises;
+2. unchanged invariants and hidden assumptions;
+3. two to four direct consequences;
+4. one decisive example or counterexample;
+5. mechanisms and interfaces deliberately left undecided.
 
 Hidden assumptions should cover, when relevant:
 
@@ -101,17 +108,29 @@ Hidden assumptions should cover, when relevant:
 - whether it computes, depends, interprets, or presents;
 - whether it receives a Computation identity or remains an internal expression.
 
-Pause for maintainer review only when different answers would materially change the root design. After the root model is confirmed, derive its immediate identity, dependency, Result, reuse, warning, Projection, and deferred boundaries together.
+Pause when different answers would materially change the root design. Do not
+derive a complete type system, identity model, API, or backend consequence from
+an unconfirmed delta. After confirmation, derive its immediate identity,
+dependency, Result, reuse, warning, Projection, and deferred boundaries together.
+
+## Separate semantics from mechanism
+
+State the semantic requirement before choosing a mechanism. When several mechanisms preserve it,
+keep them as options or defer them to the owning interface phase. Do not turn a backend limitation
+or deferred API / IR choice into public authoring semantics.
+
+Reject a layer that only calls, collects, names, wraps, or reconstructs an existing result unless
+it protects independent meaning or an accepted identity, dependency, replay, or ownership invariant.
 
 ## Structure ordinary design responses
 
 Use a compact form:
 
-1. Restate the maintainer's claim and implicit boundary.
-2. Give a direct judgment and decisive reason.
-3. Explain no more than the first layer of consequences.
-4. Mark accepted premises, unconfirmed deductions, provisional suggestions, and deferred decisions.
-5. Propose one to three tightly related next questions when useful.
+1. State the accepted premise, exact delta, and unchanged boundaries.
+2. Give a direct judgment and no more than the first layer of consequences.
+3. Give one decisive example or counterexample when useful.
+4. Mark unconfirmed deductions and deferred mechanisms.
+5. Propose the next single question when useful.
 
 Use direct Chinese. Explain an English project term in Chinese on first use. Do not volunteer class layouts, fields, schemas, migrations, complete APIs, or long test matrices unless they can change the decision in front of the maintainer.
 
@@ -131,7 +150,11 @@ Run a broader consistency pass only at a convergence point: before an ADR, after
 Before answering, verify:
 
 - current owner documents remained authoritative;
+- any revision named its exact accepted owner claim and unchanged invariants;
 - a new inference was not silently promoted to accepted contract;
 - semantic authority and implementation mechanics stayed separate;
+- no thin wrapper displaced documented Formula, Factory, GraphScopeDefinition,
+  Result Algebra, or replay ownership;
+- no graph meaning came from Set / Partition payload, backend representation, or a deferred API choice;
 - the answer remained at the requested design depth;
 - no document or code was changed without the corresponding user action.

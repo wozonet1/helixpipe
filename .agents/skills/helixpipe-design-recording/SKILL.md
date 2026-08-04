@@ -10,7 +10,11 @@ description: Record maintainer-confirmed HelixPipe design decisions in their aut
 1. Read the applicable `AGENTS.md`, `docs/current_focus.md`, and `docs/architecture/decision_map.md`.
 2. Restate what was confirmed before the recording request.
 3. Separate any follow-up question or new deduction from the recording scope.
-4. Do not extend the design while writing.
+4. When the decision revises accepted architecture, name the exact superseded
+   owner claim and the invariants explicitly preserved.
+5. Separate the confirmed semantic decision from candidate mechanisms, APIs,
+   IR, backend choices, and other deferred details.
+6. Do not extend the design while writing.
 
 If the confirmed scope is not recoverable from the current discussion and authority documents, stop and ask one concise clarification. Do not manufacture an accepted decision.
 
