@@ -23,6 +23,41 @@ Classify the recovered state before reasoning:
 
 Do not reopen accepted decisions without new evidence.
 
+## Maintain the dialogue return point
+
+Read the `当前对话恢复点` section in `docs/current_focus.md` when restoring an
+active design discussion. Treat it as a navigation cursor, not architecture
+authority.
+
+When the maintainer corrects an interpretation or opens a tightly scoped side
+question:
+
+1. Preserve the current mainline as the return point.
+2. Isolate the exact misunderstanding and only withdraw deductions affected by
+   it.
+3. Keep the clarification branch separate from accepted conclusions.
+4. Resume the saved mainline after the branch closes unless the clarification
+   materially changes the discussion order.
+
+At the end of each substantive design turn, check whether the mainline, active
+clarification, return point, or next question materially changed. If so, update
+only the compact cursor in `docs/current_focus.md`:
+
+```text
+- 当前主线
+- 当前澄清分支
+- 澄清后返回
+- 下一问题
+- 状态
+```
+
+The maintainer has authorized these cursor updates as workflow-state
+maintenance. Do not use that standing authorization to edit ADRs, living
+architecture contracts, or glossary definitions. Do not update the cursor when
+the response merely adds explanation without changing the return address.
+
+Close a correction turn with a short `本轮澄清` and `返回主线` note when useful.
+
 ## Identify the dialogue action
 
 Keep the current action explicit:

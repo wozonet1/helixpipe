@@ -72,6 +72,23 @@ need a workflow skill.
   comments in Chinese by default.
 - Do not push unless the maintainer explicitly asks.
 
+## Design Dialogue Cursor
+
+- The maintainer authorizes automatic maintenance of the `当前对话恢复点` section in
+  `docs/current_focus.md` as workflow state. This does not authorize recording
+  provisional design conclusions as accepted architecture.
+- Treat the cursor as a semantic checkpoint, not per-turn meeting notes. At the
+  end of each substantive design turn, check whether the current mainline,
+  active clarification branch, return point, or next question materially
+  changed the discussion's return address; update it only when that happened.
+  Further explanation, examples, confirmation, or refinement of the same
+  conclusion do not warrant an edit.
+- Preserve the return point when a correction opens a side branch. After the
+  correction is resolved, state the corrected conclusion and resume the saved
+  mainline instead of rebuilding the whole design context.
+- End correction turns with a short `本轮澄清` and `返回主线` note when it helps the
+  maintainer re-enter the discussion.
+
 ## Semantic Invariants
 
 These rules remain active even when no skill is loaded.

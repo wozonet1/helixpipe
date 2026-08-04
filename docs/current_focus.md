@@ -1,6 +1,6 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-07-23。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
+> 更新时间：2026-08-04。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
 > ADR 和 git 历史保存。
 
 ## 当前阶段
@@ -10,14 +10,26 @@ Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 
 顶层语义已经稳定。代表性 diagnostics 已完成语义表达能力速通，“连通覆盖与碎片化”的方向
 解释、关系投影、可比条件与抽样可达性边界也已经形成第一版科研语义。
 
-ADR-032 当前进一步固定运行前不可变的类型化实验表达树、GraphScopeDefinition、图根植 Formula、
+ADR-032 已固定运行前不可变的类型化实验表达树、GraphScopeDefinition、图根植 Formula、
 GraphViewExpression、Result Algebra、Graph Anchor、Metric -> View -> Metric ancestry 与 Hub
-责任。作者完整推导、节点内部规范表达式和 bound Computation DAG 现在明确分层；Factory /
-preset 在运行前静态展开，运行时不根据 payload 修改计划。下一步先审核并提交这个设计
-checkpoint，再从连通性案例选择最小端到端声明 / 编译纵向切片。
+责任，并已完成独立 design checkpoint。当前暂不设计 preset / Factory 的枚举与展开语法；
+先从连通性案例反推共享有类型表达式核心与 MetricFormula 能力边界，再回到 GraphScopeDefinition、
+preset 与 Factory。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
+
+## 当前对话恢复点
+
+- **当前主线：** 设计共享有类型表达式核心与 MetricFormula 的输入、局部绑定和组合能力，暂缓 preset /
+  Factory。
+- **当前澄清分支：** 区分外部是否始终只绑定一个已准备的 GraphView，还是允许 Formula 声明少量具有独立
+  数学意义、需要外部绑定的 EntitySet / RelationSet 等形式输入。
+- **澄清后返回：** 区分 Formula 内部可以从 receiver 与参数唯一推导的局部变量，与必须由外部声明的
+  数学自由度，再继续局部表达式的作用域、类型传播和组合规则。
+- **下一问题：** 确认“外部指定 Metric 计算的局部与总体”是只通过唯一 input GraphView 表达，还是需要受限的
+  额外形式输入。
+- **状态：** 讨论中；不是 accepted architecture，不取代 ADR-032 当前的唯一形式 GraphView receiver 契约。
 
 ## 已接受的直接前提
 
@@ -125,14 +137,16 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-审核 ADR-032 的类型化实验表达树、GraphScopeDefinition、Graph Anchor 与 Computation 提升记录，
-完成独立 design checkpoint。随后以连通性案例反推最小端到端声明 / 编译纵向切片，不重新打开
-已经稳定的根边界；下一项科研指标专题保留为“度数与连接集中”。
+先用连通性案例确认 MetricFormula 的外部输入边界，再固定语言无关的局部绑定、基础类型、operator 签名、
+有序返回、总体性与 source mapping 最小契约。连通分量验证 `GraphView -> Partition`；随后再用一个包含多个
+局部 value 表达式或 graph-valued intermediate 的真实指标检验组合能力。preset / Factory 待表达式能力边界稳定后
+再单独设计；下一项科研指标专题仍保留为“度数与连接集中”。
 
 ## 当前明确不做
 
 - 不固定 class、field、storage schema 或最终 Python API；
 - 不固定 MetricFormula DSL 的具体语法、完整类型系统或 GraphOperator backend protocol；
+- 暂不设计 preset / Factory 的枚举、冲突、去重、命名与展开接口；
 - 不设计 dashboard、具体交互界面或报告布局；
 - 不从 Formula 返回类型自动推导可计算 Comparison / Delta，不隐藏 subject alignment；
 - 不把正常 research-scope selection、fold task projection 写成 drop `AuditFact`；
