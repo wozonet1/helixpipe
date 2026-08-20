@@ -1,6 +1,6 @@
 ### **ADR-014: 确立 protocol-aware fold view 与 leakage audit 语义**
 
-**状态：** 已被 ADR-019、ADR-021、ADR-030 部分取代 (Partially superseded)
+**状态：** 已被 ADR-019、ADR-021 部分取代 (Partially superseded)
 
 **日期：** 2026-07-02
 
@@ -22,11 +22,11 @@
   Component / Step 边界；
 - fold-hidden edge 通过 drop audit 表达；
 - Step summary 是 fold view 的稳定结果。
-- fold comparison 默认通过统一 `GraphViewDelta` 查询自动产生差异结果。
 
 当前 fold View、FoldPlan 和 visibility action 见 ADR-019；正常 visibility 与 data-change
-AuditFact 的边界见 ADR-021；当前双 Pack Comparison 与可计算 Delta 延后边界见 ADR-030。
-以下正文保留当时实现模型。
+AuditFact 的边界见 ADR-021。本文只把 `GraphViewDelta` 列为未来可能能力，并未决定自动 Delta
+契约；后来形成的双 Pack Comparison 与可计算 Delta 延后边界由 ADR-030 独立拥有，不构成对本文
+已接受答案的取代。以下正文保留当时实现模型。
 
 #### **背景 (Context)**
 

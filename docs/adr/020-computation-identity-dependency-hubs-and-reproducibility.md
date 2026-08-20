@@ -27,6 +27,10 @@ children，“主干”只是 Pipeline 中的领域解释。
 - Governing: computation-aware
 - Recorded as: decision-time reasoning
 
+**对更早 ADR 的修订关系：** 本文部分取代 ADR-012 中 Step / Pipeline 的稳定结果与复现身份，
+ADR-015 中独立于 Computation DAG 的 artifact / manifest 身份，以及 ADR-018 中
+GraphViewDefinition / FoldPlan 的绑定和依赖方向。
+
 #### **背景 (Context)**
 
 HelixPipe 已经分别确定 Component / Step / Pipeline、研究子图冻结、统一只读 View、Metric、

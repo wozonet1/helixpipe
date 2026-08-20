@@ -1,6 +1,8 @@
 # ADR-008: 将交互处理重构为以 `InteractionStore` 为中心的统一关系管理模型
 
-- **状态：** 已实施 (Implemented)
+- **状态：** 已接受 (Accepted)
+- **实现状态：** 已实施；`InteractionStore` 仍是 canonical interaction 的共享 Core Object。
+  Selector 解释责任与 canonical 单向存储由 ADR-009 修订。
 - **日期：** 2025-11-10
 
 ## 背景 (Context)

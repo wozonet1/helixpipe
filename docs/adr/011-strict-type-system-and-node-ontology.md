@@ -1,6 +1,9 @@
 ### **ADR-011: 确立 canonical entity identity 与图资产语言的强类型边界**
 
-**状态：** 已实施 (Implemented)
+**状态：** 已接受 (Accepted)
+
+**实现状态：** 已实施；当前代码仍使用 `NodeProfile`、`NodeType`、`NodeCategory`、`BaseRelation`、
+`LogicID` 与 `LocalID` 等强类型边界。2026-07-01 的语义修正见本文“后续修正”。
 
 **日期：** 2026-05-20
 

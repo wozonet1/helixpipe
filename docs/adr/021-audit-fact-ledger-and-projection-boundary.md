@@ -13,7 +13,11 @@
 - Mapping note: 2026-07-17 retrospective index；biology-aware 的明确上浮规则晚于
   2026-07-06 的 Fact / Ledger 决定，本映射不改写当时的推导。
 
-**取代：** ADR-013 的 `AuditTrail -> AuditStepSummary -> AuditComponentSummary` 核心模型
+**取代：** ADR-013 的 `AuditTrail -> AuditStepSummary -> AuditComponentSummary` 核心模型。
+
+**对更早 ADR 的修订关系：** 本文同时部分取代 ADR-012 的 Component / Step summary 返回契约、
+ADR-014 的 fold-hidden edge drop audit、ADR-016 的 `AuditComponentSummary` 动作表达，以及
+ADR-018 中把正常候选选择记录为 data-change Audit 的回答。
 
 #### **背景 (Context)**
 

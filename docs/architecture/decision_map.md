@@ -319,6 +319,25 @@
 - **Status:** accepted conceptual contract; concrete coordinate/tag schema, registry, ExportResult, cache,
   checkpoint and backend APIs deferred
 
+### D38. Canonical relation intake 由明确的 identity、store 与 selector owners 承担
+
+- **Decision:** Processor 把 source records 翻译为 canonical interaction columns；`IDMapper` 管理候选
+  实体元信息与 finalized canonical identity，`InteractionStore` 保存并规范化当前共享关系记录，
+  `SelectorExecutor` 只在 canonical source / target 角色上执行结构化查询。查询层不通过反向匹配
+  补偿非规范化输入；source record 到 `ResolvedEdge` 的合法方向、EdgeType 与 score policy 继续由
+  `EdgeOntology` / `EdgeResolver` 责任拥有。
+- **Owned by:** `docs/adr/004-refactor-data-model.md`,
+  `docs/adr/006-refactor-pipeline-to-entity-centric-with-idmapper.md`,
+  `docs/adr/007-selector-based-strategy.md`,
+  `docs/adr/008-refactor-interaction-managing-with-InteractionStore.md`,
+  `docs/adr/009-add-selector-executor.md`, `docs/adr/011-strict-type-system-and-node-ontology.md`,
+  `docs/glossary.md`, `docs/project_structure.md`
+- **Why it matters:** 未来 fork 者能够区分已经存在的 canonical intake Core Objects 与仍待迁移的
+  `RelationRecord -> ResolvedEdge` 边界，不会重新引入匿名 DataFrame、双向 selector 补偿或由查询层
+  猜测关系方向。
+- **Status:** accepted; canonical schema、IDMapper、InteractionStore 与 SelectorExecutor 已实施；
+  stable RecordID 与独立 EdgeResolver 仍在迁移
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：

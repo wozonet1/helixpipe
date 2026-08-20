@@ -1,5 +1,3 @@
-# 文件: src/helixpipe/data_processing/services/selector_executor.py (终极版 V4)
-
 from __future__ import annotations
 
 import logging
@@ -21,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 
 class SelectorExecutor:
+    """在 canonical interaction columns 上执行结构化选择器。
+
+    调用方必须先通过 ``InteractionStore`` 规范化关系端点。这里不会用反向匹配
+    补偿非规范化输入；``source_selector`` 与 ``target_selector`` 始终解释 canonical
+    source / target 角色。
+    """
+
     def __init__(self, id_mapper: IDMapper, verbose: bool = False) -> None:
         self.id_mapper = id_mapper
         self.verbose = verbose  # 保持 verbose 以便未来调试
@@ -33,9 +38,7 @@ class SelectorExecutor:
         target_col: str,
         relation_col: str,
     ) -> pd.Series:
-        """
-        【V4 - 逻辑无懈可击版】
-        """
+        """返回同时满足 relation、canonical source 与 canonical target 条件的掩码。"""
         if df.empty:
             return pd.Series(dtype=bool)
 
@@ -66,29 +69,16 @@ class SelectorExecutor:
                     f"  [DEBUG-PROBE] Current Selector Config: Source={selector.source_selector}, Target={selector.target_selector}"
                 )
 
-            # --- 正向匹配掩码 ---
-            s_matches_s = self._get_entity_column_match_mask(
+            source_matches = self._get_entity_column_match_mask(
                 df_to_check[source_col], selector.source_selector
             )
-            t_matches_t = self._get_entity_column_match_mask(
+            target_matches = self._get_entity_column_match_mask(
                 df_to_check[target_col], selector.target_selector
             )
-            match_forward = s_matches_s & t_matches_t
-
-            # --- 反向匹配掩码 ---
-            s_matches_t = self._get_entity_column_match_mask(
-                df_to_check[source_col], selector.target_selector
-            )
-            t_matches_s = self._get_entity_column_match_mask(
-                df_to_check[target_col], selector.source_selector
-            )
-            match_backward = s_matches_t & t_matches_s
-
-            # --- 【核心修正】将结果安全地写回主掩码 ---
-            # 只有在子掩码为False的地方，才将主掩码更新为False
-            final_mask.loc[match_forward.index] &= match_forward | match_backward
+            canonical_match = source_matches & target_matches
+            final_mask.loc[canonical_match.index] &= canonical_match
             logger.debug(
-                f"  [DEBUG-PROBE] Forward matches: {match_forward.sum()}, Backward matches: {match_backward.sum()}"
+                f"  [DEBUG-PROBE] Canonical direction matches: {canonical_match.sum()}"
             )
         return final_mask
 

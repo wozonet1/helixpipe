@@ -19,6 +19,10 @@ MetricDefinition 在公式内部选择主体，以及 Pack 外部直接依赖内
 - Recorded as: decision-time reasoning；2026-07-17 的修订把 Definition、bound Computation 与
   Result 的关系纳入同一推导。
 
+**对更早 ADR 的修订关系：** 本文部分取代 ADR-014 的固定 split component / Step 结果边界、
+ADR-015 的 View / Metric / diagnostics snapshot 边界、ADR-016 的固定 split action 形状，以及
+ADR-018 中 Definition 绑定具体冻结图和 FoldPlan 组织 Definitions 的回答。
+
 **修订：** 2026-07-17。GraphViewDefinition 是可复用只读规则，由 GraphViewComputation 绑定具体
 数据世界；FoldPlan 收敛为组织 per-fold PipelineComputations 的 parallel dependency hub，
 cross-fold binder 先展开 children，再绑定给不认识 FoldPlan 的 Metric；QueryView 与 owning

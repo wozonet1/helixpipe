@@ -1,7 +1,7 @@
 ### **ADR-023: LayerMode、下游图范围转变与任务投影**
 
-**状态：** 部分由 ADR-024 与 ADR-031 取代并补充；由 ADR-027 补充
-（Partially superseded and amended by ADR-024 and ADR-031; amended by ADR-027）
+**状态：** 部分由 ADR-024、ADR-031 取代；由 ADR-024、ADR-027、ADR-031 补充
+（Partially superseded by ADR-024 and ADR-031; amended by ADR-024, ADR-027, and ADR-031）
 
 **2026-07-23 后续修订：** [ADR-031](031-positive-graph-view-factory-expansion-and-pack-boundary.md)
 保留本文的 LayerMode 关系层读取许可，以及 preserving / narrowing Scope Transition；当前将

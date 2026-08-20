@@ -1,6 +1,6 @@
 ### **ADR-017: 确立 programmable graph experiment compiler 与 observability plane 定位**
 
-**状态：** 已接受；由 ADR-019、ADR-020、ADR-021、ADR-022 修订 (Amended)
+**状态：** 已接受 (Accepted)
 
 **日期：** 2026-07-07
 
@@ -18,15 +18,16 @@
 - HelixPipe 保存实验语义，外部工具提供通用算法、存储、图计算和训练机械能力；
 - DTI 是 demanding reference workload，不是 core vocabulary 的上限。
 
-**后续修订：**
+**后续具体 owner：**
 
 - 统一 View、Metric 与 action ownership 见 ADR-019；
 - Computation identity、Hub、Result 与 checkpoint 见 ADR-020；
 - Fact / Ledger observability 见 ADR-021；
 - FrozenResearchGraph augmentation branches 见 ADR-022。
 
-以下正文保留 2026-07-07 对项目定位作出的原始决定。后来讨论形成的 metapath View、候选后端、
-task recipes 和 diagnostics target 路线已迁入 `docs/roadmap.md`，不回填在本 ADR 中。
+这些 ADR 分别落实本文定位下的具体机制，但不改变本文的 compiler / observability 根决定。以下
+正文保留 2026-07-07 对项目定位作出的原始决定。后来讨论形成的 metapath View、候选后端、task
+recipes 和 diagnostics target 路线已迁入 `docs/roadmap.md`，不回填在本 ADR 中。
 
 #### **背景 (Context)**
 

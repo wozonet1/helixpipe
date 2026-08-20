@@ -1,6 +1,14 @@
 ### **ADR-009: 引入 `SelectorExecutor` 并实施交互规范化以实现终极职责分离**
 
-**状态：** 已实施 (Implemented)
+**状态：** 已接受 (Accepted)
+
+**实现状态：** 已实施；`InteractionStore` 在查询前规范化关系端点，`SelectorExecutor` 只按
+canonical `source -> target` 执行单向匹配，不再用反向匹配补偿非规范化输入。
+
+**当前适用边界：** 本文决定的是 canonical interaction 上的查询方向，不授权
+`SelectorExecutor` 重新解释 source record 的领域方向。当前 `EdgeOntology` / `EdgeResolver`
+责任仍拥有 `RelationRecord -> ResolvedEdge` 的合法方向规范化；较新的
+`RelationSelector.directed` 尚未接入本 legacy query path。
 
 **日期：** 2025-11-10
 

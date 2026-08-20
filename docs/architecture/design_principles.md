@@ -170,8 +170,9 @@ component 自由定义 selector metadata 的理由。
 
 ## 5. Framework-Level Query Freedom, Not Step-Local Schema Freedom
 
-**Rule:** 用户自由度应来自 awareness-specific query、selector 和 projection，而不是每个 step
-自己设计厚重中层结构，也不是让 MetricFormula 自己选择统计总体。
+**Rule:** 用户自由度应来自 awareness-specific query、selector、Formula 与 projection 的明确
+责任边界，而不是每个 step 自己设计厚重中层结构，也不是让 MetricFormula 隐藏图算法可读总体的
+变化。
 
 ### Awareness Derivation
 
@@ -198,12 +199,17 @@ identity-aware Selector；`GraphView` 则提供 identity-neutral、端点闭合�
 普通 EntitySet / RelationSet、targets 和标量 query results 不冒充 GraphView。二者可以共享
 Selector 编译、集合操作和 backend mechanics，但 awareness 决定合法对象与 identity policy。
 
-MetricFormula 是匿名基础结构上的纯表达式，不包含 Selector，也不绑定 GraphView。具体
-GraphViewComputation 只在 MetricComputation 中绑定为唯一 `universe` receiver；它只提供完整
-Graph、EntitySet 与 RelationSet。相对于该总体的匿名局部集合先由独立 query / producer 产生，
-再绑定到 Formula 的显式形式变量。Registry（注册表）
-和 Ontology（本体系统）仍提供字段、类型、值域和层级语义，但这些选择规则停在公式之外。
-RegisteredFormula 可以为这些形式变量与有序结果提供开放的人类可读说明，但不改变计算 identity。
+MetricFormula 是匿名基础结构上的纯表达式，不包含具体 identity-aware Selector，也不绑定实际
+GraphView。具体 GraphViewComputation 只在 MetricComputation 中绑定为唯一形式 receiver。改变
+后续 graph operator 可读 entity / relation universe 的条件，必须先由 GraphScopeDefinition 或其他
+graph-valued preparation expression 形成输入 View；Formula 不能隐藏这种 scope 变化。
+
+不改变 receiver universe 的评价主体选择可以留在 Formula 内：Formula 预先声明固定的
+graph-formal attribute axis，application 只绑定经过类型检查的不透明值，再从完整 receiver 推导
+EntitySet、RelationSet 或其他非图值数学局部。Formula 不解释具体 ontology 名称，不按具体主体
+identity 分支，也不把局部集合反向构造成 GraphView。Registry（注册表）与 Ontology（本体系统）
+负责在注册或编译边界验证允许值和端点契约；RegisteredFormula 提供人类说明，但不改变计算
+identity。
 
 ### Common Wrong Move
 
@@ -212,16 +218,19 @@ RegisteredFormula 可以为这些形式变量与有序结果提供开放的人�
 - 把用户自定义 grouping 固化进基础 event 结构，而不是作为 projection 层配置。
 - 允许没有基础研究子图或 Registry / Ontology 版本的全局取反查询。
 - 让外部 preset 或便利布尔开关一直流入 component，由不同调用方各自解释。
-- 让 MetricFormula 按 type、source 或具体主体 identity 临时选择主体。
+- 让 MetricFormula 按具体主体 identity 分支，或用 type / source 条件隐藏 graph operator 可读总体
+  的收窄。
+- 把 Formula-local 评价主体集合误当作新的 GraphView，或从集合 payload 反向推断方向、关系层与
+  endpoint closure。
 - 把 AuditFact query、target RelationSet 与闭合图总体都命名为 View。
 
 ### Current Examples
 
 - `fact_selector = context selector + subject selector + event selector`。
 - 普通用户入口应是 dropped records、warnings、leakage blocks、fold assignments 等 recipes。
-- ADR-024 / ADR-028: `AuditQuery` 与 `GraphView` 共享 query compiler 和 backend mechanics，但
-  GraphView 只表示闭合图总体；MetricFormula 不认识 Selector 或具体 identity，也不绑定
-  GraphView，RegisteredFormula 独立承担 author-aware 说明。
+- ADR-024 / ADR-028 / ADR-033: `AuditQuery` 与 `GraphView` 共享 query compiler 和 backend
+  mechanics，但 GraphView 只表示闭合图总体；MetricFormula 不绑定实际 GraphView 或具体 identity。
+  范围收窄先形成输入 View，Formula-local selection 只在完整 receiver 内定义评价主体。
 
 ---
 

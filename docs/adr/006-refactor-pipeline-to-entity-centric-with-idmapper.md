@@ -1,6 +1,9 @@
 # ADR-006: 将数据流水线重构为以 IDMapper 为中心的实体元数据驱动模型
 
-**状态：** 已实施 (Implemented)
+**状态：** 已接受 (Accepted)
+
+**实现状态：** 已实施；当前 `IDMapper` 仍负责候选实体元信息聚合、entity manifest 与校验后的
+canonical identity finalization。
 
 **日期：** 2025-11-05
 
@@ -81,4 +84,8 @@
 
 ## 关联的 ADR
 
-- **取代（Supersedes）**: 本 ADR 提出的新架构，继承并完善了`ADR-003`和`ADR-005`中的思想，使它们成为这个更大框架下的实现细节。因此，本 ADR 取代了`ADR-003`和`ADR-005`作为顶层的数据模型设计决策。
+- **取代（Supersedes）：** ADR-005 的流水线组织方式。
+- **补充（Complements）：** ADR-004 的规范化交互格式；本文增加实体元数据与 canonical identity
+  的中心流程，不取代 canonical interaction contract。
+- **历史引用：** 本文原始记录还声明取代 ADR-003，但当前仓库及可见 Git 历史中不存在该文件，
+  因而不能把它作为可恢复的正式 predecessor。

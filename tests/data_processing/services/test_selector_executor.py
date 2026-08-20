@@ -81,21 +81,22 @@ class TestSelectorExecutor(unittest.TestCase):
         self.assertFalse(mask.loc[["inter_4", "inter_5"]].any())
         print("  ✅ Passed.")
 
-    def test_by_source_properties_with_bidirectional(self):
-        print("--- Running Test: By Source Properties with Bidirectional Match ---")
+    def test_by_source_properties_uses_canonical_direction(self):
+        print("--- Running Test: By Source Properties with Canonical Direction ---")
         selector = InteractionSelectorConfig(
             source_selector=EntitySelectorConfig(node_types=["drug"])
         )
         mask = self.executor.get_interaction_match_mask(
             self.df, selector, self.source_col, self.target_col, self.relation_col
         )
-        # 应该匹配 inter_1, inter_2 (正向) 和 inter_5 (反向: target是drug)
-        self.assertEqual(mask.sum(), 3)
-        self.assertTrue(mask.loc[["inter_1", "inter_2", "inter_5"]].all())
+        # 只匹配 canonical source 为 drug 的记录；target 为 drug 不触发反向补偿。
+        self.assertEqual(mask.sum(), 2)
+        self.assertTrue(mask.loc[["inter_1", "inter_2"]].all())
+        self.assertFalse(mask.loc[["inter_3", "inter_4", "inter_5"]].any())
         print("  ✅ Passed.")
 
-    def test_complex_bidirectional_match(self):
-        print("--- Running Test: Complex Bidirectional Match ---")
+    def test_complex_selector_uses_canonical_direction(self):
+        print("--- Running Test: Complex Selector with Canonical Direction ---")
         selector = InteractionSelectorConfig(
             source_selector=EntitySelectorConfig(from_sources=["brenda"]),
             target_selector=EntitySelectorConfig(node_categories=["protein"]),
@@ -103,9 +104,9 @@ class TestSelectorExecutor(unittest.TestCase):
         mask = self.executor.get_interaction_match_mask(
             self.df, selector, self.source_col, self.target_col, self.relation_col
         )
-        # 应该匹配 inter_3 (正向) 和 inter_4 (反向)
-        self.assertEqual(mask.sum(), 2)
-        self.assertTrue(mask.loc[["inter_3", "inter_4"]].all())
+        self.assertEqual(mask.sum(), 1)
+        self.assertTrue(mask.loc["inter_3"])
+        self.assertFalse(mask.loc[["inter_1", "inter_2", "inter_4", "inter_5"]].any())
         print("  ✅ Passed.")
 
     def test_strict_handling_for_unknown_meta(self):
@@ -122,15 +123,11 @@ class TestSelectorExecutor(unittest.TestCase):
             self.df, selector_a, self.source_col, self.target_col, self.relation_col
         )
 
-        # 【核心修正】: 我们的严谨分析表明，正确的预期结果是 4！
-        # inter_1, inter_2, inter_3 通过反向匹配
-        # inter_4 通过正向匹配
-        # inter_5 (含999) 被严格过滤
-        self.assertEqual(mask_a.sum(), 4)
-        self.assertTrue(mask_a.loc[["inter_1", "inter_2", "inter_3", "inter_4"]].all())
-        self.assertFalse(mask_a["inter_5"])
+        self.assertEqual(mask_a.sum(), 1)
+        self.assertTrue(mask_a.loc["inter_4"])
+        self.assertFalse(mask_a.loc[["inter_1", "inter_2", "inter_3", "inter_5"]].any())
         print(
-            "  ✅ Passed (a): Correctly rejects unknown profile AND performs correct bidirectional match."
+            "  ✅ Passed (a): Correctly rejects unknown and non-canonical source profiles."
         )
 
         # 场景b: 保持不变
@@ -141,11 +138,10 @@ class TestSelectorExecutor(unittest.TestCase):
         mask_b = self.executor.get_interaction_match_mask(
             self.df, selector_b, self.source_col, self.target_col, self.relation_col
         )
-        self.assertEqual(mask_b.sum(), 3)
-        self.assertTrue(mask_b.loc[["inter_1", "inter_2", "inter_5"]].all())
-        print(
-            "  ✅ Passed (b): Correctly handles None selector in bidirectional match."
-        )
+        self.assertEqual(mask_b.sum(), 2)
+        self.assertTrue(mask_b.loc[["inter_1", "inter_2"]].all())
+        self.assertFalse(mask_b.loc[["inter_3", "inter_4", "inter_5"]].any())
+        print("  ✅ Passed (b): Correctly handles None target selector.")
 
     def test_select_entities(self):
         """测试点: SelectorExecutor.select_entities 方法。"""
