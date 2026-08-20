@@ -57,6 +57,9 @@ The maintainer has authorized these cursor updates as workflow-state
 maintenance. Do not use that standing authorization to edit ADRs, living
 architecture contracts, or glossary definitions. Do not update the cursor when
 the response merely adds explanation without changing the return address.
+If the maintainer explicitly scopes the current continuation to read-only work,
+skip the cursor write; the narrower instruction overrides this standing
+authorization.
 Keep an unreviewed mechanism as an open question; do not encode it as the
 current working model merely because the agent proposed it.
 
@@ -91,6 +94,12 @@ Prefer existing abstractions and mature mechanical tools. Add a core abstraction
 
 Default to one root semantic change per turn and stop at the first material fork. In a requested
 full vertical slice, label downstream conclusions that depend on an unconfirmed premise.
+
+Read-only evidence gathering used to determine whether a material fork exists
+is not itself a semantic delta or approval gate. Perform the necessary code,
+document, artifact, or git inspection before presenting the maintainer with a
+choice. A request such as "what comes next" authorizes no writes, but it should
+not cause the workflow to stop at "inspection is needed."
 
 For a new, redefined, or cross-boundary concept, first present:
 

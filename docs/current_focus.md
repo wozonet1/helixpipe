@@ -47,14 +47,15 @@ expression categories、binding、类型传播与 source mapping 接口准备。
 
 ## 当前对话恢复点
 
-- **当前主线：** ADR-037 已记录 framework-declared public result coordinate 与 Export Computation
-  identity；当前暂停新设计，等待该 checkpoint 审核。
+- **当前主线：** ADR-037 checkpoint 已审核并提交；当前回到 NASNet Writer Required Contract，先以
+  实际模型消费路径确定最小公共结果输入。
 - **当前澄清分支：** 已确认 NASNet 无条件读取旧 base files 是独立 loader compatibility gap；模型
   Required Contract 只表达模型实际消费的规范结果与关系，不为兼容现有 loader 伪造语义要求。
 - **澄清后返回：** 从真实 NASNet Required 与当前 Provided 的对照中，固定最小有类型结果、关系
   约束与封闭机械 Projection 边界；diagnostics interface-readiness 保留为 exporter v1 后续主线。
-- **下一问题：** 审核 ADR-037 的输入地址、Action identity、物化独立性与术语同步；审核通过并提交
-  后，再返回 NASNet Writer Required Contract 的 v1 具体声明。
+- **下一问题：** 检查当前 fold producer 怎样形成 train / test relation-valued results、negative
+  samples 与 labels，再把 NASNet 模型自身需要的返回类型、label alignment / domain 等 Required
+  Contract，与 root experiment 已保证的 split、sampling、leakage 语义分开。
 - **状态：** 有类型结果主体与模型契约 / loader 兼容分离均已由维护者确认但尚未正式记录；真实检查
   已发现 feature identity、committed scope、train labels、train-graph coverage 与 protocol manifest
   缺口；fold 作为相同约束的坐标平移已确认。维护者进一步纠正：PairSet 不作为独立根类型，而按
@@ -63,9 +64,12 @@ expression categories、binding、类型传播与 source mapping 接口准备。
   与 source mapping 的概念基础，但具体稳定 tag / schema 尚未固定。维护者已确认：框架只允许消费
   预先声明的公共结构位置；绑定地址由 root PipelineComputationID + 稳定 result / expression
   coordinate 构成；规范化 Required / Projection Contracts 与真正影响行为的 core conditions 共同
-  确定 Export Computation，物理 materialization 不形成第二套身份。该结论已由 ADR-037 正式记录，
-  当前处于审核—修正—提交闭环；具体表面语法、通用求解器、扩展 primitive、registry / ontology
-  generation 与公共 API 延后。
+  确定 Export Computation，物理 materialization 不形成第二套身份。该结论已由 ADR-037 正式记录并
+  提交。针对真实 NASNet 的接口检查进一步确认：模型按 feature row count 建立完整邻接矩阵并消费
+  孤立节点，而 HelixPipe GraphView 已拥有完整 entity universe；维护者已确认节点总体直接取自
+  committed train GraphView 的公共 entity-universe coordinate，不另设独立 EntitySet 根输入，
+  features 对其声明 indexed_by，legacy nodes.csv 只负责恢复历史物化。具体表面语法、通用求解器、扩展 primitive、registry /
+  ontology generation 与公共 API 延后。
 
 ## 已接受的直接前提
 

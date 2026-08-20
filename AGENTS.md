@@ -57,6 +57,10 @@ need a workflow skill.
 - Ask only when multiple plausible interpretations would materially change the
   root design. Otherwise make the smallest reasonable assumption, state it when
   important, and continue.
+- When the maintainer asks what comes next and answering requires safe read-only
+  inspection, perform that inspection first and return with evidence. Pause only
+  for a material maintainer choice or new write authority; the question itself
+  does not authorize edits to code, docs, configuration, or data.
 - For design-heavy or boundary-sensitive code changes, stop after inspection
   and a concrete change proposal. Edit implementation files only after the
   maintainer explicitly opens that phase.
@@ -84,6 +88,9 @@ need a workflow skill.
 - The maintainer authorizes automatic maintenance of the `当前对话恢复点` section in
   `docs/current_focus.md` as workflow state. This does not authorize recording
   provisional design conclusions as accepted architecture.
+- If the maintainer explicitly limits the current continuation to read-only
+  work, that narrower instruction overrides the standing cursor authorization;
+  do not update `current_focus.md` as part of that continuation.
 - Treat the cursor as a semantic checkpoint, not per-turn meeting notes. At the
   end of each substantive design turn, check whether the current mainline,
   active clarification branch, return point, or next question materially
