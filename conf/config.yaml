@@ -1,5 +1,6 @@
 defaults:
   - base_app_schema
+  - optional global_paths: null # 按需选择机器/工作区路径配置档
   - data_structure: bindingdb # 描述文件架构与文件内列的名字,与最终实际内容无关
   - relations: DPL_PPI_sim
   - data_params: exp_cold_start_test

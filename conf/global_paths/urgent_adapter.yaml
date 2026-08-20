@@ -1,0 +1,9 @@
+# 当前紧急 adapter 工作区使用的外部数据布局。
+# 运行时通过 `global_paths=urgent_adapter` 显式选择，避免把本机路径固化为全局默认值。
+data_root: data
+source_root: /e/zhucj/helixpipe_all/_data/sources
+workspace_root: /e/zhucj/helixpipe_all/_data/workspaces/urgent-adapter-prototype
+cache_root: /e/zhucj/helixpipe_all/_data/cache
+features_cache_dir: ${global_paths.cache_root}/features
+ids_cache_dir: ${global_paths.cache_root}/ids
+assets_dir: ${global_paths.source_root}/assets
