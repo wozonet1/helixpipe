@@ -3,7 +3,7 @@
 > 状态：延后的实现设计线索，不是 ADR，也不是当前 Metric API、backend protocol 或结果 schema
 > 契约。
 >
-> 更新时间：2026-07-23。
+> 更新时间：2026-08-04。
 >
 > 本文件从已退役的 `graph_view_design_working_notes.md` 中保留尚未被正式文档接管、但未来设计
 > Metric 执行层时仍可能有用的内容。当前科研指标设计应先读
@@ -40,6 +40,11 @@
 - MetricResult 由 producer MetricComputationID 索引，Result 不进入逻辑依赖 DAG；
 - MetricResult 可以保存或引用主体级值、完整 member sets 与 partitions，并通过 Graph Anchor
   绑定实际输入 GraphViews、typed subject kind、identity space 和表达谱系；
+- 任意 Result leaf 先沿 Graph Anchor 恢复唯一最近 GraphView，再用 evidence-indexed select 与显式
+  context select 查询直接主体和更多图上下文；payload 不自动产生局部图；
+- application 层可以把 typed Partition return coordinate 声明为动态 axis，将一个 Formula 应用于
+  每个实际 group；整个 application 形成一个 Metric computation 和 keyed MetricResult，per-group
+  executions 不形成动态 Computations 或 Hub children；
 - Pack 必须保证 Metric evidence 与 bound universe 可读取或确定性恢复；per-Metric 物化属于内部
   storage / performance policy，不建立公共 Result identity；
 - Pack Projection 可以调用 Result Algebra 对已有 evidence 做标准、有类型读取；
@@ -52,7 +57,7 @@
   图算法。
 
 这些边界当前由 ADR-019、ADR-020、ADR-024、ADR-028、ADR-029、ADR-030、ADR-031、ADR-032、
-glossary、decision map 和 awareness model 共同表达。
+ADR-033、ADR-034、glossary、decision map 和 awareness model 共同表达。
 如本文件与正式文档冲突，以正式文档为准。
 
 ## 2. Formula、factory 与 executor 的当前边界
@@ -65,9 +70,11 @@ GraphScopeDefinition 或 backend identity。
 Pack 先通过 GraphScopeDefinition 或其他 graph-valued preparation expression 形成 Formula 所需的
 input GraphView，再由 MetricComputation 绑定该 immediate GraphViewComputationID。Formula 内部
 可以使用匿名 GraphOperator、EntitySet、RelationSet、Mapping、Partition 与 Scalar 局部节点，但
-ontology-aware Selector、type、category、source、task role 和 relation-layer 选择位于 Formula
-之外。ADR-028 的 `universe` 可以继续作为未来表面关键词候选，当前只固定 Formula 声明且仅声明
-一个形式 GraphView receiver；实际 input GraphView 由 MetricComputation application 绑定。
+缩小 graph operator 可读 entity / relation universe 的 ontology-aware Selector、type、category、
+source、task role 和 relation-layer 条件位于 Formula 之外。Formula 可以用固定 graph-formal
+attribute axis 的有类型不透明绑定值推导评价主体或其他非图值数学局部，但不能用它形成隐式局部
+GraphView。ADR-028 的 `universe` 可以继续作为未来表面关键词候选，当前只固定 Formula 声明且仅
+声明一个形式 GraphView receiver；实际 input GraphView 由 MetricComputation application 绑定。
 
 Binding 只负责 input View 类型检查、参数规范化和 capability requirement 检查；不执行 View、
 枚举实际成员、检查空集、过滤关系、改变方向、对齐 identity spaces 或根据 payload 改写 Formula。
@@ -81,9 +88,10 @@ GraphViewExpressions；present content 不改变 children。Factory 不能回到
 sibling Envelopes。展开后 Factory 消失，Pack 保存完整 Typed Expression Tree、提升后的
 GraphView / Metric Computation ancestry 与正式 Metric / Hub evidence 结构。
 
-Formula 可以调用注册的 GraphOperator，从输入 GraphView 推导邻域、端点、连通分量、路径、局部
-GraphView 或其他匿名 value。GraphOperator 不拥有 Selector、identity、type 或 source 选择逻辑；
-这些仍在 Formula 之前的图范围准备阶段。
+Formula 可以调用注册的 GraphOperator，从输入 GraphView 推导邻域、端点、
+ConnectivityPartition、路径、局部 GraphView 或其他匿名 value。GraphOperator 不拥有具体 identity、
+ontology-aware Selector 或隐藏的 receiver scope 收窄；它可以在 ADR-033 的受限边界内根据不透明
+axis value 推导评价主体。
 
 `FormulaDescription` 为 Formula 整体、输入 GraphView、参数和有序结果提供可自定义名称、说明或
 文字模板。它与 MetricFormula 共同组成 RegisteredFormula。框架不固定 `reference_graph` 等科研
@@ -95,6 +103,13 @@ Formula 消费上游 MetricResult 做普通聚合；标准 value 运算使用 Re
 Metric -> GraphView -> Metric ancestry。最终 Pack facade、Factory、RegisteredFormula registry、
 expression node、GraphOperator、GraphPredicate 与 Result Algebra 的类名、调用语法和规范化计划
 仍未决定。
+
+Partition-mapped Formula application 是 application 层组合，不是 Formula composition 或动态
+Factory。其静态声明保存 source MetricComputationID、typed Partition return coordinate、group
+binder、graph context binding、Formula 与处置规则；运行时 group keys 只形成一个 mapped
+MetricResult 的动态 axis。每个 group-local GraphView 与 Formula execution 保持 node-local，除非一
+个静态 graph-valued expression 真正跨出当前 Action 成为独立 Metric receiver，才由编译器自动
+promotion。
 
 ## 3. 统一计算计划不要求单一执行后端
 
@@ -122,6 +137,11 @@ Summary、table、plot-ready data、sample 和 dump 都应从 Pack result 进入
 并精确重放。它们都不能各自维护一套 metric-specific 事实、重新解释 Formula，或从 Set /
 Partition payload 猜测 induced subgraph。
 
+规范下钻先恢复 leaf 唯一最近的 graph-valued ancestor，再把已经成立的 membership、distance、
+partition 或其他 evidence 编译为 subject select；incident、induced、N-hop、path witness 等更多图
+上下文必须由显式 context condition 决定。该读取 normal form 不把原始 Formula / GraphOperator 的
+数学计算改写成普通过滤。
+
 支持下钻的投影元素未来需要携带 machine-readable evidence reference。其最小语义至少应能
 定位：
 
@@ -134,7 +154,7 @@ Partition payload 猜测 induced subgraph。
 具体字段和编码尚未决定。客户端只应把 evidence reference 交回统一查询入口；后端据此读取
 MetricResult 的主体级索引，按需返回分页 node / edge members、局部成员集合、属性、provenance
 或下一层 reference。需要图值时，后端先沿表达树回溯到准确图值节点或 checkpoint，再沿
-Computation DAG 与节点内部表达式前向重放。客户端不得重新计算 component membership、metric
+Computation DAG 与节点内部表达式前向重放。客户端不得重新计算 ConnectivityGroup membership、metric
 formula、局部子图或 graph semantics。
 
 典型下钻方向当前是：
@@ -161,8 +181,8 @@ ADR-031。
 ## 5. 当前明确延后
 
 - DiagnosticPack facade、Pack result、FormulaDescription、RegisteredFormula registry、
-  GraphScopeDefinition、expression node、Result Algebra 和 GraphOperator backend protocol 的
-  最终 API；
+  GraphScopeDefinition、expression node、mapped application、result/context select、Result Algebra
+  和 GraphOperator backend protocol 的最终 API；
 - immutable Typed Expression Tree、Computation lowering、source mapping 与能力发现；
 - node / edge result、member set、Graph Anchor、replay coordinate 和 evidence reference 的最终
   schema；

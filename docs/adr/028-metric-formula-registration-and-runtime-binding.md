@@ -1,8 +1,8 @@
 ### **ADR-028: 确立 MetricFormula 抽象计算、RegisteredFormula 与运行时绑定边界**
 
-**状态：** 部分由 ADR-032 取代；由 ADR-029 补充；Factory 局部由 ADR-031 取代
-（Partially superseded by ADR-032; amended by ADR-029; Factory boundary partially
-superseded by ADR-031）
+**状态：** 部分由 ADR-032 与 ADR-033 取代；由 ADR-029 补充；Factory 局部由 ADR-031 取代
+（Partially superseded by ADR-032 and ADR-033; amended by ADR-029; Factory boundary
+partially superseded by ADR-031）
 
 **后续补充：** [ADR-029](029-metric-pack-and-domain-scoped-computation-composition.md) 为既有
 author-aware 说明命名 `FormulaDescription`，确认不新增 FormulaComputation，并补全
@@ -22,6 +22,13 @@ Result inputs 与 binding 范围已由下面的 ADR-032 进一步修订。
 Formula 承担结果聚合的回答。当前 MetricFormula 声明一个形式 GraphView receiver，自身不绑定
 具体 Data 或 GraphViewComputation；实际输入 GraphView 由 MetricComputation application 绑定，
 标准 value 运算由 Result Algebra 承担。
+
+**后续局部取代：**
+[ADR-033](033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md) 保留唯一形式图
+receiver、Formula 不感知具体 ontology 角色、RegisteredFormula 与 application binding；取代所有
+type / category / source 选择都必须先产生外部 View 或集合 producer 的过宽回答。当前只允许固定
+graph-formal attribute axis 的不透明值在 Formula 内推导评价主体，图算法可读 universe 的收窄仍
+必须由上游 GraphView 表达。
 
 **决策形成日期：** 2026-07-22
 

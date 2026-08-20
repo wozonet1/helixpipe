@@ -1,10 +1,11 @@
 ### **ADR-024: 确立 GraphView 统计总体、MetricFormula 与 AuditQuery 边界**
 
-**状态：** 部分由 ADR-028、ADR-029 与 ADR-032 取代；由 ADR-027 与 ADR-031 补充
-（Partially superseded by ADR-028, ADR-029, and ADR-032; amended by ADR-027 and ADR-031）
+**状态：** 部分由 ADR-028、ADR-029、ADR-032 与 ADR-033 取代；由 ADR-027 与 ADR-031 补充
+（Partially superseded by ADR-028, ADR-029, ADR-032, and ADR-033; amended by ADR-027 and
+ADR-031）
 
-**仍然有效：** GraphView 端点闭合、Formula 不绑定具体 subject identity、Selector 位于 Formula
-外、factory 不执行 Data、MetricResult 保存丰富证据，以及 AuditQuery 与 GraphView 的领域边界。
+**仍然有效：** GraphView 端点闭合、Formula 不绑定具体 subject identity、factory 不执行 Data、
+MetricResult 保存丰富证据，以及 AuditQuery 与 GraphView 的领域边界。
 
 **已不再有效：** “MetricFormula 隐式读取 bound GraphView 完整总体”以及暂留
 `MetricDefinition` 的回答。
@@ -27,6 +28,12 @@ GraphWorldEnvelope 固定为具体 View 的最大可读图世界，将 GraphView
 GraphScopeDefinition；保留 Formula 不绑定具体 subject identity、Selector 位于 Formula 外与丰富
 MetricResult，取代可选 `universe`、独立集合 / MetricResult inputs 及纯 Metric / Hub ancestry 的
 回答。
+
+**后续局部取代：**
+[ADR-033](033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md) 保留 Formula 不绑定
+具体 subject identity、图范围先形成 input GraphView 与丰富 MetricResult；取代“任何 attribute
+selection 都必须在 Formula 外”的过宽回答。当前 Formula 可以用固定 graph-formal attribute axis
+的不透明绑定值推导评价主体，但不得借此缩小 graph operator 可读的 receiver universe。
 
 **决策形成日期：** 2026-07-19
 

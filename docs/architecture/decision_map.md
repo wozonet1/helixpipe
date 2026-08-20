@@ -167,15 +167,15 @@
 
 ### D19. MetricFormula 保持图根植抽象计算，FormulaDescription 独立承载人类说明
 
-- **Decision:** MetricFormula 是与具体 Data binding 解耦、可独立识别和注册的图根植统计图算法定义；它声明唯一形式 GraphView receiver，只认识不带具体 ontology 角色的 graph-aware 基础结构、参数与有序返回签名。类别、来源、关系层和阈值等范围选择先由 GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View，实际 GraphViewComputationID 再由 MetricComputation application 绑定。Formula 不消费上游 MetricResult 作为普通 value input。FormulaDescription 为输入图、参数和结果提供开放说明；二者共同组成 RegisteredFormula，但只有 Formula 进入计算 identity。MetricDefinition 与 FormulaComputation 都不需要。
-- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`
-- **Why it matters:** 同一纯图算法可以跨 graph worlds 和使用语境复用，同时让图范围、数学计算、人类说明与结果读取各自拥有清楚责任。
+- **Decision:** MetricFormula 是与具体 Data binding 解耦、可独立识别和注册的图根植统计图算法定义；它声明唯一形式 GraphView receiver，只认识不带具体 ontology 角色的 graph-aware 基础结构、参数与有序返回签名。缩小图算法可读 entity / relation universe 的条件先由 GraphScopeDefinition 或其他 graph-valued preparation expression 形成 input View；Formula 可以用固定 graph-formal attribute axis 的有类型不透明绑定值推导评价主体或其他非图值数学局部，但不得据此隐藏 graph scope 变化。实际 GraphViewComputationID 由 MetricComputation application 绑定；Formula 不消费上游 MetricResult 作为普通 value input，也不调用 Formula。FormulaDescription 提供开放说明；二者共同组成 RegisteredFormula，但只有 Formula 进入计算 identity。MetricDefinition 与 FormulaComputation 都不需要。
+- **Owned by:** `docs/adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`
+- **Why it matters:** 同一纯图算法可以跨 graph worlds 和使用语境复用，同时把“改变计算 universe”与“在完整 universe 中选择评价主体”区分为不同统计语义，让图范围、数学计算、人类说明与结果读取各自拥有清楚责任。
 - **Status:** accepted; concrete API and implementation deferred
 
 ### D20. MetricComputation 绑定输入 View 并作为 Pack 内统计复用单元
 
-- **Decision:** MetricComputation 把唯一 input GraphViewComputationID、参数、Context 与行为条件绑定到规范 MetricFormula；Pack 负责先形成 Formula 所需的图值输入，Metric 不认识 Pack root 或 Factory 来源。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用丰富 evidence 并保留 Graph Anchor。MetricComputationID 用于 Pack 内依赖、失效、复用和下钻；Pack 外部依赖 DiagnosticPackComputationID。
-- **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
+- **Decision:** 普通 MetricComputation 把唯一 input GraphViewComputationID、参数、Context 与行为条件绑定到规范 MetricFormula；Pack 负责先形成 Formula 所需的图值输入，Metric 不认识 Pack root 或 Factory 来源。一个静态声明的 partition-mapped application 也可以把上游 MetricComputation 的 typed Partition return coordinate 作为动态评价轴，整体形成一个 Metric computation 和 keyed MetricResult；实际 groups 不形成独立 Computations。Formula 按预声明顺序返回一个主要输出，MetricResult 保存或引用丰富 evidence 并保留 Graph Anchor。MetricComputationID 用于 Pack 内依赖、失效、复用和下钻；Pack 外部依赖 DiagnosticPackComputationID。
+- **Owned by:** `docs/adr/034-result-rooted-replay-and-partition-mapped-formula-application.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/adr/028-metric-formula-registration-and-runtime-binding.md`, `docs/adr/029-metric-pack-and-domain-scoped-computation-composition.md`, `docs/glossary.md`
 - **Why it matters:** 默认摘要不会裁剪基底证据，多个 Packs 又能复用相同 bound Metric；用户可以沿表达谱系精确回到输入图，而不把 Result 或内部物化提升为第二套依赖。
 - **Status:** accepted; API and storage format deferred
 
@@ -269,6 +269,13 @@
 - **Owned by:** `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/glossary.md`, `docs/architecture/awareness_model.md`
 - **Why it matters:** 作者说明、静态编译、计算身份、自动共享、Metric -> View -> Metric 依赖与结果下钻终于使用同一条可追溯链，同时避免把每个内部 operator、Hub 或 Result 提升成科研身份。
 - **Status:** accepted; concrete expression IR, replay and compiler APIs deferred
+
+### D34. Result-rooted replay 统一图上下文恢复，Partition mapping 保持静态 topology
+
+- **Decision:** 任意 MetricResult leaf 通过 Graph Anchor 恢复唯一最近 graph-valued ancestor，再以 evidence-indexed select 和显式 context select 查询直接主体与图上下文；不得从 payload 猜图或默认越过最近图节点。Application 层可以把 typed Partition return coordinate 声明为动态 axis，将一个 Formula 应用于每个运行时 group；该 mapped application 整体形成一个 Metric computation 和一个动态 keyed MetricResult，per-group graph expressions / executions 只保留为内部节点或 shards。Factory、Pack Hub 和 Computation DAG topology 仍在运行前冻结；作者不声明 promotion，静态图值跨越正式 Action 边界时由编译器自动提升。
+- **Owned by:** `docs/adr/034-result-rooted-replay-and-partition-mapped-formula-application.md`, `docs/adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md`, `docs/glossary.md`, `docs/architecture/awareness_model.md`
+- **Why it matters:** 同一个 Formula 可以覆盖运行后才出现的 Partition groups，而不创建 wrapper Formula、动态 Factory、per-group Computation identities 或 payload-to-Graph 捷径；下钻、动态 fan-out 和自动 promotion 继续沿同一冻结表达与 producer ancestry 精确重放。
+- **Status:** accepted; concrete application syntax, expression IR, group coordinate, backend and staged-plan APIs deferred
 
 ## Maintenance Rule
 

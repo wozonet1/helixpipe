@@ -117,10 +117,19 @@ graph worlds、task projections、Graph Metric 和 diagnostics evidence。
 MetricFormula 只使用完成当前计算所需的最小形式信息。它声明一个形式 GraphView receiver，并以
 不带具体 ontology 角色的 Graph / EntitySet / RelationSet、标量、映射或划分等基础结构组成图根植
 表达式；Formula 自身不绑定具体 Data 或 GraphViewComputation，实际 input GraphView 由
-MetricComputation application 绑定。类别、来源、关系层、端点角色与阈值等范围选择先由
-GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View，Formula 不能据此
-理解 PPI、DTI 或具体主体。执行与结果层可以保存 canonical identity 用于成员证据和回查，但公式
-不能据此区别对待对象。
+MetricComputation application 绑定。
+
+Graph-aware 在这里区分“图算法能够读取什么”与“完整图中哪些主体获得结果”。缩小 operator 可读
+entity / relation universe 的类别、来源、关系层、端点角色或阈值条件，先由 GraphScopeDefinition
+或其他 graph-valued preparation expression 形成 input View。Formula 可以通过固定 graph-formal
+attribute axis 的有类型不透明绑定值推导评价主体或其他非图值数学局部，但不能理解 PPI、DTI 等
+具体 ontology 名称，也不能用该值隐藏 graph scope 变化。执行与结果层可以保存 canonical identity
+用于成员证据和回查，但公式不能按具体 identity 区别对待对象。完整边界见 ADR-033。
+
+Result leaf 的直接主体和图上下文仍由 graph-aware 解释，但恢复路径由 Graph Anchor 决定：先重放
+唯一最近 GraphView，再按已经成立的 evidence condition 选择主体，并用显式 context condition
+决定 incident、induced、N-hop 或其他关系上下文。Set / Partition payload 不拥有局部图语义。
+完整边界见 ADR-034。
 
 Graph-aware 允许研究者按实验目的自由声明总体、LayerMode、sampling、augmentation、Metric 和
 summary；它提供完整、可比较的图证据，不证明某种现实数据分布充分，也不判断哪张图普遍
@@ -133,8 +142,8 @@ Experiment-aware 的实验协议主导。
 必须被识别为新的计算。
 
 **原生对象：** Definition / Policy、Data producer identity、Action、thin Context /
-ComputationHub、行为条件、bound Computation、dependency DAG、Result / materialization 和
-结果等价契约。
+ComputationHub、行为条件、bound Computation、dependency DAG、Result / materialization、
+result coordinate、mapped application 和结果等价契约。
 
 **原生问题：**
 
@@ -157,6 +166,11 @@ ComputationHub、行为条件、bound Computation、dependency DAG、Result / ma
 分离、Parallel / Sequential Hub、Graph Anchor、缓存、checkpoint 和重新物化边界都是进一步
 推论。Computation-aware 不判断算法、Policy 或 Metric 的科研适用性，也不把后端局部优化提升为
 科研身份。
+
+运行前冻结的 mapped application 可以把 producer MetricComputation 的 typed Partition return
+coordinate 作为动态 axis；实际 keys 只改变 Result cardinality 和内部 execution shards，不改变
+Pack / Computation topology。逻辑依赖仍指向 producer ComputationID，ResultID 不进入 DAG；静态图值
+只有跨越正式 Action 边界时才由编译器自动提升。完整边界见 ADR-034。
 
 Data World Derivation 与 Scope Transition 也是该计算本体论的应用：前者由 data-affecting Action
 形成或改变具体数据内容；后者在既有有效 canonical members 中改变可见总体。它们不能因为物理
@@ -231,8 +245,8 @@ Biology-aware facts。
 需要吸收这些由用户拥有的外部变化，而不能要求用户先理解并修改内部编排、依赖图和存储机制。
 
 **原生对象：** Processor、Definition、Policy、GraphScopeDefinition、MetricFormula、
-FormulaDescription、Result Algebra、RegisteredFormula、DiagnosticPack、preset、backend、
-exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
+FormulaDescription、Result Algebra、RegisteredFormula、mapped Formula application、
+DiagnosticPack、preset、backend、exporter 等对象的公共声明、注册、规范化、验证、发现和错误契约。
 
 **原生问题：**
 
@@ -255,6 +269,16 @@ HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。
 value 读取；它们各自保留原生类型和责任，共享确定性规范化、类型检查、注册发现、结构化错误、
 类型化表达编译和统一 Computation binding。不同学习层级必须规范化为同一真实语义；框架隐藏
 机械复杂度，不隐藏科研选择。
+
+渐进式显露还要求前一层展开后的规范结果能够作为下一层可检查、可继续编辑的起点。用户不应为
+获得稍多一点表达能力，就必须丢弃现有声明并跳到内部 DAG、核心实现或另一套不连续语言；这会
+形成从 preset 使用到扩展编写的能力悬崖。该要求不强制所有层共享同一种表面语法，也不允许运行中
+任意改变已经冻结的语义；具体编辑环境与交互机制留到接口设计阶段。
+
+运行后才知道的 Partition groups 不要求作者编写 wrapper Formula 或显式 promotion。Author-aware
+允许用一个静态 mapped application 声明动态 group binder、graph context binding 和被复用的
+Formula；computation-aware 再把整个 application 绑定为一个 Metric computation。Factory 仍只处理
+运行前可枚举的 allowed-content / 参数空间。
 
 自动推导只产生已声明前提的机械后果，不能补写用户未声明的科研目的、population、Metric
 适用性或科学解释。存在多个合理答案时，必须由用户声明，或显式采用可命名、可检查、可覆盖的

@@ -12,24 +12,31 @@ Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 
 
 ADR-032 已固定运行前不可变的类型化实验表达树、GraphScopeDefinition、图根植 Formula、
 GraphViewExpression、Result Algebra、Graph Anchor、Metric -> View -> Metric ancestry 与 Hub
-责任，并已完成独立 design checkpoint。当前暂不设计 preset / Factory 的枚举与展开语法；
-先从连通性案例反推共享有类型表达式核心与 MetricFormula 能力边界，再回到 GraphScopeDefinition、
-preset 与 Factory。
+责任。ADR-033 又用连通划分与关系参与主体完整图度数两个纵向切片，固定“缩小 graph operator
+可读 universe”与“Formula-local 评价主体选择”的边界。ADR-034 进一步固定 result-rooted nearest-
+graph replay、Partition-mapped Formula application、动态 Result axis 与 author-invisible automatic
+promotion。Formula / application / lowering 的语义 checkpoint 已完成，下一步进入语言无关的
+expression categories、binding、类型传播与 source mapping 接口准备。
 
 当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
 需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
 
 ## 当前对话恢复点
 
-- **当前主线：** 设计共享有类型表达式核心与 MetricFormula 的输入、局部绑定和组合能力，暂缓 preset /
-  Factory。
-- **当前澄清分支：** 区分外部是否始终只绑定一个已准备的 GraphView，还是允许 Formula 声明少量具有独立
-  数学意义、需要外部绑定的 EntitySet / RelationSet 等形式输入。
-- **澄清后返回：** 区分 Formula 内部可以从 receiver 与参数唯一推导的局部变量，与必须由外部声明的
-  数学自由度，再继续局部表达式的作用域、类型传播和组合规则。
-- **下一问题：** 确认“外部指定 Metric 计算的局部与总体”是只通过唯一 input GraphView 表达，还是需要受限的
-  额外形式输入。
-- **状态：** 讨论中；不是 accepted architecture，不取代 ADR-032 当前的唯一形式 GraphView receiver 契约。
+- **当前主线：** Formula、result-rooted replay、mapped application 与 Computation lowering 的语义
+  checkpoint 已由 ADR-033 / ADR-034 收敛。下一步固定语言无关的最小 expression / application
+  categories、binding rules、类型传播、source mapping 和 compile-time / runtime error 边界。
+- **已关闭分支：** 若统计排除 input graph 中未指定的关系，关系限定由 GraphScopeDefinition / 其他
+  graph-valued preparation 形成 immediate input GraphView；Formula-local attribute selection 只定义
+  评价主体或其他非图值数学局部，不缩小 graph operator 可读 receiver universe。
+- **已验证切片：** ConnectivityPartition、participant-conditioned full-graph degree、
+  `Partition -> mapped Formula -> keyed MetricResult` 与静态 graph-valued expression 自动 promotion
+  已覆盖 value、动态 axis、局部 graph expressions、Metric dependency、Hub、Result 与 exact replay。
+- **下一问题：** 第一版共享表达核心最少需要区分哪些语言无关节点和 application 边界，才能唯一
+  表达 Formula-local value、nearest-graph replay、evidence/context select、Partition mapping 与
+  automatic promotion，而不提前固定 Python / DSL 表面语法？
+- **状态：** 语义 checkpoint 已正式记录；具体 DSL、operator / context catalog、IR representation、
+  registry / ontology resolution、backend、schema、缓存、物化与 API 继续延后。
 
 ## 已接受的直接前提
 
@@ -57,6 +64,10 @@ preset 与 Factory。
   [`ADR-031`](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md)
 - 类型化实验表达树、GraphScopeDefinition、图锚定与 Computation 提升：
   [`ADR-032`](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)
+- MetricFormula 评价主体选择、完整 receiver、连通划分与关系参与主体度数：
+  [`ADR-033`](adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)
+- Result-rooted replay、Partition-mapped Formula application 与动态 Result axis：
+  [`ADR-034`](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)
 - Ligand-context 与 augmentation 的 2×2 配对图世界历史推导：
   [`ADR-027`](adr/027-ligand-context-committed-scope-and-paired-graph-worlds.md)
 - 当前图诊断设计专题：
@@ -83,23 +94,29 @@ preset 与 Factory。
 成为可解释的 experiment-aware 证据。
 
 当前已经确认，连通 Metric 的基底结果必须覆盖 bound input GraphView 的完整 entity universe：
-每个 entity 都属于且只属于一个连通分量，孤立 entity 形成单成员分量；每个分量的成员、数量与
-比例都可查询，最大分量和孤立比例只是默认 Result Algebra / Projection 读取。MetricFormula 是
+每个 entity 都属于且只属于一个 ConnectivityGroup，孤立 entity 形成单成员 group；完整
+ConnectivityPartition 可查询每个 group 的成员，group count、size、最大 group 和孤立比例只是默认
+Result Algebra / Projection 读取。MetricFormula 是
 不绑定具体 GraphView identity、Selector 或 ontology 的图根植抽象算法；具体 MetricComputation
 绑定唯一 input GraphViewComputationID，GraphOperator / backend 只负责匿名机械计算。
 
 Formula 已经确认采用基础结构检查、参数、有序返回签名与一个主要输出；FormulaDescription 独立
-承担人类说明，并与 MetricFormula 共同组成 RegisteredFormula。类别、来源、关系层、端点角色和
-阈值由 GraphScopeDefinition 或其他 graph-valued preparation expression 先形成输入 View；Formula
-不消费上游 MetricResult 做普通 value 运算，也不调用 Formula。标准计数、聚合和集合读取由
-Result Algebra 承担。完整历史与当前决定见 ADR-028、ADR-029 与 ADR-032。
+承担人类说明，并与 MetricFormula 共同组成 RegisteredFormula。缩小 graph operator 可读
+entity / relation universe 的类别、来源、关系层、端点角色和阈值条件由 GraphScopeDefinition 或
+其他 graph-valued preparation expression 先形成输入 View；Formula 可以用固定 graph-formal
+attribute axis 的有类型不透明绑定值选择评价主体，但不解释具体 ontology 名称或隐藏 scope 变化。
+Formula 不消费上游 MetricResult 做普通 value 运算，也不调用 Formula。标准计数、聚合和集合读取
+由 Result Algebra 承担。Application 层可以把 typed Partition return coordinate 作为动态 group axis，
+整体形成一个 mapped Metric computation 和 keyed MetricResult；per-group executions 不形成动态
+Computations。完整历史与当前决定见 ADR-028、ADR-029、ADR-032、ADR-033 与 ADR-034。
 
 Metric 是产生独立有效统计证据的最小语义单位，MetricComputationID 用于 Pack 内失效、复用与
 下钻；DiagnosticPack 是默认公共执行、引用、checkpoint、summary 和查询边界。Pack Hub 只组织
 正式 Metric evidence；完整 typed ancestry 可以包含 Metric -> GraphView -> Metric，中间 Views
 通过普通 Computation dependencies 存在。Pack 保证 evidence、Graph Anchor 与输入图可恢复；
 后端可以按 Metric 物化，但不把这种物理拆分提升为公共 Result identity。完整决定见 ADR-029 与
-ADR-032。
+ADR-032。Result leaf 的图上下文先恢复唯一最近 GraphView，再用 evidence/context select 读取；动态
+Partition groups 只形成一个 mapped MetricResult 内的坐标。完整补充见 ADR-034。
 
 Pack Projection 读取已有 Metric evidence，并可调用注册的 Result Algebra 做标准、有类型的容器
 读取；ComparisonProjection 在明确 experiment comparison coordinate 上并列两个 Packs。自动配对
@@ -127,7 +144,8 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 连通方向当前采用分层解释：无向连通与忽略方向后的弱连通是同一 partition，作为覆盖与碎片化
 的默认第一层；强连通保留方向，回答双向 / 循环可达结构，只与弱连通作解释性并列。指定起点的
-单向可达性不是连通分量，通用 diagnostics 不允许点名某个 entity；需要个体层证据时，使用预先
+单向可达性不产生完整 ConnectivityPartition，通用 diagnostics 不允许点名某个 entity；需要个体层
+证据时，使用预先
 声明、对称、可复现的起点抽样，并保留每个样本的完整可达证据。
 
 关系投影默认固定完整 entity universe，只过滤关系，使未覆盖对象保留为孤立点；端点裁剪 View
@@ -137,10 +155,11 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-先用连通性案例确认 MetricFormula 的外部输入边界，再固定语言无关的局部绑定、基础类型、operator 签名、
-有序返回、总体性与 source mapping 最小契约。连通分量验证 `GraphView -> Partition`；随后再用一个包含多个
-局部 value 表达式或 graph-valued intermediate 的真实指标检验组合能力。preset / Factory 待表达式能力边界稳定后
-再单独设计；下一项科研指标专题仍保留为“度数与连接集中”。
+Formula v0、动态 Partition mapping、result-rooted replay 与 automatic promotion 的纸面编译已经
+完成。下一个 checkpoint 是语言无关的 interface-readiness 契约：固定必要 expression / application
+类别、合法作用域、binding 与类型传播、source coordinate、规范化边界以及 compile-time / runtime
+错误分类；仍不固定 concrete class、field、Python facade 或 DSL surface。之后再分别进入
+MetricFormula / operator、GraphScopeDefinition、preset 与 Factory 的具体 authoring 语言。
 
 ## 当前明确不做
 

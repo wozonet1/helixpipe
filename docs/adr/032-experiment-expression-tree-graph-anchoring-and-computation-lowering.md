@@ -1,6 +1,25 @@
 ### **ADR-032: 确立实验表达树、图锚定与 Computation 提升边界**
 
-**状态：** 已接受（Accepted）
+**状态：** 部分由 ADR-033 取代；由 ADR-034 补充
+（Partially superseded by ADR-033; amended by ADR-034）
+
+**仍然有效：** Typed Expression Tree、节点内部规范表达式、Computation 提升、唯一形式 GraphView
+receiver、GraphScopeDefinition、GraphViewExpression、Result Algebra、Graph Anchor、exact replay
+与 Pack evidence 边界。
+
+**已不再有效：** 第 6 节中“类别、来源、关系层、端点角色和阈值等所有相对具体选择都必须在
+Formula 外形成输入 View”的过宽回答。
+
+**当前规则：** 见
+[ADR-033](033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)。缩小图算法可读
+universe 仍由上游 GraphView 表达；Formula 可以用固定 graph-formal attribute axis 的不透明绑定值
+推导评价主体或其他非图值数学局部，但不得据此隐藏 graph scope 变化。
+
+**后续补充：**
+[ADR-034](034-result-rooted-replay-and-partition-mapped-formula-application.md) 保留 Formula 不调用
+Formula、ResultID 不进入 dependency DAG、冻结表达树、Graph Anchor 与自动 promotion；新增
+result-rooted nearest-graph replay 和 application-level Partition mapping。Mapped application 的
+动态 groups 只形成一个 MetricResult 内的评价轴，不动态改变 Pack / Computation topology。
 
 **决策形成日期：** 2026-07-23
 

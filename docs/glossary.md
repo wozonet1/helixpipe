@@ -240,9 +240,11 @@ Selector 使用 auth ID、实体类型、关系两端、relation type、source /
 Selector 不使用自由 metadata 作为兜底扩展；稳定需要的字段应显式进入 schema。
 
 不同 awareness 对 Selector 的合法能力不同：`AuditQuery` 可以按具体 identity 追问 record 命运；
-GraphScopeDefinition 负责在 graph-aware 权限内形成 Metric 的输入范围，MetricFormula 自身不按
-具体 subject identity、type、source 或 ontology role 选择统计总体。若科研问题需要先限定主体，
-该范围必须在 Formula 之前形成输入 GraphView，而不是作为独立集合 producer 绑定进 Formula。
+GraphScopeDefinition 负责在 graph-aware 权限内形成 Metric 的输入图范围，MetricFormula 不直接
+使用 ontology-aware SubjectSelector，也不按具体 subject identity 编写分支。若条件缩小 graph
+operator 可读 universe，必须先形成 input GraphView；若只定义 Formula 的评价主体或其他非图值
+数学局部，可以在注册 / 编译后使用固定 graph-formal attribute axis 与有类型不透明绑定值。两种
+情况都不把独立集合 producer 绑定进 Formula。完整边界见 ADR-033。
 
 ## RelationRecord / 关系记录
 
@@ -669,8 +671,9 @@ GraphViewExpression 不自动取得 ComputationID。只有其结果需要被正�
 - `GraphOperator`：在明确输入与返回类型上执行集合、邻域或图结构操作。
 
 它们属于查询与机械图计算能力，不拥有 Pipeline、Audit 或 task role 语义。MetricFormula 可以
-调用已声明的 GraphOperator，但 GraphOperator 不能隐藏 Selector、identity、type 或 source
-选择逻辑。
+调用已声明的 GraphOperator。GraphOperator 不能隐藏具体 identity、ontology-aware Selector 或
+对 receiver universe 的 type / source / relation-layer 收窄；它可以在 Formula 固定的 graph-formal
+attribute axis 上，以有类型不透明值推导评价主体或其他非图值数学局部。完整边界见 ADR-033。
 
 ## FoldPlan
 
@@ -815,10 +818,12 @@ RegisteredFormula 注册复用的统计图算法 Action。它声明一个形式 
 组成的纯表达式，以及预先固定的有序返回签名和 empty / zero / undefined / not-applicable 语义。
 
 Formula 不绑定或认识具体 GraphView、LayerMode、scope、fold、ontology、主体 identity、source 或
-backend。Formula 内可以使用匿名 selection / filter 与 GraphOperator，但 ontology-aware
-SubjectSelector 位于 Formula 外；类别、来源、关系层、端点角色和阈值由上游
-GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 View。Formula 不把
-上游 MetricResult、Mapping 或 Partition 当作脱离图的普通 receiver，也不调用另一个 Formula。
+backend。缩小 graph operator 可读 entity / relation universe 的条件由上游 GraphScopeDefinition
+或其他 graph-valued preparation expression 形成 input View。Formula 可以在固定 graph-formal
+attribute axis 上接受 application 绑定的有类型不透明值，并用它推导评价主体或其他非图值数学
+局部；它不能据此解释具体 PPI / DTI 名称、隐藏 scope 变化或把集合 payload 反向构造成 GraphView。
+Formula 不把上游 MetricResult、Mapping、Partition、EntitySet 或 RelationSet producer 当作自由
+receiver，也不调用另一个 Formula。
 
 一个 Formula 的有序返回共同形成一个主要输出，不形成 named Result DAG nodes。第一版只要求
 基础结构检查与扁平返回，不固定完整类型系统、嵌套结果或具体 DSL。ADR-028 的 `universe`
@@ -826,7 +831,8 @@ GraphScopeDefinition 或其他 graph-valued preparation expression 形成输入 
 每次 MetricComputation application 再绑定一个实际 input GraphView；不再允许没有形式图 receiver
 的 value-only Formula。历史决定见
 [ADR-028](adr/028-metric-formula-registration-and-runtime-binding.md)，当前边界见
-[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 与
+[ADR-033](adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)。
 
 ## FormulaDescription
 
@@ -852,10 +858,10 @@ authoring compatibility change，但不要求重算。
 
 **状态：Accepted conceptual contract；具体 binding API 未固定。**
 
-把 MetricFormula 与唯一 input GraphViewComputationID、规范化参数、thin Context / dependencies
-和行为条件绑定后的最小有效只读统计 Computation。Pack 可以先从 root View 形成 Formula 所需的
-preserving / narrowing input View，再进行 Formula binding。MetricComputation 不依赖 Result、
-storage path、展示名称或外层 Pack membership。
+普通 MetricComputation 是把 MetricFormula 与唯一 input GraphViewComputationID、规范化参数、
+thin Context / dependencies 和行为条件绑定后的最小有效只读统计 Computation。Pack 可以先从 root
+View 形成 Formula 所需的 preserving / narrowing input View，再进行 Formula binding。
+MetricComputation 不依赖 ResultID、storage path、展示名称或外层 Pack membership。
 
 Binding 只连接、检查和规范化，不执行 Data、枚举成员、隐藏范围选择 / 方向转换 / identity
 对齐，也不根据实际 payload 改写 Formula。MetricComputation 只直接看到自己的 input
@@ -867,6 +873,11 @@ MetricComputationID 用于 Pack 内依赖、失效、复用与下钻；Pack 外�
 DiagnosticPackComputationID。Pack root View、immediate View dependency 与 graph-rooted Formula
 的完整决定见 [ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md) 与
 [ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+
+静态声明的 Partition-mapped Formula application 也可以整体形成一个 Metric computation。它依赖
+source MetricComputationID，以 typed Partition return coordinate 作为 Action 内的动态评价轴；实际
+groups 只形成一个 keyed MetricResult 内的坐标，不形成动态 MetricComputations。完整决定见
+[ADR-034](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)。
 
 ## MetricResult / Metric 结果
 
@@ -890,6 +901,42 @@ identity-space 运算必须通过显式 canonical identity 映射；当前 Compa
 Formula application、输入 GraphView、内部表达式坐标与完整计算路径；这不表示 Scalar、Set、
 Mapping 或 Partition payload 本身可以直接变成图。完整规则见下面的 Graph Anchor 与 ADR-032。
 
+Partition-mapped application 的 MetricResult 可以具有运行时才出现的 typed group axis。该 axis
+完整覆盖 source Partition groups，每个 group 获得 Formula ordered result 或明确处置；group-local
+coordinates 不是独立 Computation、Result artifact 或 Pack children。
+
+## ConnectivityPartition / ConnectivityGroup / 连通划分与连通组
+
+**状态：Accepted conceptual vocabulary；具体 operator 与结果 API 未固定。**
+
+`ConnectivityPartition` 是 graph-rooted connectivity partitioning 在明确 traversal 下对 input
+GraphView 完整 entity universe 产生的互斥完整 Partition；每个 entity 恰好属于一个
+`ConnectivityGroup`，孤立 entity 形成单成员 group，空图产生合法空划分。公共架构语言不用
+graph-theory `component` 指称这些结果，以免与 HelixPipe 架构 `Component` 混淆。具体 operator
+名称、DSL 与结果 API 未固定。
+
+完整 ConnectivityPartition 是 Metric evidence。group count、size、最大 group、比例、排序与 top-k
+属于 Result Algebra / Projection 读取；group 下钻沿 Graph Anchor 重放原 Formula 和 input GraphView，
+不从 Partition payload 猜测局部图。Formula 边界见
+[ADR-033](adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)，完整科研口径见
+[`graph_diagnostics.md`](notes/design/graph_diagnostics.md)。需要把同一个
+Formula 应用于每个实际 ConnectivityGroup 时，使用 ADR-034 的 Partition-mapped application，
+不使用动态 Factory 或 wrapper Formula。
+
+## Result-rooted replay / 结果根植重放
+
+**状态：Accepted conceptual contract；具体 operator、coordinate 与 query API 未固定。**
+
+任意 MetricResult leaf 通过完整 result coordinate 和 Graph Anchor 找到唯一最近的 graph-valued
+ancestor，回到最近 checkpoint 并沿冻结表达与 producer ancestry 前向重放，恢复准确 GraphView。
+随后以 evidence-indexed select 查询直接 subjects，并以显式 context select 查询 incident、induced、
+N-hop、path witness 或其他图上下文。
+
+Nearest graph replay 只恢复已有图值，不从 Scalar、Set、Mapping、Partition 或 group payload 发明
+局部 GraphView，也不默认越过最近图节点读取更早、更宽的 graph ancestor。已知 evidence 可以成为
+selection condition，但这不取代产生它的 Formula / GraphOperator 数学语义。完整决定见
+[ADR-034](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)。
+
 ## Graph Anchor / 图锚点
 
 **状态：Accepted conceptual contract；具体 source mapping 与 replay coordinate 未固定。**
@@ -900,11 +947,26 @@ GraphView、内部表达式坐标与完整计算路径的能力。所有 MetricR
 
 下钻先从 Result coordinate 定位 bound Formula、输入 GraphView、所需内部表达式与最近可恢复
 checkpoint，再沿原 Computation dependencies 和冻结表达式前向重新执行。不得从 Set / Partition
-payload 猜测 induced subgraph。Partition group 的局部 View 由引擎在同一次重放中重新求得 group
-membership 与原图上下文；作者和用户不需要预先保存或声明额外图值分支。Scalar 同样可以重放
-完整计算并查看输入图与图值中间状态，但 scalar payload 本身不被反向猜测成新的局部子图。完整
-决定见
-[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+payload 猜测 induced subgraph。Partition group 下钻在同一次重放中重新求得 group membership 与
+原图上下文；若请求局部 View，还必须应用显式 context condition 决定关系语义。作者和用户不需要
+预先保存额外图值分支。Scalar 同样可以重放完整计算并查看输入图与图值中间状态，但 scalar
+payload 本身不被反向猜测成新的局部子图。完整决定见
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 与
+[ADR-034](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)。
+
+## Partition-mapped Formula application / 按 Partition 映射的 Formula 应用
+
+**状态：Accepted application-level contract；具体语法、IR 与执行协议未固定。**
+
+运行前声明的 application-level 组合节点：它以 producer MetricComputationID 的 typed Partition
+return coordinate 为动态 axis，为每个运行时 group 执行同一个 group binding / context expression
+和 MetricFormula。它不是 Formula、Factory、Hub 或动态 Pack expansion；整个 application 形成一个
+Metric computation 与一个动态 keyed MetricResult。
+
+Per-group graph expressions 和 Formula executions 保持为该 Action 内部节点 / execution shards，
+没有独立 ComputationID 或 Hub membership。只有静态 graph-valued expression 真正成为另一个正式
+Metric receiver 时，编译器才按 ADR-032 自动 promotion。完整决定见
+[ADR-034](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)。
 
 ## Result Algebra / 结果代数
 
@@ -933,9 +995,15 @@ Result owner、Metric 位置或 Comparison pairing identity。
 Factory 展开后从规范 Pack 中消失；多个 Factories 与显式 Metric 声明形成完整类型化表达树，再
 按规范 GraphView / Metric identity 自动共享提升后的 Computations。必须保存展开后的规范语义，
 不能只保存 Factory 调用。Factory 名称、顺序和路径最多属于非行为性 authoring provenance，不
-进入计算 identity。完整决定见
+进入计算 identity。对一个 Formula 的多个合法 attribute values 做 `for each` 也属于这种静态展开，
+不建立只负责循环、调用和收集的外层 Formula。完整决定见
 [ADR-031](adr/031-positive-graph-view-factory-expansion-and-pack-boundary.md) 与
-[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md)。
+[ADR-032](adr/032-experiment-expression-tree-graph-anchoring-and-computation-lowering.md) 及
+[ADR-033](adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)。
+
+运行后 `Partition -> for each group -> Formula` 不属于 Factory；它由一个运行前冻结、运行时只展开
+Result axis 的 Partition-mapped Formula application 承担，见
+[ADR-034](adr/034-result-rooted-replay-and-partition-mapped-formula-application.md)。
 
 ## DiagnosticPack
 

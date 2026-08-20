@@ -2,7 +2,7 @@
 
 > 状态：当前设计工作记录，不是 ADR，也不固定最终 Metric、preset、API、阈值、后端或界面。
 >
-> 更新时间：2026-07-23。
+> 更新时间：2026-08-04。
 >
 > 本文件记录 HelixPipe 在研究子图候选选择、augmentation 检查和 fold 验证中需要回答的
 > 科研问题，以及这些问题如何组织为可复用图结构证据与 experiment-aware 诊断。论文依据
@@ -39,12 +39,13 @@ experiment-aware 选择 GraphView、参照和比较方式
 ```
 
 GraphView 是端点闭合的完整图值和统计总体。具体 MetricComputation binding 决定唯一 input
-GraphViewComputation；Formula 不使用 ontology-aware Selector、type / category / source 或具体
-identity。关系通道、类别总体和其他局部范围必须在 Formula 之前形成相应 GraphView；Formula
-内部只使用不带具体 ontology 角色的图结构和局部表达式。ADR-028 的 `universe` 可以保留为未来
-表面关键词候选，但当前 Formula declaration 必须保留形式 GraphView receiver，不能退化为
+GraphViewComputation。缩小 graph operator 可读 entity / relation universe 的关系通道、类别总体
+或其他条件，必须在 Formula 之前形成相应 GraphView。Formula 可以用固定 graph-formal attribute
+axis 的有类型不透明值从完整 receiver 推导评价主体或其他非图值数学局部，但不能理解具体
+ontology 名称、读取具体 identity 或用该值隐藏 graph scope 变化。ADR-028 的 `universe` 可以保留为
+未来表面关键词候选，但当前 Formula declaration 必须保留形式 GraphView receiver，不能退化为
 value-only Formula，也不能把上游 MetricResult 当作普通输入；实际 GraphView 只由
-MetricComputation application 绑定。
+MetricComputation application 绑定。完整边界见 ADR-033。
 
 Formula 预声明参数与有序返回的基础结构类型，一个 Formula 的有序返回共同形成一个主要输出。
 RegisteredFormula 独立包装输入图空位、参数和结果变量的人类可读名称、说明或文字模板；框架
@@ -78,23 +79,43 @@ RegisteredFormula 独立包装输入图空位、参数和结果变量的人类�
 研究图是否破碎为互不相连的部分，哪些对象被隔离在主要结构之外？
 ```
 
-这一类围绕孤立节点、连通分量、最大连通分量、分量大小及其主体成员提供证据。GraphView
+这一类围绕孤立节点、ConnectivityPartition（连通划分）、ConnectivityGroup（连通组）、最大连通组、
+连通组大小及其主体成员提供证据。公共架构语言避免用 graph-theory `component` 指称结果，以免与
+HelixPipe 架构 `Component` 混淆。GraphView
 保留关系方向；具体 Formula / GraphOperator 明确本次计算怎样解释方向，不能由 backend 或呈现层
 隐式决定。
 
-当前已经确认，连通分量的基底结果是完整 entity partition，而不是最大分量摘要：
+当前已经确认，连通基底结果是完整 ConnectivityPartition，而不是最大连通组摘要：
 
 ```text
 bound GraphView 中的每个 entity
-  -> 恰好属于一个连通分量
-  -> 孤立 entity 属于单成员分量
+  -> 恰好属于一个 ConnectivityGroup
+  -> 孤立 entity 属于单成员 group
 ```
 
-每个分量必须可查询完整 entity members、entity count 和占 GraphView 完整 entity universe 的
-比例。最大分量覆盖、孤立比例和只展示少数大分量都只是默认 Result Algebra / projection 读取，
+每个 group 必须可查询完整 entity members、entity count 和占 GraphView 完整 entity universe 的
+比例。group count、最大 group 覆盖、孤立比例和只展示少数大 group 都只是默认 Result Algebra /
+projection 读取，
 不能反向裁剪 MetricResult。按实体类型或实验对象重新汇总时，Formula 仍不认识这些标签；相应
-类别先形成 GraphView，或由 Result Algebra / Projection 对完整 member evidence 做已定义的标准
-分组读取。
+条件若改变连通 operator 的可读 universe，应先形成 GraphView；若只读取完整 evidence 的已定义
+分组，则由 Result Algebra / Projection 承担。需要另一个 Metric 以类别选择评价主体时，只能使用
+ADR-033 定义的固定 graph-formal axis 与不透明绑定值，不能让 Formula 解释具体 ontology 标签。
+
+用语言无关的概念记号，最小连通 Formula 表达
+`connectivity partition of (GraphView, traversal) -> ConnectivityPartition`。评价域由 operator
+契约唯一推导为完整 entity universe，不需要 selector、局部 GraphView、额外统计域、计数或聚合
+表达式。孤立 entity 形成单成员 group，空图产生合法空划分；traversal 必须明确无向、弱连通或
+强连通等行为条件，不能由 backend 隐式选择。具体 operator 名称、表面 DSL / API 与执行 lowering
+尚未固定；Formula / Computation 边界见
+[ADR-033](../../adr/033-metric-formula-evaluation-subject-and-complete-receiver-boundary.md)，公共术语见
+[glossary](../../glossary.md)。
+
+需要把另一个已有 Formula 应用于每个实际 ConnectivityGroup 时，不新增只包装 `for each` 的
+Formula，也不让 Factory 根据运行后 groups 动态展开。运行前声明一个 Partition-mapped Formula
+application：它以 ConnectivityPartition return coordinate 为动态 group axis，逐 group 沿 Graph
+Anchor 恢复最近 input GraphView，再用 evidence select 与显式 relation-context select 形成局部图。
+整个 application 形成一个 Metric computation 与 keyed MetricResult；per-group graph expressions /
+executions 不形成独立 Computations 或 Hub children。完整决定见 ADR-034。
 
 方向解释当前采用以下边界：
 
@@ -152,6 +173,20 @@ DTI-only population 是 GraphWorldEnvelope 的总体条件；DTI-relation-only �
 
 这一类同时关注低度数对象、高度连接对象、度数分布和连接集中。高度连接本身不自动表示
 异常；结果必须能够结合实体类型、关系类型和 provenance 解释。
+
+当前已经用两种度数口径固定 Formula / scope 边界：
+
+1. **relation-only degree**：若只计指定类别的关系，先形成只含该类别关系的 input GraphView，再
+   运行通用 degree Formula；这项选择缩小 graph operator 可读 relation universe。
+2. **participant-conditioned full-graph degree**：Formula 用不透明关系类别值 `r` 在完整 receiver 中
+   选出参与 `r` 的实体作为评价主体，再对这些实体计算完整 receiver 上的 total incident degree；
+   `r` 不限制被计数关系。
+
+两者是不同的规范 Formula expressions 和统计意义，即使某次 payload 偶然相同也不能合并。第二种
+返回只覆盖选中 participants 的完整 Mapping；域外实体不是零或 missing。allowed `r` 在实际图中
+为空时得到合法空 Mapping，超出冻结 allowed contract 则是 compile / binding error。Result 下钻
+重放 participant selection 与完整图 degree，并可以显示实际计入的 `r` 与非 `r` relations。当前只
+固定 total incident degree；方向、权重、multi-edge、self-loop 与连接集中公式继续延后。
 
 ### 2.4 路径、邻域与结构瓶颈
 
@@ -330,7 +365,9 @@ Metric；不为假设中的未来指标提前扩张根抽象。
 ## 7. 下一轮讨论
 
 “连通与碎片化”的方向解释、关系投影、抽样可达性、可比条件与加边一致性检查已经形成第一版
-科研语义。ADR-032 已进一步固定 Typed Expression Tree、GraphScopeDefinition、图根植
-MetricFormula、Graph Anchor 与 Result Algebra。下一轮可用这一完整案例反推最小端到端声明 /
-编译纵向切片；具体 class、field、schema 和 API 仍延后。下一项科研指标专题是与其紧密相关的
-“度数与连接集中”。
+科研语义。ADR-032 固定 Typed Expression Tree、GraphScopeDefinition、图根植 MetricFormula、Graph
+Anchor 与 Result Algebra；ADR-033 又用最小 ConnectivityPartition 与 participant-conditioned
+full-graph degree 固定 Formula 评价主体选择和完整 receiver；ADR-034 完成 result-rooted replay、
+Partition-mapped application、动态 Result axis 与 automatic promotion 的纸面编译。下一轮进入
+语言无关的最小 expression / application categories、binding、类型传播与 source mapping 边界，
+而不是继续扩张 Formula 的 attribute 语言；具体 class、field、schema 和 API 仍延后。
