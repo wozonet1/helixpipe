@@ -22,12 +22,15 @@ class MockInteractionStore:
         schema_mock.target_id = "t_id"
         self._schema = schema_mock
 
-    def get_mapped_positive_pairs(self, id_mapper):
+    def get_mapped_positive_pairs_with_metadata(self, id_mapper):
         df_mapped = self.dataframe.copy()
         df_mapped["s_id"] = df_mapped["s_id"].map(id_mapper.auth_id_to_logic_id_map)
         df_mapped["t_id"] = df_mapped["t_id"].map(id_mapper.auth_id_to_logic_id_map)
-        # 返回一个包含关系类型的元组列表
-        return [(row.s_id, row.t_id, "rel") for row in df_mapped.itertuples()]
+        # 与当前 InteractionStore 接口保持一致，返回带来源和分数的五元组。
+        return [
+            (row.s_id, row.t_id, "rel", "unknown", 1.0)
+            for row in df_mapped.itertuples()
+        ]
 
 
 class MockIDMapper:
