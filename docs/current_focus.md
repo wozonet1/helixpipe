@@ -16,7 +16,8 @@
 当前顺序是：
 
 1. 先审核并封闭已经实现的 `source_root / workspace_root / cache_root` 拆分，形成独立 checkpoint；
-2. 固定 `reader -> export input assembler / validator -> concrete exporter` 的最小责任边界；
+2. 按 ADR-035 固定 `legacy artifact recovery -> canonical result binder / validator -> concrete
+   exporter` 的最小责任边界；长期 writer 绑定 HelixPipe 规范结果，legacy reader 不成为公共契约；
 3. 对选定真实产物运行 preflight，并在上游补齐 nodes / features 对齐、NASNet committed scope、
    train labels 负样本三个已知阻断项；
 4. 实现最小共用 frame 与 NASNet exporter，再使用 `/e/zhucj/envs/nasnet-gnn` 完成
@@ -49,6 +50,8 @@ checkpoint，再从连通性案例选择最小端到端声明 / 编译纵向切�
 - awareness 根模型：[`architecture/awareness_model.md`](architecture/awareness_model.md)
 - Author-aware 公共语言与受控扩展边界：
   [`ADR-026`](adr/026-author-aware-public-language-and-extension-boundary.md)
+- Processor、内部 Pipelines 与 Exporter 共享规范结果词汇的端到端信息流：
+  [`ADR-035`](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)
 - 当前决定索引：[`architecture/decision_map.md`](architecture/decision_map.md)
 - 只读查询、Metric 与 action 的历史统一边界：
   [`ADR-019`](adr/019-unified-semantic-view-and-action-boundary.md)
@@ -148,9 +151,10 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-先完成并审核路径根拆分的独立 checkpoint；随后固定 reader、组装 / 验证和具体 exporter 的最小
-责任边界，再以只读 preflight 的真实失败报告确定最小上游修复集合。只有 nodes / features 对齐、
-NASNet committed scope 与显式 train / test 正负集合均成立后，才进入 NASNet 格式投影。
+先完成并审核路径根拆分的独立 checkpoint；随后固定 legacy artifact recovery、规范结果 binding /
+验证和具体 exporter 的最小责任边界，再以只读 preflight 的真实失败报告确定最小上游修复集合。
+只有 nodes / features 对齐、NASNet committed scope 与显式 train / test 正负集合均成立后，才进入
+NASNet 格式投影。
 
 Diagnostics 主线的后续 checkpoint 仍是审核 ADR-032，再以连通性案例反推最小端到端声明 / 编译
 纵向切片；本次交付不重新打开这些已经稳定的根边界。
@@ -160,6 +164,8 @@ Diagnostics 主线的后续 checkpoint 仍是审核 ADR-032，再以连通性案
 - 不让 reader、组装器或具体 exporter 决定 ligand 筛选、scope、split、negative sampling、
   cold-start 或 leakage policy；
 - 不把最小 exporter frame 扩张成动态插件发现、复杂继承 / 注册体系或最终 `PipelineResult` schema；
+- 不在 v1 实现完整规范结果词汇、Ontology Registry 模板生成或 requirement binding API，也不把
+  legacy artifact 列名固化为第二套 export schema；
 - 不要求所有 baseline 读取同一种物理文件；统一的是语义输入，具体 exporter 保留模型原生格式；
 - 不把 smoke run 指标当作正式 benchmark 结果；
 - 不固定 class、field、storage schema 或最终 Python API；

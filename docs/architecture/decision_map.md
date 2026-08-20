@@ -270,6 +270,20 @@
 - **Why it matters:** 作者说明、静态编译、计算身份、自动共享、Metric -> View -> Metric 依赖与结果下钻终于使用同一条可追溯链，同时避免把每个内部 operator、Hub 或 Result 提升成科研身份。
 - **Status:** accepted; concrete expression IR, replay and compiler APIs deferred
 
+### D35. Processor 与 Exporter 共享规范结果词汇，不建立第二套导出 schema
+
+- **Decision:** HelixPipe 整体是受控 semantic core：Processor 把外部来源映射为 canonical facts，
+  内部 Pipelines 形成具有正式 producer、类型和实验角色的 committed results，Exporter 作者再以
+  同一套规范结果词汇声明 requirements 并投影为模型原生表示。领域术语由 Ontology Registry
+  锚定，Experiment / Computation contracts 补足结果角色；当前 artifact reader 只是 legacy
+  materialization adapter。
+- **Owned by:** `docs/adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md`,
+  `docs/architecture/awareness_model.md`, `docs/glossary.md`
+- **Why it matters:** 避免 exporter-local reader / schema 成为第二个事实来源，让模型 writers 依赖
+  可验证的 HelixPipe 语义而非物理目录，同时保留未来 ontology + typed template 生成 requirements
+  的路径。
+- **Status:** accepted; concrete term, registry, binding and result-access APIs deferred
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：

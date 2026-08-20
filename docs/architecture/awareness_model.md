@@ -250,6 +250,13 @@ dataclass、registry、模块化或关注点分离仍只是一般工程实践。
 者在有类型契约下注册新的 Processor、provider、Capability、operator、Result Algebra operation、
 backend 或 exporter 原语。二者是同一 concern 的不同深度，不形成两套语义系统。
 
+Processor 与 Exporter 也不形成两套 canonical vocabulary。Processor 把外部来源映射为 HelixPipe
+规范事实；内部 Components / Pipelines 持续产生具有正式 producer、类型与实验角色的规范结果；
+Exporter 作者再以同一套规范结果词汇声明 requirements，并投影为模型原生表示。涉及 entity、
+relation、endpoint 与领域属性的术语由 Ontology Registry 锚定，实验角色与结果身份由 Experiment /
+Computation owned contracts 补足。具体结果 binding、模板生成与 registry API 延后；完整推导见
+[`ADR-035`](../adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)。
+
 HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。GraphScopeDefinition 负责范围
 选择，MetricFormula 负责在不带具体 ontology 角色的图结构上定义算法，Result Algebra 负责标准
 value 读取；它们各自保留原生类型和责任，共享确定性规范化、类型检查、注册发现、结构化错误、

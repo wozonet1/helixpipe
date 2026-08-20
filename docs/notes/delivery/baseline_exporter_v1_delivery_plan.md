@@ -10,7 +10,7 @@
 建立统一承接 HelixPipe 实验语义、再投影为不同 baseline 原生格式的最小导出入口。第一版先使用
 当前真实产物生成 NASNet-DTI 可读取的数据目录，并在 `/e/zhucj/envs/nasnet-gnn` 环境中完成：
 
-1. reader、导出输入组装 / 验证、具体 exporter 三段边界的最小实现；
+1. legacy artifact recovery、规范结果绑定 / 验证、具体 exporter 三段边界的最小实现；
 2. 共用输入预检、manifest、映射与确定性导出能力；
 3. NASNet-DTI `--validate-only` 验证和至少一个受控的小规模 smoke run；
 4. 保存可复查的映射、manifest、校验结果与运行命令。
@@ -24,15 +24,19 @@
   leakage policy、节点身份和 manifest 语义。
 - Baseline exporter frame 为所有受支持 baseline 提供统一的**语义输入边界**；不同具体 exporter
   仍写出各模型需要的原生物理格式，不要求所有 baseline 直接读取同一种文件。
-- Reader 只适配当前或未来的物理产物布局；中间层只负责组装、对齐、机械映射和验证；具体
-  exporter 只负责目标格式投影。三者都不得自行重新决定实验语义。
+- 当前 artifact reader 只恢复历史物理布局中的 HelixPipe committed results，是过渡的 legacy
+  materialization adapter；它不是长期 exporter contract。中间层只负责规范结果 binding、组装、
+  对齐、机械映射和验证；具体 exporter 只负责目标格式投影。三者都不得自行重新决定实验语义。
 - 具体 exporter 可以建立显式、可逆的 export-local ID 编码，但不得自行过滤 ligand、重新切
   fold、生成负样本或改变训练图。
 - NASNet-DTI v1 只消费上游已经提交的 drug-protein 任务视图。Ligand context 可以存在于其他
   HelixPipe 图世界，但不能由 exporter 临时折叠成 NASNet 的 drug partition。
-- 当前 CSV / NPY / Parquet 目录是过渡输入布局，不是未来稳定公共契约。第一版采用
-  `reader -> export input assembler / validator -> concrete exporter`：未来只替换 reader，公共
-  组装 / 验证边界与具体格式投影尽量保持不变。
+- 当前 CSV / NPY / Parquet 目录是过渡输入布局，不是未来稳定公共契约。第一版可以使用
+  `legacy artifact recovery -> canonical result binding / validator -> concrete exporter` 跑通真实
+  产物；长期由正式 Result access 直接提供规范结果，legacy recovery 层应被替换或消失。
+- Exporter 作者最终以 HelixPipe 规范结果词汇声明所需 committed results；涉及 entity、relation
+  与属性的术语由 Ontology Registry 锚定。v1 不实现完整词汇、模板生成或 requirement registry，
+  但不得把无类型字符串列名或 exporter-local schema 固化为长期接口。
 - 本轮建立最小 exporter frame，但不固定最终公共字段、复杂继承体系、动态插件发现、通用 schema
   演进机制或最终 `PipelineResult` API。
 - Exporter 写 manifest 和 artifact metadata，不把格式导出伪装成新的数据变更 Audit 事实。
@@ -45,6 +49,8 @@
   位置和后端可替换，不反向定义逻辑依赖；
 - [ADR-023](../../adr/023-layer-modes-scope-transitions-and-task-projections.md)：exporter 只能消费
   committed graph 与命名任务集合，不得重新决定 scope、split 或 masking。
+- [ADR-035](../../adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)：Processor、内部
+  Pipelines 与 Exporter 共享规范结果词汇；当前 reader 只是 legacy materialization adapter。
 
 ## 3. 首个 NASNet 纵向切片的输入事实与阻断项
 
@@ -91,19 +97,20 @@
 先只固定三段职责，不提前确定完整公共 API：
 
 ```text
-current artifact reader
-        -> export input assembler / validator
+legacy artifact recovery
+        -> canonical result binder / validator
         -> concrete baseline exporter
 ```
 
-- **Reader**：读取并解释当前 CSV / NPY / Parquet 目录；未来 `PipelineResult` 可用时替换这一层。
-- **Assembler / Validator**：将已经确定语义的节点、特征、图和命名 fold 集合组装为 exporter 层
-  内部共用输入；只做 join、排序、显式映射、dtype 规范化和一致性验证。
+- **Legacy recovery**：从当前 CSV / NPY / Parquet 目录恢复已经由 HelixPipe 决定的结果；只接受
+  能唯一恢复的语义，未来正式 Result access 可用时替换或删除这一层。
+- **Binder / Validator**：把 writer requirements 绑定到已经确定语义的节点、特征、图和命名 fold
+  结果；只做 result 定位、join、排序、显式映射、dtype 规范化和一致性验证。
 - **Concrete Exporter**：把共用输入投影为 DrugBAN、MolTrans、NASNet、DeepDTA 等模型的原生格式。
 
-中间层名称和最终字段仍然开放；第一版可以使用小型 typed value 与函数，不为形式完整建立多层
-class hierarchy。完成标志是三层责任能被独立测试，而且任何一层都没有 scope、split、采样或
-leakage 决策。
+中间层名称、writer requirement 与最终规范术语 API 仍然开放；第一版可以使用小型 typed value 与
+函数，不为形式完整建立多层 class hierarchy、完整 registry 或 ontology template generator。完成
+标志是三层责任能被独立测试，而且任何一层都没有 scope、split、采样或 leakage 决策。
 
 ### Checkpoint C：建立只读 preflight 与冻结首个交付样本
 
@@ -137,8 +144,8 @@ leakage 决策。
 在 HelixPipe 的 `src/helixpipe/exporters/` 实现 Checkpoint B 确认的三段边界：
 
 ```text
-current artifact reader
-        -> export input assembler / validator
+legacy artifact recovery
+        -> canonical result binder / validator
         -> NASNet-DTI exporter
 ```
 
@@ -163,7 +170,7 @@ hard-coded counts 确实阻止标准外部输入，先用 validate-only 证明�
 
 按从便宜到昂贵的顺序验证：
 
-1. reader / assembler / validator / NASNet exporter 的小 fixture 单元测试；
+1. legacy recovery / binder / validator / NASNet exporter 的小 fixture 单元测试；
 2. 同一输入导出两次，比较 manifest 内容和文件 hash，证明确定性；
 3. 对导出目录运行 NASNet-DTI `--validate-only`；
 4. 在 `/e/zhucj/envs/nasnet-gnn` 中执行一个限制 fold、epoch / estimator 与 pair 数量的小规模
@@ -188,7 +195,7 @@ release 至少包含导出 manifest、映射、preflight / validate 报告、smo
 以下条件全部满足才算 v1 完成：
 
 - [ ] 路径根拆分有独立测试与 checkpoint；
-- [ ] reader、assembler / validator、具体 exporter 的责任可独立测试，公共层不包含实验决策；
+- [ ] legacy recovery、binder / validator、具体 exporter 的责任可独立测试，公共层不包含实验决策；
 - [ ] nodes 与 features 行数、顺序身份、维度一致，缓存错误不能静默通过；
 - [ ] NASNet 节点总体来自上游 committed scope，exporter 中没有 ligand / relation 筛选逻辑；
 - [ ] 每个导出 fold 的 train / test 都有显式 0/1 labels；validation 缺失时有明确声明；
@@ -219,7 +226,7 @@ release 至少包含导出 manifest、映射、preflight / validate 报告、smo
 第一版预计是中小工程量，但上游产物重跑可能是主要耗时：
 
 - HelixPipe：feature cache guard、训练负样本产物、NASNet 专用 scope 配置或最小 pipeline 接线；
-- HelixPipe exporter frame：reader、assembler / validator、manifest 和 CLI / entry point；
+- HelixPipe exporter frame：legacy recovery、binder / validator、manifest 和 CLI / entry point；
 - 首个具体 exporter：NASNet 格式投影与真实产物验证；
 - 测试：小 fixture 单测、一个真实产物集成验证；
 - NASNet-DTI：原则上零改动，只有被 validate-only 证明的 loader 兼容问题才做小补丁。
