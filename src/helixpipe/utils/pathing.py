@@ -25,6 +25,11 @@ from helixpipe.typing import (
 logger = logging.getLogger(__name__)
 
 
+def _is_writable_data_path(key: str) -> bool:
+    """判断 data_structure.paths 中的路径是否归当前工作区写入。"""
+    return key == "raw.authoritative_dti" or key.startswith(("processed.", "cache."))
+
+
 def _walk_config(
     cfg: DictConfig, prefix: str = ""
 ) -> Generator[tuple[str, Any], None, None]:
@@ -53,8 +58,9 @@ def _walk_config(
 
 def setup_dataset_directories(config: AppConfig) -> None:
     """
-    【V3 重构版】根据配置，创建所有必需的目录，并按需清理旧的实验产物。
-    此函数现在是“声明式”的：它遍历配置中定义的所有路径，并确保它们存在。
+    根据配置创建当前工作区的可写静态目录，并按需清理旧实验产物。
+
+    source 路径只检查、不创建；含占位符的路径由实际 writer 在写入时创建。
     """
     logger.info("\n--- [Setup] Verifying and setting up dataset directories... ---")
 
@@ -88,24 +94,19 @@ def setup_dataset_directories(config: AppConfig) -> None:
         #    OmegaConf.select_leaves 会返回一个生成器，包含 (key, value)
         paths_to_ensure = []
         paths_config_node = config.data_structure.paths
-        for key, value_template in _walk_config(cast(DictConfig, paths_config_node)):
-            full_key = f"data_structure.paths.{key}"
+        for key, _value_template in _walk_config(cast(DictConfig, paths_config_node)):
+            if not _is_writable_data_path(key):
+                continue
 
             try:
-                # b. 调用 get_path 来解析每个路径模板
-                #    对于需要格式化的模板，我们传入dummy值以获取其父目录
-                if "{" in str(value_template):
-                    resolved_path = get_path(
-                        config, full_key, prefix="dummy", suffix="dummy"
-                    )
-                    path = resolved_path() if callable(resolved_path) else resolved_path
-                else:
-                    resolved_path = get_path(config, full_key)
-                    path = resolved_path() if callable(resolved_path) else resolved_path
-                paths_to_ensure.append(path)
+                # b. 只预建可以完整解析的静态路径。模板的占位符集合并不
+                #    统一，实际 writer 在得到完整文件名后再创建父目录。
+                resolved_path = get_path(config, key)
+                if not callable(resolved_path):
+                    paths_to_ensure.append(resolved_path)
             except (KeyError, ValueError):
                 # 忽略那些无法在当前上下文中解析的路径 (例如，gtopdb的专属路径在bindingdb运行时)
-                # logger.info(f"    - Skipping path key '{full_key}' (cannot be resolved in current context: {e})")
+                # logger.info(f"    - Skipping path key '{key}' (cannot be resolved in current context: {e})")
                 pass
 
         # c. 确保每个解析出的路径的父目录都存在
@@ -123,7 +124,11 @@ def setup_dataset_directories(config: AppConfig) -> None:
 
         # --- 3. (可选) 检查原始文件目录是否为空 ---
         raw_dir_path = get_path(config, "raw.dummy_file_to_get_dir").parent
-        if not any(raw_dir_path.iterdir()):
+        if not raw_dir_path.exists():
+            logger.warning(
+                f"-> ⚠️  WARNING: The source raw directory does not exist: {raw_dir_path}"
+            )
+        elif not any(raw_dir_path.iterdir()):
             logger.warning(
                 f"-> ⚠️  WARNING: The 'raw' directory is empty: {raw_dir_path}"
             )

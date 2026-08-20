@@ -57,7 +57,7 @@ def path_resolver(key: str, *, _root_: DictConfig) -> str:
             )
 
         return str(base_dir / filename)
-    # --- 逻辑 B: 构建特定于实验的路径 (默认) ---
+    # --- 逻辑 B: 构建数据集路径 ---
     else:
         # a. 动态上下文注入 (在解析器内部完成)
         variant_folder = cfg.data_params.name  # 直接使用 data_params 配置的名称
@@ -66,8 +66,15 @@ def path_resolver(key: str, *, _root_: DictConfig) -> str:
         experiment_folder = f"{relations_name}-{split_mode}split"
         collection_name = cfg.dataset_collection.name
 
-        # b. 基础目录
-        base_dir = Path(cfg.global_paths.data_root) / cfg.data_structure.primary_dataset
+        # b. 按路径的读写责任选择根目录。
+        # raw.authoritative_dti 是 Processor 生成的规范化缓存，历史上虽然
+        # 命名在 raw 下，但它必须留在当前可写工作区。
+        if key.startswith("raw.") and key != "raw.authoritative_dti":
+            data_root = cfg.global_paths.source_root
+        else:
+            data_root = cfg.global_paths.workspace_root
+
+        base_dir = Path(data_root) / cfg.data_structure.primary_dataset
 
         # c. 逐级构建路径
         parts = key.split(".")  # e.g., "processed.common.nodes_metadata"

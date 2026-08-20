@@ -71,11 +71,29 @@ Pipeline / Step 的复现边界见
 
 **状态：Accepted。**
 
-把已经确定的实验产物翻译为外部模型或工具需要的格式。Exporter 不重新决定 split、negative
-sampling、node mapping、LayerMode、scope、task role、masking 或 leakage policy。
+把已经确定的实验产物翻译为外部模型或工具需要的格式。Exporter 作者以 HelixPipe 的规范结果
+词汇声明自己需要的 committed results，不建立 exporter-local canonical schema，也不依赖长期
+物理 artifact reader。Exporter 不重新决定 split、negative sampling、node mapping、LayerMode、
+scope、task role、masking 或 leakage policy。
 
 若目标格式需要进一步删除模型图成员，应先在 exporter 上游形成新的 model-specific committed
 scope 并完成适用 diagnostics；不能把实验语义变化隐藏在格式适配中。
+
+完整信息流与 legacy reader 边界见
+[ADR-035](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)。
+
+## Canonical Result Vocabulary / 规范结果词汇
+
+**状态：Accepted conceptual contract；最终名称、term schema 与 API deferred。**
+
+Processor、内部 producer 与 Exporter 作者共同引用 HelixPipe 已有权威语义的公共表面。它不是
+万能表、平面字符串字段目录或新的中间领域；EntitySet、RelationSet、GraphView、Partition、
+Mapping、Feature artifact 与其他结果继续保持原生类型和 producer responsibility。
+
+涉及 entity、relation、endpoint 与领域属性的术语由 Ontology Registry 锚定；fold、task role、
+positive / sampled-negative、committed scope、producer 与 result coordinate 等由 Experiment /
+Computation contracts 补足。未来可以由 ontology + framework-owned typed template 确定性生成
+一部分规范术语或 requirements，具体机制延后。
 
 ## Policy Computation / 策略计算
 
@@ -709,9 +727,11 @@ coordinate 作为 policy evidence，并产生新的主干 graph artifact。Repai
 
 **状态：Accepted source-facing role。**
 
-把外部数据源翻译为 HelixPipe canonical schema 的 source-facing Component family。Processor
-拥有来源特定 parsing / normalization 与相应 Audit 责任，但不重新拥有 IDMapper、split、
-diagnostics 或 exporter 语义。
+把外部数据源翻译为由 HelixPipe 规范词汇表达的 canonical facts 的 source-facing Component
+family。Processor 拥有来源特定 parsing / normalization 与相应 Audit 责任，但不重新拥有 Ontology
+Registry、IDMapper、split、diagnostics 或 exporter 语义。Processor 与 Exporter 分别是进入和离开
+同一 HelixPipe semantic core 的 author-aware 边界，完整规则见
+[ADR-035](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)。
 
 ## Entity Enrichment Provider
 
