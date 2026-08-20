@@ -67,6 +67,15 @@ need a workflow skill.
 - Design discussion is read-only until the maintainer authorizes recording or
   implementation. “记录一下” authorizes only the settled scope preceding it;
   a follow-up question remains discussion.
+- A recording request does not imply a new ADR. First classify whether the
+  settled content belongs in an existing owner, a note or gap, current focus,
+  a Proposed ADR, an Accepted ADR, or no durable change.
+- Git commit and ADR acceptance are separate events. Only explicit maintainer
+  confirmation makes an architecture decision Accepted.
+- Create a new ADR only for a converged, independently meaningful architecture
+  answer that passes `docs/adr/README.md`; do not use ADRs for discussion
+  checkpoints, applications of accepted rules, evidence, or implementation
+  detail.
 - Do not silently promote an agent inference into an accepted project contract.
   Distinguish accepted premises, unconfirmed deductions, provisional proposals,
   and deliberately deferred decisions.

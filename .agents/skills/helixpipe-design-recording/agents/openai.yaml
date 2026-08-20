@@ -1,4 +1,4 @@
 interface:
   display_name: "HelixPipe Design Recording"
-  short_description: "把已确认设计写入唯一 owner 并完成最小权威闭环"
-  default_prompt: "Use $helixpipe-design-recording to record the decisions already confirmed in this discussion."
+  short_description: "分类记录已确认的 HelixPipe 设计，仅在准入通过时创建 ADR"
+  default_prompt: "Use $helixpipe-design-recording to classify and record the conclusions already confirmed in this discussion, creating an ADR only when its admission gate passes and marking it Accepted only after explicit confirmation."
