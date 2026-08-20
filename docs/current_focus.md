@@ -1,9 +1,31 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-07-23。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
+> 更新时间：2026-08-20。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
 > ADR 和 git 历史保存。
 
-## 当前阶段
+## 当前工作区执行主线
+
+维护者已经为 `urgent-adapter-prototype` worktree 明确打开快速交付阶段：在现有实现上尽快建立
+供所有受支持 baseline 共用的最小 exporter frame，并以 NASNet-DTI 作为首个具体 exporter 和
+端到端验收切片。当前 docs 与已接受 ADR 继续约束语义所有权，但本 worktree 不以扩展完整上层
+架构为主要设计战场。
+
+唯一执行计划 owner 是：
+[Baseline Exporter Frame v1 快速交付计划](notes/delivery/baseline_exporter_v1_delivery_plan.md)。
+
+当前顺序是：
+
+1. 先审核并封闭已经实现的 `source_root / workspace_root / cache_root` 拆分，形成独立 checkpoint；
+2. 固定 `reader -> export input assembler / validator -> concrete exporter` 的最小责任边界；
+3. 对选定真实产物运行 preflight，并在上游补齐 nodes / features 对齐、NASNet committed scope、
+   train labels 负样本三个已知阻断项；
+4. 实现最小共用 frame 与 NASNet exporter，再使用 `/e/zhucj/envs/nasnet-gnn` 完成
+   validate-only、受控 smoke run 和 release 冻结。
+
+本交付通道不取代既有 diagnostics 架构决定。完成 v1 后，diagnostics 主线仍从下面的已接受状态
+继续推进。
+
+## Diagnostics 架构背景
 
 HelixPipe 的 GraphView 统计总体、MetricFormula、Metric、DiagnosticPack、Computation identity、
 Pipeline / Pack checkpoint、Pack Projection、ComparisonProjection、LayerMode 与 Scope Transition
@@ -16,8 +38,9 @@ GraphViewExpression、Result Algebra、Graph Anchor、Metric -> View -> Metric a
 preset 在运行前静态展开，运行时不根据 payload 修改计划。下一步先审核并提交这个设计
 checkpoint，再从连通性案例选择最小端到端声明 / 编译纵向切片。
 
-当前只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
-需要判断什么出发，不设计具体界面，不修改实现，也不重新进行宽泛文献搜索。
+该专题只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
+需要判断什么出发，不设计具体界面，也不重新进行宽泛文献搜索。它是已经接受的架构背景，不是
+本 worktree 当前 baseline exporter v1 的实现范围。
 
 ## 已接受的直接前提
 
@@ -125,12 +148,20 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-审核 ADR-032 的类型化实验表达树、GraphScopeDefinition、Graph Anchor 与 Computation 提升记录，
-完成独立 design checkpoint。随后以连通性案例反推最小端到端声明 / 编译纵向切片，不重新打开
-已经稳定的根边界；下一项科研指标专题保留为“度数与连接集中”。
+先完成并审核路径根拆分的独立 checkpoint；随后固定 reader、组装 / 验证和具体 exporter 的最小
+责任边界，再以只读 preflight 的真实失败报告确定最小上游修复集合。只有 nodes / features 对齐、
+NASNet committed scope 与显式 train / test 正负集合均成立后，才进入 NASNet 格式投影。
+
+Diagnostics 主线的后续 checkpoint 仍是审核 ADR-032，再以连通性案例反推最小端到端声明 / 编译
+纵向切片；本次交付不重新打开这些已经稳定的根边界。
 
 ## 当前明确不做
 
+- 不让 reader、组装器或具体 exporter 决定 ligand 筛选、scope、split、negative sampling、
+  cold-start 或 leakage policy；
+- 不把最小 exporter frame 扩张成动态插件发现、复杂继承 / 注册体系或最终 `PipelineResult` schema；
+- 不要求所有 baseline 读取同一种物理文件；统一的是语义输入，具体 exporter 保留模型原生格式；
+- 不把 smoke run 指标当作正式 benchmark 结果；
 - 不固定 class、field、storage schema 或最终 Python API；
 - 不固定 MetricFormula DSL 的具体语法、完整类型系统或 GraphOperator backend protocol；
 - 不设计 dashboard、具体交互界面或报告布局；
