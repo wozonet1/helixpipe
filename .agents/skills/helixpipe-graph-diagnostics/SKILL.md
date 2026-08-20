@@ -55,10 +55,12 @@ For each proposed Metric, GraphOperator, preset, comparison, or visual evidence:
 
 ## Preserve the graph-aware boundary
 
+- Resolve the current contracts for GraphView population, Formula-local values,
+  Result-rooted replay, mapped application, and Computation promotion from the
+  direct owner documents selected through the Decision Map. Use them as
+  premises; do not copy their current answers into this workflow.
 - Begin from canonical entities and relations after biology-to-graph compilation policy has resolved records.
 - Use provenance and Audit to drill back to source records; do not let Metrics switch between record, resolved-relation, and topology-edge layers.
-- Treat GraphView as an endpoint-closed complete statistical population, not as a loose subject set.
-- Keep ontology-aware category, source, relation-layer, endpoint-role, and threshold selection outside MetricFormula. Prepare the input GraphView first.
 - Require rich, queryable Metric evidence and thin default summaries.
 - Include isolated, empty, undefined, and not-applicable cases when they belong to the declared domain.
 - Keep graph diagnostics as evidence and comparison coordinates, not a universal health verdict.
@@ -95,7 +97,10 @@ When testing whether the architecture covers a real Metric, distinguish:
 9. Graph Anchor and exact replay;
 10. capabilities already covered versus interface details deliberately deferred.
 
-Do not infer a local GraphView from Set or Partition payload. Replay the frozen expression and original input graph semantics. A graph-valued expression needed by a later formal computation must be declared before execution and promoted; an interactive drill-down does not modify the original Computation DAG.
+For replay, local graph expressions, mapped execution, and promotion, apply the
+contracts recovered from the direct owners. If the requested slice exposes a
+gap between them, route the root question to `$helixpipe-architecture-design`
+instead of filling it inside this scientific workflow.
 
 ## Structure the response
 

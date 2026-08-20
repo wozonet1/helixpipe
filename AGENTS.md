@@ -19,6 +19,13 @@ checkout. Keep it short. Detailed workflows belong in repo-local skills under
 - Before creating or revising an ADR, read `docs/adr/README.md`.
 - Already accepted decisions are premises. Do not reopen them without new
   evidence that changes the established problem or invariant.
+- When a design discussion forms a recognizable technical shape, especially
+  before it crosses into Schema, API, or implementation commitments, use
+  `$helixpipe-architecture-design` for a bounded, question-led prior-art scan when
+  mature analogues could help the maintainer articulate intended similarities
+  and differences or expose omissions, terminology, and counterexamples. External
+  precedent is evidence and a comparison aid, not project authority; it does not
+  silently reopen accepted decisions or become a HelixPipe contract.
 
 If the maintainer supplies a checkpoint, branch, commit, or clean-worktree
 expectation, verify it before substantive work.

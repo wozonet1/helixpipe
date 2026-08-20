@@ -1,6 +1,6 @@
 ---
 name: helixpipe-architecture-design
-description: Restore authoritative HelixPipe architecture context and guide semantic boundary design. Use for architecture questions, ownership decisions, new or redefined concepts, cross-awareness boundaries, abstraction classification, design tradeoffs, or transitions from accepted semantics toward interfaces. Do not use for routine implementation, generic graph coding, recording an already accepted decision, or code review.
+description: Restore authoritative HelixPipe architecture context and guide semantic boundary design. Use for architecture questions, ownership decisions, new or redefined concepts, cross-awareness boundaries, abstraction classification, design tradeoffs, transitions from accepted semantics toward interfaces, or bounded prior-art scans that help articulate an emerging design or audit it before interface commitment. Do not use for routine implementation, generic graph coding, recording an already accepted decision, or code review.
 ---
 
 # HelixPipe Architecture Design
@@ -113,6 +113,14 @@ derive a complete type system, identity model, API, or backend consequence from
 an unconfirmed delta. After confirmation, derive its immediate identity,
 dependency, Result, reuse, warning, Projection, and deferred boundaries together.
 
+## Use bounded prior art for elicitation and interface checks
+
+When a mature analogue could help articulate a recognizable design or audit a
+converged mechanism before interface commitment, read and follow the complete
+[bounded prior-art workflow](references/prior-art-scan.md) before searching.
+Do not run it for routine local design or an accepted premise without new
+evidence.
+
 ## Separate semantics from mechanism
 
 State the semantic requirement before choosing a mechanism. When several mechanisms preserve it,
@@ -153,8 +161,9 @@ Before answering, verify:
 - any revision named its exact accepted owner claim and unchanged invariants;
 - a new inference was not silently promoted to accepted contract;
 - semantic authority and implementation mechanics stayed separate;
-- no thin wrapper displaced documented Formula, Factory, GraphScopeDefinition,
-  Result Algebra, or replay ownership;
-- no graph meaning came from Set / Partition payload, backend representation, or a deferred API choice;
+- no workflow instruction or external precedent displaced a current owner
+  document;
+- no semantic meaning came from a backend representation or deferred interface
+  choice;
 - the answer remained at the requested design depth;
 - no document or code was changed without the corresponding user action.
