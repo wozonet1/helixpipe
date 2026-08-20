@@ -47,14 +47,25 @@ expression categories、binding、类型传播与 source mapping 接口准备。
 
 ## 当前对话恢复点
 
-- **当前主线：** ADR-035 / ADR-036 已固定 Reader mapping、Provided / Required Contract satisfaction
-  与封闭机械 Projection 的根模型；下一步从 NASNet preflight 反推 v1 contract 的最小表达单位。
-- **当前澄清分支：** 无；通用独立 converter、fingerprint 等价和任意 Writer transformation 已关闭。
-- **澄清后返回：** 先完成 exporter v1 纵向切片；diagnostics interface-readiness 保留为后续主线。
-- **下一问题：** v1 contract 应直接引用哪些现有有类型结果与坐标，才能表达 nodes / features 对齐、
-  endpoint membership、fold role 和 label domain，而不退化为平面字段 schema？
-- **状态：** contract 根模型已正式记录；最终术语、DSL / IR、求解器、primitive catalog、Computation
-  identity、registry / ontology generation 与 API 继续延后。
+- **当前主线：** ADR-037 已记录 framework-declared public result coordinate 与 Export Computation
+  identity；当前暂停新设计，等待该 checkpoint 审核。
+- **当前澄清分支：** 已确认 NASNet 无条件读取旧 base files 是独立 loader compatibility gap；模型
+  Required Contract 只表达模型实际消费的规范结果与关系，不为兼容现有 loader 伪造语义要求。
+- **澄清后返回：** 从真实 NASNet Required 与当前 Provided 的对照中，固定最小有类型结果、关系
+  约束与封闭机械 Projection 边界；diagnostics interface-readiness 保留为 exporter v1 后续主线。
+- **下一问题：** 审核 ADR-037 的输入地址、Action identity、物化独立性与术语同步；审核通过并提交
+  后，再返回 NASNet Writer Required Contract 的 v1 具体声明。
+- **状态：** 有类型结果主体与模型契约 / loader 兼容分离均已由维护者确认但尚未正式记录；真实检查
+  已发现 feature identity、committed scope、train labels、train-graph coverage 与 protocol manifest
+  缺口；fold 作为相同约束的坐标平移已确认。维护者进一步纠正：PairSet 不作为独立根类型，而按
+  relation-valued expression result + label constraint 理解；fold / train / test 身份由框架 result
+  coordinate、编译谱系与完整性绑定承担。ADR-032 已有 expression coordinate、result coordinate
+  与 source mapping 的概念基础，但具体稳定 tag / schema 尚未固定。维护者已确认：框架只允许消费
+  预先声明的公共结构位置；绑定地址由 root PipelineComputationID + 稳定 result / expression
+  coordinate 构成；规范化 Required / Projection Contracts 与真正影响行为的 core conditions 共同
+  确定 Export Computation，物理 materialization 不形成第二套身份。该结论已由 ADR-037 正式记录，
+  当前处于审核—修正—提交闭环；具体表面语法、通用求解器、扩展 primitive、registry / ontology
+  generation 与公共 API 延后。
 
 ## 已接受的直接前提
 
@@ -67,6 +78,8 @@ expression categories、binding、类型传播与 source mapping 接口准备。
   [`ADR-035`](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)
 - Provided / Required Contract satisfaction 与封闭机械 Projection：
   [`ADR-036`](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)
+- 框架声明的公共结果坐标与 Export Computation identity：
+  [`ADR-037`](adr/037-framework-declared-result-coordinate-and-export-computation-identity.md)
 - 当前决定索引：[`architecture/decision_map.md`](architecture/decision_map.md)
 - 只读查询、Metric 与 action 的历史统一边界：
   [`ADR-019`](adr/019-unified-semantic-view-and-action-boundary.md)

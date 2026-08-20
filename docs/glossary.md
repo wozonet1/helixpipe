@@ -82,7 +82,43 @@ scope 并完成适用 diagnostics；不能把实验语义变化隐藏在格式�
 完整信息流与 legacy reader 边界见
 [ADR-035](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)；contract satisfaction 与
 封闭机械投影见
-[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)。
+[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)；公共结果坐标与
+Export Computation identity 见
+[ADR-037](adr/037-framework-declared-result-coordinate-and-export-computation-identity.md)。
+
+## Framework-declared Public Result Coordinate / 框架声明的公共结果坐标
+
+**状态：Accepted conceptual contract；最终名称、namespace、schema 与 API deferred。**
+
+Producer 结果契约预先声明的稳定、有类型消费位置。它可以 source-map 到冻结表达树中的规范
+expression coordinate，但不允许任意内部节点因可下钻或被添加便利 tag 就成为外部依赖。作者可见
+名称只确定性解析到规范公共坐标；显示名、文件路径、目录和表达式树偶然位置不定义计算身份。
+
+一次绑定地址由 `producer PipelineComputationID + public result / expression coordinate` 唯一定位。
+若内部表达式结果需要成为正式外部依赖，必须先进入 producer 声明的结果契约，并继续遵守适用的
+Computation promotion 边界。完整决定见
+[ADR-037](adr/037-framework-declared-result-coordinate-and-export-computation-identity.md)。
+
+## Export Computation / 导出计算
+
+**状态：Accepted conceptual computation；具体 class、identity encoding 与 Result schema deferred。**
+
+把一个 root producer Computation 的公共结果绑定，在规范化 Required Contract 通过后，按规范化
+Projection Contract 确定性物化为模型原生表示的正式 Computation：
+
+```text
+Export Computation
+  = Data: root producer PipelineComputationID + public result coordinates
+  + Action: normalized Required Contract + normalized Projection Contract
+  + thin Context / ComputationHub
+  + behavior-affecting conditions
+```
+
+公共坐标只选择 root producer Result 的有类型读取位置，不成为独立 dependency node。只有改变
+acceptance 或可观察输出的 core policy / implementation conditions 进入身份。Result、
+artifact、checksum、run ID、storage path 与等价 backend 不建立第二套身份；它们负责执行读取、
+完整性、物化和 provenance。完整决定见
+[ADR-037](adr/037-framework-declared-result-coordinate-and-export-computation-identity.md)。
 
 ## Canonical Result Vocabulary / 规范结果词汇
 
@@ -110,7 +146,9 @@ Computation contracts 补足。未来可以由 ontology + framework-owned typed 
 
 三者共同引用 Canonical Result Vocabulary，不建立新的数据领域。v1 只使用封闭的机械操作集合，
 不允许 Writer 通过任意自定义函数获得 contract guarantee。完整推导见
-[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)。
+[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)；Contracts 进入
+Export Computation identity 的规则见
+[ADR-037](adr/037-framework-declared-result-coordinate-and-export-computation-identity.md)。
 
 ## Policy Computation / 策略计算
 

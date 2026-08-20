@@ -1,10 +1,14 @@
 ### **ADR-036: 以 Provided–Required Contract 满足关系约束导出投影**
 
-**状态：** 已接受（Accepted）
+**状态：** 已接受（Accepted；由 ADR-037 补充公共结果坐标与 Export Computation identity）
 
 **决策形成日期：** 2026-08-20
 
 **正式记录日期：** 2026-08-20
+
+**后续补充：** ADR-037 将本文延后的计算身份细化为 framework-declared public result coordinate、
+规范化 Required / Projection Contracts 与 behavior-affecting conditions 的统一 Export Computation；
+本文的满足关系、封闭 Projection 和上游语义边界保持不变。
 
 **Awareness basis：**
 

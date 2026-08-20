@@ -304,6 +304,21 @@
 - **Status:** accepted conceptual contract; concrete term model, syntax, IR, solver, primitive catalog and
   APIs deferred
 
+### D37. Exporter 只消费框架声明的公共结果坐标，导出本身形成正式 Computation
+
+- **Decision:** Producer 结果契约预先声明可供下游消费的公共结果坐标；作者 tag 只能解析到这些
+  规范坐标，不能把任意内部表达式节点变成外部依赖。一次 Export Computation 以单一 root
+  PipelineComputationID 与公共 result / expression coordinates 为 Data；坐标只选择 Result 读取面，
+  不形成独立 dependency node。规范化 Required /
+  Projection Contracts 为 Action，并只加入真正影响 acceptance 或输出的 core conditions。Result、
+  run、checksum、storage path 与等价 materialization 不形成第二套身份。
+- **Owned by:** `docs/adr/037-framework-declared-result-coordinate-and-export-computation-identity.md`,
+  `docs/glossary.md`
+- **Why it matters:** 让一次导出能够唯一定位、重放和审计，同时阻止 Writer 依赖内部表达式路径、
+  物理文件布局或名义版本，并保留缓存恢复、等价 backend 与重新物化能力。
+- **Status:** accepted conceptual contract; concrete coordinate/tag schema, registry, ExportResult, cache,
+  checkpoint and backend APIs deferred
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：
