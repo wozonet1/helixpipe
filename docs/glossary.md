@@ -80,7 +80,9 @@ scope、task role、masking 或 leakage policy。
 scope 并完成适用 diagnostics；不能把实验语义变化隐藏在格式适配中。
 
 完整信息流与 legacy reader 边界见
-[ADR-035](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)。
+[ADR-035](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)；contract satisfaction 与
+封闭机械投影见
+[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)。
 
 ## Canonical Result Vocabulary / 规范结果词汇
 
@@ -94,6 +96,21 @@ Mapping、Feature artifact 与其他结果继续保持原生类型和 producer r
 positive / sampled-negative、committed scope、producer 与 result coordinate 等由 Experiment /
 Computation contracts 补足。未来可以由 ontology + framework-owned typed template 确定性生成
 一部分规范术语或 requirements，具体机制延后。
+
+## Provided / Required / Projection Contract / 可提供、需求与投影契约
+
+**状态：Accepted conceptual contract；最终名称、最小类型单位、语法与 API deferred。**
+
+- **Provided Contract**：Reader mapping 或正式 Result access 基于实际证据声明当前输入已经提供的
+  规范结果、关系和形式限制；无法证明的关系不进入有效 contract。
+- **Required Contract**：Writer 声明模型必须获得哪些规范结果、关系与额外形式限制，不反向定义
+  所有 HelixPipe 结果的全局必备字段。
+- **Projection Contract**：在 `Provided ⊨ Required` 成立后，声明规范结果怎样通过框架已知的机械
+  操作投影为目标列、数组轴、局部 ID、dtype 与物理布局。
+
+三者共同引用 Canonical Result Vocabulary，不建立新的数据领域。v1 只使用封闭的机械操作集合，
+不允许 Writer 通过任意自定义函数获得 contract guarantee。完整推导见
+[ADR-036](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)。
 
 ## Policy Computation / 策略计算
 

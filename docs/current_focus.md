@@ -15,9 +15,9 @@
 
 当前顺序是：
 
-1. 先审核并封闭已经实现的 `source_root / workspace_root / cache_root` 拆分，形成独立 checkpoint；
-2. 按 ADR-035 固定 `legacy artifact recovery -> canonical result binder / validator -> concrete
-   exporter` 的最小责任边界；长期 writer 绑定 HelixPipe 规范结果，legacy reader 不成为公共契约；
+1. `source_root / workspace_root / cache_root` 拆分已经审核、测试并形成独立 checkpoint；
+2. ADR-035 / ADR-036 已固定 Processor–Exporter 信息流以及 `Provided ⊨ Required -> closed
+   Projection` 的根模型；长期 writer 绑定 HelixPipe 规范结果，legacy reader 不成为公共契约；
 3. 对选定真实产物运行 preflight，并在上游补齐 nodes / features 对齐、NASNet committed scope、
    train labels 负样本三个已知阻断项；
 4. 实现最小共用 frame 与 NASNet exporter，再使用 `/e/zhucj/envs/nasnet-gnn` 完成
@@ -47,20 +47,14 @@ expression categories、binding、类型传播与 source mapping 接口准备。
 
 ## 当前对话恢复点
 
-- **当前主线：** Formula、result-rooted replay、mapped application 与 Computation lowering 的语义
-  checkpoint 已由 ADR-033 / ADR-034 收敛。下一步固定语言无关的最小 expression / application
-  categories、binding rules、类型传播、source mapping 和 compile-time / runtime error 边界。
-- **已关闭分支：** 若统计排除 input graph 中未指定的关系，关系限定由 GraphScopeDefinition / 其他
-  graph-valued preparation 形成 immediate input GraphView；Formula-local attribute selection 只定义
-  评价主体或其他非图值数学局部，不缩小 graph operator 可读 receiver universe。
-- **已验证切片：** ConnectivityPartition、participant-conditioned full-graph degree、
-  `Partition -> mapped Formula -> keyed MetricResult` 与静态 graph-valued expression 自动 promotion
-  已覆盖 value、动态 axis、局部 graph expressions、Metric dependency、Hub、Result 与 exact replay。
-- **下一问题：** 第一版共享表达核心最少需要区分哪些语言无关节点和 application 边界，才能唯一
-  表达 Formula-local value、nearest-graph replay、evidence/context select、Partition mapping 与
-  automatic promotion，而不提前固定 Python / DSL 表面语法？
-- **状态：** 语义 checkpoint 已正式记录；具体 DSL、operator / context catalog、IR representation、
-  registry / ontology resolution、backend、schema、缓存、物化与 API 继续延后。
+- **当前主线：** ADR-035 / ADR-036 已固定 Reader mapping、Provided / Required Contract satisfaction
+  与封闭机械 Projection 的根模型；下一步从 NASNet preflight 反推 v1 contract 的最小表达单位。
+- **当前澄清分支：** 无；通用独立 converter、fingerprint 等价和任意 Writer transformation 已关闭。
+- **澄清后返回：** 先完成 exporter v1 纵向切片；diagnostics interface-readiness 保留为后续主线。
+- **下一问题：** v1 contract 应直接引用哪些现有有类型结果与坐标，才能表达 nodes / features 对齐、
+  endpoint membership、fold role 和 label domain，而不退化为平面字段 schema？
+- **状态：** contract 根模型已正式记录；最终术语、DSL / IR、求解器、primitive catalog、Computation
+  identity、registry / ontology generation 与 API 继续延后。
 
 ## 已接受的直接前提
 
@@ -71,6 +65,8 @@ expression categories、binding、类型传播与 source mapping 接口准备。
   [`ADR-026`](adr/026-author-aware-public-language-and-extension-boundary.md)
 - Processor、内部 Pipelines 与 Exporter 共享规范结果词汇的端到端信息流：
   [`ADR-035`](adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)
+- Provided / Required Contract satisfaction 与封闭机械 Projection：
+  [`ADR-036`](adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)
 - 当前决定索引：[`architecture/decision_map.md`](architecture/decision_map.md)
 - 只读查询、Metric 与 action 的历史统一边界：
   [`ADR-019`](adr/019-unified-semantic-view-and-action-boundary.md)
@@ -181,10 +177,9 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-先完成并审核路径根拆分的独立 checkpoint；随后固定 legacy artifact recovery、规范结果 binding /
-验证和具体 exporter 的最小责任边界，再以只读 preflight 的真实失败报告确定最小上游修复集合。
-只有 nodes / features 对齐、NASNet committed scope 与显式 train / test 正负集合均成立后，才进入
-NASNet 格式投影。
+先用 ADR-036 的 `Provided ⊨ Required` 根模型为选定真实产物生成只读 preflight failure report，
+并以该纵向切片确定 v1 contract 的最小有类型表达单位和封闭操作集合。只有 nodes / features 对齐、
+NASNet committed scope 与显式 train / test 正负集合均成立后，才进入 NASNet Projection。
 
 Diagnostics 主线已经完成 Formula v0、动态 Partition mapping、result-rooted replay 与 automatic
 promotion 的纸面编译；其下一 checkpoint 是语言无关的 interface-readiness 契约。本次交付不重新

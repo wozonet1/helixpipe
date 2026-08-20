@@ -1,10 +1,13 @@
 ### **ADR-035: 确立规范结果词汇与 Processor–Exporter 端到端信息流**
 
-**状态：** 已接受（Accepted）
+**状态：** 已接受（Accepted；由 ADR-036 补充 contract satisfaction 与 projection 边界）
 
 **决策形成日期：** 2026-08-20
 
 **正式记录日期：** 2026-08-20
+
+**后续补充：** ADR-036 将本文延后的 binding 细化为 Provided / Required Contract 满足检查与
+封闭的机械 Projection；本文的端到端信息流、单一规范词汇和 exporter 禁止事项保持不变。
 
 **编号协调：** ADR-033 与 ADR-034 已由并行的 connectivity-metric vertical-slice checkpoint
 保留；本文按全局正式记录顺序使用 ADR-035，避免 worktree 合并时产生编号冲突。

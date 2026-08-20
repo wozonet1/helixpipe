@@ -291,6 +291,19 @@
   的路径。
 - **Status:** accepted; concrete term, registry, binding and result-access APIs deferred
 
+### D36. Provided Contract 必须满足 Writer Requirement，v1 只执行封闭机械 Projection
+
+- **Decision:** Reader mapping / Result access 基于证据形成 Provided Contract，Writer 以 Required
+  Contract 声明所需规范结果与形式关系，并以 Projection Contract 声明目标布局。Core 只有在
+  `Provided ⊨ Required` 后才执行框架已知的封闭机械操作并验证输出；contract checking 不拥有
+  scope、split、sampling、label 或 leakage 决策。
+- **Owned by:** `docs/adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md`,
+  `docs/architecture/awareness_model.md`, `docs/glossary.md`
+- **Why it matters:** 把历史文件恢复、模型输入要求和目标格式投影变成可解释的形式检查，同时避免
+  Reader / Writer 重复硬编码约束或用任意转换函数绕过 HelixPipe 上游语义。
+- **Status:** accepted conceptual contract; concrete term model, syntax, IR, solver, primitive catalog and
+  APIs deferred
+
 ## Maintenance Rule
 
 当新的设计讨论稳定为可执行边界时，未来 agent 应执行以下动作：

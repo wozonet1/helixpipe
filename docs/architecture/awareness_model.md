@@ -271,6 +271,12 @@ relation、endpoint 与领域属性的术语由 Ontology Registry 锚定，实�
 Computation owned contracts 补足。具体结果 binding、模板生成与 registry API 延后；完整推导见
 [`ADR-035`](../adr/035-canonical-result-vocabulary-and-processor-exporter-flow.md)。
 
+Exporter binding 采用同一 author-aware contract language 的三个方向：Reader mapping 形成带证据的
+Provided Contract，Writer Required Contract 声明模型需要的规范结果与形式关系，Projection
+Contract 声明到目标布局的机械映射。框架只在 `Provided ⊨ Required` 后执行已知的封闭机械操作并
+验证输出；这套 contract 不拥有上游科研语义。完整边界见
+[`ADR-036`](../adr/036-provided-required-contract-satisfaction-and-closed-export-projection.md)。
+
 HelixPipe 提供一族 concern-specific 的小型语言，而不是万能 DSL。GraphScopeDefinition 负责范围
 选择，MetricFormula 负责在不带具体 ontology 角色的图结构上定义算法，Result Algebra 负责标准
 value 读取；它们各自保留原生类型和责任，共享确定性规范化、类型检查、注册发现、结构化错误、
