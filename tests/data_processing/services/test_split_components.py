@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pandas as pd
+
 from helixpipe.data_processing.services.components.task_graph_split import (
     EvaluableLabelSplitter,
     TaskRecordPartitioner,
@@ -81,3 +83,50 @@ def test_evaluable_label_splitter_owns_default_pool_scope():
 
     assert pool_scope.node_categories == ["molecule"]
     assert captured["selector"] is pool_scope
+
+
+def _warm_splitter_for_strategy_test(targets, *, k_folds=2):
+    splitter = EvaluableLabelSplitter.__new__(EvaluableLabelSplitter)
+    splitter.num_folds = k_folds
+    splitter.is_cold_start = False
+    splitter._items_to_split = pd.DataFrame({"target": targets})
+    splitter.evaluable_store = SimpleNamespace(
+        _schema=SimpleNamespace(target_id="target")
+    )
+    splitter.seed = 42
+    splitter._iterator = None
+    splitter._resolved_split_contract = {
+        "split_unit": "evaluable_relation",
+        "assignment": "unresolved",
+        "shuffle": True,
+        "stratification": "none",
+        "fallback": "none",
+        "fallback_applied": False,
+    }
+    return splitter
+
+
+def test_cv1_records_target_stratified_k_fold_when_feasible():
+    splitter = _warm_splitter_for_strategy_test(["p1", "p1", "p2", "p2"])
+
+    splitter._prepare_iterator()
+
+    assert splitter.resolved_split_contract == {
+        "split_unit": "evaluable_relation",
+        "assignment": "k_fold",
+        "shuffle": True,
+        "stratification": "target_entity",
+        "fallback": "none",
+        "fallback_applied": False,
+    }
+
+
+def test_cv1_records_unstratified_fallback_when_target_counts_are_small():
+    splitter = _warm_splitter_for_strategy_test(["p1", "p2", "p3", "p4"])
+
+    splitter._prepare_iterator()
+
+    assert splitter.resolved_split_contract["assignment"] == "k_fold"
+    assert splitter.resolved_split_contract["stratification"] == "none"
+    assert splitter.resolved_split_contract["fallback"] == "unstratified_k_fold"
+    assert splitter.resolved_split_contract["fallback_applied"] is True

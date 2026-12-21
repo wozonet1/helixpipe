@@ -63,6 +63,10 @@ def test_build_split_records_metadata_records_fold_view_metadata():
         output_count=4,
         dropped_count=1,
         split_protocol="cold",
+        split_contract={
+            "split_unit": "entity",
+            "assignment": "k_fold",
+        },
     )
 
     assert metadata == {
@@ -71,6 +75,10 @@ def test_build_split_records_metadata_records_fold_view_metadata():
         "fold_idx": 1,
         "fold_count": 5,
         "split_protocol": "cold",
+        "resolved_split_contract": {
+            "split_unit": "entity",
+            "assignment": "k_fold",
+        },
         "input_count": 5,
         "output_count": 4,
         "dropped_count": 1,
@@ -147,6 +155,13 @@ def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatc
 
         def __iter__(self):
             yield _evaluable_result()
+
+        @property
+        def resolved_split_contract(self):
+            return {
+                "split_unit": "entity",
+                "assignment": "k_fold",
+            }
 
     class FakeBackgroundLeakageFilter:
         init_count = 0

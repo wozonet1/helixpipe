@@ -55,6 +55,20 @@ class EvaluableLabelSplitter:
         else:
             self._items_to_split = self.evaluable_store.dataframe
         self._iterator: Union[Iterator, None] = None
+        self._resolved_split_contract: dict[str, object] = {
+            "split_unit": "entity" if self.is_cold_start else "evaluable_relation",
+            "assignment": "unresolved",
+            "shuffle": True,
+            "stratification": "none",
+            "fallback": "none",
+            "fallback_applied": False,
+        }
+
+    @property
+    def resolved_split_contract(self) -> dict[str, object]:
+        """返回本次数据上真正执行的机械划分策略。"""
+
+        return dict(self._resolved_split_contract)
 
     def __iter__(self) -> "EvaluableLabelSplitter":
         self._prepare_iterator()
@@ -126,6 +140,9 @@ class EvaluableLabelSplitter:
 
     def _prepare_iterator(self) -> None:
         if self.num_folds <= 1 or len(self._items_to_split) == 0:
+            self._resolved_split_contract["assignment"] = (
+                "empty" if len(self._items_to_split) == 0 else "holdout"
+            )
             self._iterator = iter([None])
             return
         if self.is_cold_start:
@@ -134,6 +151,7 @@ class EvaluableLabelSplitter:
                     f"Cold-start mode requires a list of items to split, but got {type(self._items_to_split).__name__}"
                 )
             kf = KFold(n_splits=self.num_folds, shuffle=True, random_state=self.seed)
+            self._resolved_split_contract["assignment"] = "k_fold"
             self._iterator = iter(kf.split(self._items_to_split))
             return
         if not isinstance(self._items_to_split, pd.DataFrame):
@@ -148,10 +166,24 @@ class EvaluableLabelSplitter:
                 "Cannot use StratifiedKFold due to small class sizes. Falling back to KFold."
             )
             kf = KFold(n_splits=self.num_folds, shuffle=True, random_state=self.seed)
+            self._resolved_split_contract.update(
+                {
+                    "assignment": "k_fold",
+                    "stratification": "none",
+                    "fallback": "unstratified_k_fold",
+                    "fallback_applied": True,
+                }
+            )
             self._iterator = iter(kf.split(df))
         else:
             skf = StratifiedKFold(
                 n_splits=self.num_folds, shuffle=True, random_state=self.seed
+            )
+            self._resolved_split_contract.update(
+                {
+                    "assignment": "k_fold",
+                    "stratification": "target_entity",
+                }
             )
             self._iterator = iter(skf.split(df, y_stratify))
 
@@ -176,7 +208,7 @@ class EvaluableLabelSplitter:
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         y_stratify = df[self.evaluable_store._schema.target_id]
         try:
-            return cast(
+            result = cast(
                 tuple[pd.DataFrame, pd.DataFrame],
                 train_test_split(
                     df,
@@ -186,11 +218,18 @@ class EvaluableLabelSplitter:
                     shuffle=True,
                 ),
             )
+            self._resolved_split_contract.update(
+                {
+                    "assignment": "holdout",
+                    "stratification": "target_entity",
+                }
+            )
+            return result
         except ValueError:
             logger.warning(
                 "Stratification failed in train_test_split. Falling back to random split."
             )
-            return cast(
+            result = cast(
                 tuple[pd.DataFrame, pd.DataFrame],
                 train_test_split(
                     df,
@@ -199,6 +238,15 @@ class EvaluableLabelSplitter:
                     shuffle=True,
                 ),
             )
+            self._resolved_split_contract.update(
+                {
+                    "assignment": "holdout",
+                    "stratification": "none",
+                    "fallback": "unstratified_holdout",
+                    "fallback_applied": True,
+                }
+            )
+            return result
 
     def _from_empty(self) -> InteractionStore:
         return InteractionStore._from_dataframe(pd.DataFrame(), self.config)

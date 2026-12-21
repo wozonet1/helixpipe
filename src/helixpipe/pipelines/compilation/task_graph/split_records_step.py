@@ -121,6 +121,7 @@ class SplitRecordsStep:
             config=self._config,
             audit_context=self._audit_context,
             split_protocol=self._config.training.coldstart.mode,
+            split_contract=self._evaluable_splitter.resolved_split_contract,
             random_seed=self._seed,
         )
 
@@ -134,6 +135,7 @@ def build_split_records_step_result(
     id_mapper: IDMapper,
     config: AppConfig,
     split_protocol: str,
+    split_contract: Optional[dict[str, Any]] = None,
     audit_context: Optional[AuditStepContext] = None,
     random_seed: Optional[int] = None,
 ) -> SplitRecordsStepResult:
@@ -167,6 +169,7 @@ def build_split_records_step_result(
             ),
             dropped_count=background_result.dropped_count,
             split_protocol=split_protocol,
+            split_contract=split_contract,
             random_seed=random_seed,
         ),
     )
@@ -176,6 +179,7 @@ def build_split_records_metadata(
     *,
     fold_context: FoldContext,
     split_protocol: str,
+    split_contract: Optional[dict[str, Any]] = None,
     input_count: Optional[int] = None,
     output_count: Optional[int] = None,
     dropped_count: Optional[int] = None,
@@ -193,6 +197,8 @@ def build_split_records_metadata(
     }
     if random_seed is not None:
         summary_metadata["random_seed"] = random_seed
+    if split_contract:
+        summary_metadata["resolved_split_contract"] = dict(split_contract)
     if metadata:
         summary_metadata.update(metadata)
 
