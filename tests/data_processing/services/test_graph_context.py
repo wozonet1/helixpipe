@@ -120,7 +120,16 @@ class TestGraphContext(unittest.TestCase):
             self.num_local_mols,
             self.global_mol_embeddings,
             self.global_prot_embeddings,
-            self.global_num_mols,
+            {logic_id: logic_id for logic_id in range(self.global_num_mols)},
+            {
+                logic_id: row
+                for row, logic_id in enumerate(
+                    range(
+                        self.global_num_mols,
+                        self.global_num_mols + self.global_num_prots,
+                    )
+                )
+            },
         )
 
         # a. 验证分子嵌入
@@ -137,6 +146,19 @@ class TestGraphContext(unittest.TestCase):
         self.assertTrue(torch.equal(local_prot_emb[0], self.global_prot_embeddings[0]))
         self.assertTrue(torch.equal(local_prot_emb[1], self.global_prot_embeddings[2]))
         print("  ✅ Passed (2): Local embeddings are sliced correctly.")
+
+    def test_embedding_slicing_uses_explicit_rows_not_logic_id_offsets(self):
+        """LogicID 非连续、类别交错时仍按显式 row binding 读取。"""
+        local_mol, local_prot = slice_embeddings(
+            [101, 7, 900],
+            2,
+            torch.tensor([[10.0], [20.0]]),
+            torch.tensor([[30.0]]),
+            {101: 1, 7: 0},
+            {900: 0},
+        )
+        self.assertEqual(local_mol[:, 0].tolist(), [20.0, 10.0])
+        self.assertEqual(local_prot[:, 0].tolist(), [30.0])
 
     def test_local_type_mapping(self):
         """测试点3: 局部的ID到类型的映射是否正确。"""

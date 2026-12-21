@@ -17,13 +17,6 @@
 
 ## P1：正确性与身份安全
 
-### `slice_embeddings()` 仍假设 protein LogicID 连续偏移
-
-- **观察到的差距：** 部分逻辑仍以 `gid - num_molecules` 推导 protein feature row；加入更多
-  node types 后可能发生嵌入错位。
-- **已接受目标：** 通过 `IDMapper` 或显式映射解析 feature row，不依赖节点类型排列和连续区间。
-- **进入执行的条件：** 修改 feature slicing 或扩展第三种 node type 时一并修复并增加回归测试。
-
 ### Canonical ID 类型规范化尚未完全中心化
 
 - **观察到的差距：** Processor、`IDMapper`、`InteractionStore` 和 validator 都可能接触外部 ID；

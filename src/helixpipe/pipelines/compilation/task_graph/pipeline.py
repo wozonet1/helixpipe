@@ -13,6 +13,7 @@ from helixpipe.data_processing import (
     SelectorExecutor,
 )
 from helixpipe.data_processing.services.graph_context import (
+    build_feature_row_maps,
     build_local_id_mapping,
     build_local_id_to_type,
     convert_dataframe_to_global,
@@ -98,6 +99,8 @@ def _stage7_split_and_build_graphs(
         for _, row in sampled_store.dataframe.iterrows()
     }
 
+    molecule_feature_rows, protein_feature_rows = build_feature_row_maps(id_mapper)
+
     # 6. 循环每个Fold，执行图构建和标签生成
     for fold_idx in range(1, config.training.k_folds + 1):
         fold_context = FoldContext(
@@ -160,7 +163,8 @@ def _stage7_split_and_build_graphs(
             num_local_mols,
             molecule_embeddings,
             protein_embeddings,
-            id_mapper.num_molecules,
+            molecule_feature_rows,
+            protein_feature_rows,
         )
         local_id_to_type = build_local_id_to_type(l2g, id_mapper)
 

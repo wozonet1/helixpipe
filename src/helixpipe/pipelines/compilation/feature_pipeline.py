@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 from typing import Sequence, cast
@@ -8,6 +9,7 @@ import torch
 
 import helixlib as hx
 from helixpipe.data_processing import IDMapper
+from helixpipe.data_processing.services.graph_context import build_feature_row_maps
 from helixpipe.features import extract_features
 from helixpipe.typing import (
     CID,
@@ -18,8 +20,45 @@ from helixpipe.typing import (
     NodeCategory,
 )
 from helixpipe.utils import get_path
+from helixpipe.utils.atomic_io import atomic_save_numpy, atomic_write_json
 
 logger = logging.getLogger(__name__)
+
+
+def _feature_order_metadata(id_mapper: IDMapper) -> dict[str, object]:
+    """生成可复算的 feature row identity 证据。"""
+    molecule_rows, protein_rows = build_feature_row_maps(id_mapper)
+    molecule_logic_ids = [
+        logic_id
+        for logic_id, _row in sorted(molecule_rows.items(), key=lambda item: item[1])
+    ]
+    protein_logic_ids = [
+        logic_id
+        for logic_id, _row in sorted(protein_rows.items(), key=lambda item: item[1])
+    ]
+    identities = [
+        (
+            str(id_mapper.logic_id_to_type_map[key]),
+            str(id_mapper.logic_id_to_auth_id_map[key]),
+        )
+        for key in molecule_logic_ids + protein_logic_ids
+    ]
+    canonical = json.dumps(
+        {
+            "molecule_logic_ids": molecule_logic_ids,
+            "protein_logic_ids": protein_logic_ids,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return {
+        "molecule_logic_ids": molecule_logic_ids,
+        "protein_logic_ids": protein_logic_ids,
+        "entity_identity_sha256": hashlib.sha256(
+            json.dumps(identities, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
+        "node_order_sha256": hashlib.sha256(canonical).hexdigest(),
+    }
 
 
 def _stage6_generate_features(
@@ -41,6 +80,7 @@ def _stage6_generate_features(
         final_features_path.parent / f"{final_features_path.stem}_metadata.json"
     )
     feature_flag = config.runtime.force_regenerate_features
+    expected_order = _feature_order_metadata(id_mapper)
     # --- 缓存检查 (含元数据校验) ---
     if final_features_path.exists() and not feature_flag:
         features_np = np.load(final_features_path)
@@ -66,6 +106,13 @@ def _stage6_generate_features(
             elif metadata.get("embedding_dim") != features_np.shape[1]:
                 logger.warning(
                     f"    - Cached embedding dim ({features_np.shape[1]}) != expected ({metadata.get('embedding_dim')}). Regenerating."
+                )
+                valid_cache = False
+            elif any(
+                metadata.get(key) != value for key, value in expected_order.items()
+            ):
+                logger.warning(
+                    "    - Cached feature row identity does not match the current IDMapper. Regenerating."
                 )
                 valid_cache = False
         else:
@@ -191,20 +238,18 @@ def _stage6_generate_features(
         .numpy()
     )
     hx.ensure_path_exists(final_features_path)
-    np.save(final_features_path, all_feature_embeddings)
+    # 中断后不能让旧身份元数据被用于新矩阵。
+    metadata_path.unlink(missing_ok=True)
+    atomic_save_numpy(final_features_path, all_feature_embeddings)
 
-    try:
-        feat_cfg = config.data_params.feature_extractors
-        metadata = {
-            "molecule_model": feat_cfg["molecule"].model_name,
-            "protein_model": feat_cfg["protein"].model_name,
-            "embedding_dim": all_feature_embeddings.shape[1],
-        }
-        metadata_path.write_text(json.dumps(metadata, indent=2))
-    except Exception:
-        logger.warning(
-            "    - Failed to write feature metadata file. Cache will be invalidated on next run."
-        )
+    feat_cfg = config.data_params.feature_extractors
+    metadata = {
+        "molecule_model": feat_cfg["molecule"].model_name,
+        "protein_model": feat_cfg["protein"].model_name,
+        "embedding_dim": all_feature_embeddings.shape[1],
+        **expected_order,
+    }
+    atomic_write_json(metadata_path, metadata)
 
     logger.info(
         f"--> Final aggregated features saved to: '{final_features_path.name}'. Shape: {all_feature_embeddings.shape}"

@@ -7,6 +7,7 @@ Pipeline QA Validation Script — 端到端数据质量门控检查。
 在 pipeline 运行后执行，一次性检查 7 个质量维度，输出结构化报告。
 """
 
+import hashlib
 import json
 import logging
 from collections import defaultdict
@@ -337,7 +338,9 @@ def check_id_alignment(cfg: AppConfig, k_folds: int) -> CheckResult:
     features_path = get_path(cfg, "processed.common.node_features")
     graph_factory = get_path(cfg, "processed.specific.graph_template")
 
-    nodes_df = pd.read_csv(nodes_path, low_memory=False)
+    nodes_df = pd.read_csv(
+        nodes_path, dtype={"authoritative_id": str}, keep_default_na=False
+    )
     id_col = "global_id" if "global_id" in nodes_df.columns else "entity_id"
     node_ids = set(nodes_df[id_col].astype(str))
     details: list[str] = []
@@ -357,6 +360,41 @@ def check_id_alignment(cfg: AppConfig, k_folds: int) -> CheckResult:
         details.append(
             f"  embedding dim: {features.shape[1] if features.ndim == 2 else 'N/A'}"
         )
+
+        metadata_path = features_path.parent / f"{features_path.stem}_metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        order_payload = {
+            "molecule_logic_ids": metadata.get("molecule_logic_ids", []),
+            "protein_logic_ids": metadata.get("protein_logic_ids", []),
+        }
+        canonical = json.dumps(
+            order_payload, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        if hashlib.sha256(canonical).hexdigest() != metadata.get("node_order_sha256"):
+            errors.append("feature node-order fingerprint is invalid")
+        ordered_ids = (
+            order_payload["molecule_logic_ids"] + order_payload["protein_logic_ids"]
+        )
+        if {str(value) for value in ordered_ids} != node_ids:
+            errors.append("feature row identities do not match nodes.csv identities")
+        elif len(ordered_ids) != features.shape[0]:
+            errors.append("feature row identity count does not match feature rows")
+        elif len(node_ids) != len(nodes_df):
+            errors.append("duplicate node IDs")
+        else:
+            nodes = nodes_df.set_index(id_col)
+            identities = [
+                (
+                    str(nodes.at[key, "node_type"]),
+                    str(nodes.at[key, "authoritative_id"]),
+                )
+                for key in ordered_ids
+            ]
+            digest = hashlib.sha256(
+                json.dumps(identities, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            if digest != metadata.get("entity_identity_sha256"):
+                errors.append("feature authoritative identities do not match nodes.csv")
 
     # Graph node alignment (fold 1 as sample)
     gdf = pd.read_csv(graph_factory(prefix="fold_1", suffix="train"))

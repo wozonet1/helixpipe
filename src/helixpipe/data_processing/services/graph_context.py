@@ -60,13 +60,32 @@ def slice_embeddings(
     num_mols: int,
     global_mol_embeddings: torch.Tensor,
     global_prot_embeddings: torch.Tensor,
-    num_total_molecules: int,
+    molecule_row_by_logic_id: dict[LogicID, int],
+    protein_row_by_logic_id: dict[LogicID, int],
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """
-    根据局部ID映射，从全局 embedding 矩阵中切片出当前 fold 的局部 embedding。
+    根据显式 LogicID -> feature row binding 切片当前 fold 的 embedding。
+
+    LogicID 是科研身份，不是矩阵位置；即使类别优先级或编号布局变化，也不能
+    用连续区间偏移推导 feature row。
     """
     if num_mols > 0:
-        mol_indices = torch.tensor(local_to_global[:num_mols], dtype=torch.long)
+        missing = [
+            logic_id
+            for logic_id in local_to_global[:num_mols]
+            if logic_id not in molecule_row_by_logic_id
+        ]
+        if missing:
+            raise ValueError(
+                f"Missing molecule feature rows for LogicIDs: {missing[:10]}"
+            )
+        mol_indices = torch.tensor(
+            [
+                molecule_row_by_logic_id[logic_id]
+                for logic_id in local_to_global[:num_mols]
+            ],
+            dtype=torch.long,
+        )
         local_mol = global_mol_embeddings[mol_indices]
     else:
         local_mol = torch.empty(
@@ -76,8 +95,20 @@ def slice_embeddings(
 
     num_prots = len(local_to_global) - num_mols
     if num_prots > 0:
+        missing = [
+            logic_id
+            for logic_id in local_to_global[num_mols:]
+            if logic_id not in protein_row_by_logic_id
+        ]
+        if missing:
+            raise ValueError(
+                f"Missing protein feature rows for LogicIDs: {missing[:10]}"
+            )
         prot_indices = torch.tensor(
-            [gid - num_total_molecules for gid in local_to_global[num_mols:]],
+            [
+                protein_row_by_logic_id[logic_id]
+                for logic_id in local_to_global[num_mols:]
+            ],
             dtype=torch.long,
         )
         local_prot = global_prot_embeddings[prot_indices]
@@ -93,6 +124,30 @@ def slice_embeddings(
         f"  [slice_embeddings] Molecules: {local_mol.shape}, Proteins: {local_prot.shape}"
     )
     return local_mol, local_prot
+
+
+def build_feature_row_maps(
+    id_mapper: "IDMapper",
+) -> tuple[dict[LogicID, int], dict[LogicID, int]]:
+    """按 feature pipeline 的规范拼接顺序建立显式行映射。"""
+    molecule_logic_ids: list[LogicID] = []
+    protein_logic_ids: list[LogicID] = []
+    for node_type in id_mapper.node_types:
+        target = None
+        if id_mapper.is_molecule(node_type):
+            target = molecule_logic_ids
+        elif id_mapper.is_protein(node_type):
+            target = protein_logic_ids
+        if target is None:
+            continue
+        target.extend(
+            id_mapper.auth_id_to_logic_id_map[auth_id]
+            for auth_id in id_mapper.get_ordered_ids(node_type)
+        )
+    return (
+        {logic_id: row for row, logic_id in enumerate(molecule_logic_ids)},
+        {logic_id: row for row, logic_id in enumerate(protein_logic_ids)},
+    )
 
 
 def build_local_id_to_type(

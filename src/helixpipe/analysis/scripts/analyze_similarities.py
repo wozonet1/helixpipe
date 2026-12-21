@@ -10,6 +10,7 @@ from helixpipe.data_processing import (
 )
 from helixpipe.data_processing.services.graph_builder import HeteroGraphBuilder
 from helixpipe.data_processing.services.graph_context import (
+    build_feature_row_maps,
     build_local_id_mapping,
     build_local_id_to_type,
     slice_embeddings,
@@ -170,7 +171,7 @@ def main(cfg: AppConfig) -> None:
             num_local_mols,
             molecule_embeddings,
             protein_embeddings,
-            id_mapper.num_molecules,
+            *build_feature_row_maps(id_mapper),
         )
         local_id_to_type = build_local_id_to_type(l2g, id_mapper)
 
