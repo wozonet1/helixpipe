@@ -6,6 +6,7 @@ import pandas as pd
 
 import helixlib as hx
 from helixpipe.utils import get_path
+from helixpipe.utils.atomic_io import atomic_write_dataframe
 
 if TYPE_CHECKING:
     from helixpipe.typing import AppConfig, AuthID, LogicID
@@ -72,7 +73,7 @@ class LabelGenerator:
             prefix=f"fold_{self.fold_idx}", suffix="train"
         )
         hx.ensure_path_exists(train_labels_path)
-        train_df.to_csv(train_labels_path, index=False)
+        atomic_write_dataframe(train_labels_path, train_df)
         if self.verbose > 0:
             logger.info(
                 f"  - Saved {len(train_df)} positive training labels to '{train_labels_path.name}'."
@@ -82,7 +83,7 @@ class LabelGenerator:
             prefix=f"fold_{self.fold_idx}", suffix="test"
         )
         hx.ensure_path_exists(test_labels_path)
-        test_df.to_csv(test_labels_path, index=False)
+        atomic_write_dataframe(test_labels_path, test_df)
         if self.verbose > 0:
             pos_count = (test_df["label"] == 1).sum() if "label" in test_df else 0
             neg_count = len(test_df) - pos_count

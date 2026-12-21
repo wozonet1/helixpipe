@@ -284,7 +284,9 @@ class IDMapper:
         ].fillna("")
         output_path = get_path(self._config, "processed.common.nodes_metadata")
         hx.ensure_path_exists(output_path)
-        nodes_df.to_csv(output_path, index=False)
+        from helixpipe.utils.atomic_io import atomic_write_dataframe
+
+        atomic_write_dataframe(output_path, nodes_df)
         logger.info(f"--> Core metadata file 'nodes.csv' saved to: {output_path}")
 
     @classmethod

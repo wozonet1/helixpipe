@@ -23,6 +23,7 @@ from helixpipe.data_processing.services.graph_context import (
 from helixpipe.diagnostics import AuditLedger, AuditPipelineContext
 from helixpipe.typing import AppConfig
 from helixpipe.utils import get_path
+from helixpipe.utils.atomic_io import atomic_write_dataframe
 
 from .split_records_step import FoldContext, SplitRecordsStep
 
@@ -198,7 +199,7 @@ def _stage7_split_and_build_graphs(
             prefix=fold_context.view_id, suffix="train"
         )
         hx.ensure_path_exists(graph_output_path)
-        global_graph_df.to_csv(graph_output_path, index=False)
+        atomic_write_dataframe(graph_output_path, global_graph_df)
 
         logger.info(
             f"--> Graph for Fold {fold_context.fold_idx} saved to '{graph_output_path.name}' with {len(global_graph_df)} edges."
