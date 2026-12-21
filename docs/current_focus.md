@@ -1,30 +1,23 @@
 # HelixPipe 当前焦点
 
-> 更新时间：2026-08-20。本文件只保存当前正在推进的主线与下一个 checkpoint；完成的过程由
-> ADR 和 git 历史保存。
+> 更新时间：2026-12-21。研究计划与讨论入口保存在 `main`，C8、C9 原型保存在 `codex/urgent-adapter-prototype`。
 
 ## 当前工作区执行主线
 
-维护者已经为 `urgent-adapter-prototype` worktree 明确打开快速交付阶段：在现有实现上尽快建立
-供所有受支持 baseline 共用的最小 exporter frame，并以 NASNet-DTI 作为首个具体 exporter 和
-端到端验收切片。当前 docs 与已接受 ADR 继续约束语义所有权，但本 worktree 不以扩展完整上层
-架构为主要设计战场。
+以[辅助关系对 DTI 预测的影响与机制研究](notes/research/auxiliary_relation_study.md)为本阶段计划。
+研究哪些节点受益或受损、如何选边、加入多少以及为什么。数据、模型和核心实验合计争取
+30 天，最长 45 天。先覆盖 CV1 与 CV2，优先支持可信对照和逐样本分析。
 
-唯一执行计划 owner 是：
-[Baseline Exporter Frame v1 快速交付计划](notes/delivery/baseline_exporter_v1_delivery_plan.md)。
+## 当前对话恢复点
 
-当前顺序是：
-
-1. `source_root / workspace_root / cache_root` 拆分已经审核、测试并形成独立 checkpoint；
-2. ADR-035 / ADR-036 已固定 Processor–Exporter 信息流以及 `Provided ⊨ Required -> closed
-   Projection` 的根模型；长期 writer 绑定 HelixPipe 规范结果，legacy reader 不成为公共契约；
-3. 对选定真实产物运行 preflight，并在上游补齐 nodes / features 对齐、NASNet committed scope、
-   train labels 负样本三个已知阻断项；
-4. 实现最小共用 frame 与 NASNet exporter，再使用 `/e/zhucj/envs/nasnet-gnn` 完成
-   validate-only、受控 smoke run 和 release 冻结。
-
-本交付通道不取代既有 diagnostics 架构决定。完成 v1 后，diagnostics 主线仍从下面的已接受状态
-继续推进。
+- 当前处于历史证据核对与首轮对照定义阶段，正式起算日待定。已找到旧代码与部分 MLflow
+  记录，尚未用逐折隔离的图复现实验。首要疑点是历史 DrugBank 冷启动第五折的异常表现。
+- 本机续谈先读[划分与图的性质](notes/design/split_graph_properties.md)。先描述一折实验最终需要
+  怎样的图、哪些性质必须保持、哪些变化值得研究。划分可能直接影响辅助关系的作用机制。
+  图的数量、CV2 信息可见性和采样顺序均未定。讨论清楚后再回到首个数据集与对照设计。
+- [数据通道](notes/design/paper_benchmark_data_lane.md)和
+  [NASNet 交付计划](notes/delivery/baseline_exporter_v1_delivery_plan.md)按需引用。
+  完整三协议矩阵、通用导出框架与诊断语言均不阻断首轮对照。
 
 ## Diagnostics 架构背景
 
@@ -41,23 +34,15 @@ graph replay、Partition-mapped Formula application、动态 Result axis 与 aut
 promotion。Formula / application / lowering 的语义 checkpoint 已完成，下一步进入语言无关的
 expression categories、binding、类型传播与 source mapping 接口准备。
 
-该专题只讨论研究子图选择、增强检查和 fold 验证所需的诊断能力与可视证据。先从科研问题和用户
-需要判断什么出发，不设计具体界面，也不重新进行宽泛文献搜索。它是已经接受的架构背景，不是
-本 worktree 当前 baseline exporter v1 的实现范围。
+本阶段只实现对照所需的图诊断。以下记录保留专题恢复位置，供按需查阅。
 
-## 当前对话恢复点
+## NASNet 适配恢复点（按需继续）
 
-- **当前主线：** ADR-037 checkpoint 已审核并提交；当前回到 NASNet Writer Required Contract，先以
-  实际模型消费路径确定最小公共结果输入。
-- **当前澄清分支：** 已确认 NASNet 无条件读取旧 base files 是独立 loader compatibility gap；模型
-  Required Contract 只表达模型实际消费的规范结果与关系，不为兼容现有 loader 伪造语义要求。
-- **澄清后返回：** 从真实 NASNet Required 与当前 Provided 的对照中，固定最小有类型结果、关系
-  约束与封闭机械 Projection 边界；diagnostics interface-readiness 保留为 exporter v1 后续主线。
-- **下一问题：** 检查当前 fold producer 怎样形成 train / test relation-valued results、negative
-  samples 与 labels，再把 NASNet 模型自身需要的返回类型、label alignment / domain 等 Required
-  Contract，与 root experiment 已保证的 split、sampling、leakage 语义分开。
-- **状态：** 有类型结果主体与模型契约 / loader 兼容分离均已由维护者确认但尚未正式记录；真实检查
-  已发现 feature identity、committed scope、train labels、train-graph coverage 与 protocol manifest
+原数据通道保留来源身份与采样政策问题。恢复适配时先复查上游产物与实际模型消费条件。
+以下为此前讨论记录，接口细节尚未冻结。
+
+- **状态：** 论文数据通道已经形成执行设计笔记；有类型结果主体与模型契约 / loader 兼容分离均已由维护者确认但尚未正式记录；早期检查
+  曾发现 feature identity、committed scope、train labels、train-graph coverage 与 protocol manifest
   缺口；fold 作为相同约束的坐标平移已确认。维护者进一步纠正：PairSet 不作为独立根类型，而按
   relation-valued expression result + label constraint 理解；fold / train / test 身份由框架 result
   coordinate、编译谱系与完整性绑定承担。ADR-032 已有 expression coordinate、result coordinate
@@ -117,7 +102,7 @@ expression categories、binding、类型传播与 source mapping 接口准备。
 
 这些文件中已经接受的结论直接作为后续讨论前提。
 
-## 当前科研问题：连通覆盖与碎片化
+## 诊断专题背景：连通覆盖与碎片化
 
 “连通”直白地说，是图中的两个对象能否沿着一条或多条关系路径互相到达；“碎片化”则是一个图
 被分成了多少彼此到不了的部分，以及主要对象是否集中在少数大块中。这很重要，因为一个范围选择
@@ -194,13 +179,8 @@ Envelope；present content 只提供实际证据、warning 与处置，不默认
 
 ## 下一个合理 checkpoint
 
-先用 ADR-036 的 `Provided ⊨ Required` 根模型为选定真实产物生成只读 preflight failure report，
-并以该纵向切片确定 v1 contract 的最小有类型表达单位和封闭操作集合。只有 nodes / features 对齐、
-NASNet committed scope 与显式 train / test 正负集合均成立后，才进入 NASNet Projection。
-
-Diagnostics 主线已经完成 Formula v0、动态 Partition mapping、result-rooted replay 与 automatic
-promotion 的纸面编译；其下一 checkpoint 是语言无关的 interface-readiness 契约。本次交付不重新
-打开这些已经稳定的根边界。
+为首个数据集列出历史结果的可信范围、异常折可查证据与最小实验变量表。明确 CV1/CV2 的
+共同监督条件和各图允许的关系，记录暂不可复现的部分。具体检查点见科研计划第 6、8 节。
 
 ## 当前明确不做
 

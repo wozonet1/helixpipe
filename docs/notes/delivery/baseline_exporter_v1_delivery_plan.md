@@ -1,9 +1,16 @@
 # Baseline Exporter Frame v1 快速交付计划
 
-> 状态：执行计划，2026-08-20。
+> 2026-12-21 适用范围更新。本阶段优先级见[科研计划](../research/auxiliary_relation_study.md)。
+> 本文保留 2026-08-20 的 NASNet-DTI 专项交付方案。所列顺序和验收标准仅用于该适配任务。
+> 研究中按需复用输入检查、映射与追溯要求。首轮对照无需先完成通用导出框架或 NASNet 适配。
+>
 > 适用范围：`urgent-adapter-prototype` worktree 的第一版可运行交付。
 > 目标不是提前固定 HelixPipe 最终 exporter API，而是在现有实现上建立一套供受支持 baseline
 > 共用的最小 exporter frame；NASNet-DTI 是第一个具体 exporter 与端到端验收切片。
+
+论文优先的三数据集数据 release 路线见
+[`论文 DTI benchmark 数据通道`](../design/paper_benchmark_data_lane.md)。该路线将本计划作为第一个
+NASNet 验收切片，不扩大本计划的 v1 API 或语义范围。
 
 ## 1. 交付目标
 
@@ -57,29 +64,54 @@
 
 ## 3. 首个 NASNet 纵向切片的输入事实与阻断项
 
-当前抽查对象：
+首轮抽查对象：
 
 ```text
 /e/zhucj/helixpipe_all/_data/workspaces/urgent-adapter-prototype/
   bindingdb/processed/gtopdb_brenda_stringdb_aux/exp_cold_start_test
 ```
 
-已确认的现状：
+该历史目录已被证明不能直接导出。具体证据、已完成修复、当前负采样阻断和真实重跑准入条件统一
+记录在
+[`Baseline Exporter v1 内部正确性修复清单`](baseline_exporter_v1_internal_correctness_register.md)。
+本计划只把清单的 hard gates 作为进入 exporter 的前置条件。
 
-- `nodes.csv` 有 408,160 行，而 `node_features.npy` 只有 401,052 行；现有 feature cache 校验未检查
-  行数或节点身份，因此该产物不能直接导出。
-- 当前任务图包含 ligand 等 NASNet 不消费的节点与关系；缺少上游明确提交的 NASNet 专用
-  drug-protein scope。
-- fold 的 train labels 只有正样本且没有 `label` 列；test labels 才包含 0/1。NASNet 外部 fold
-  输入要求 train / test 都是显式二分类标签。
-- 当前没有 validation 集；v1 可以在协议明确允许时不导出 validation，但不能由 adapter 私自从
-  train 中切出一份。
+### 3.1 NASNet 暂定验收需求（非正式 Required Contract）
 
-因此以下三项是 NASNet 具体 exporter 的硬 preflight gate，而不是可以在 writer 中绕过的格式差异：
+下面的需求只用于约束 Checkpoint D 的最小上游正确性修复，防止后续讨论遗忘真实消费者需要什么。
+它来自当前 NASNet 外部 fold 消费路径与 baseline policy 的第一轮检查，尚未冻结为正式 Writer
+Required Contract，也不固定 DSL、字段、class、Result API 或物理文件格式。
 
-1. 节点表与特征矩阵可证明逐行对齐；
-2. 上游已形成 NASNet 可消费的 committed drug-protein task scope；
-3. 上游显式产生 train / test 的正负 RelationSet 或等价当前产物。
+上游修复后的每个 fold 暂时至少需要提供：
+
+1. 一个已经 committed 的 NASNet model-input GraphView。它的完整 entity universe 包含该任务的
+   drug / protein 节点，包括在严格 cold-start fold 中不出现在任何训练边上的孤立测试节点；它的
+   relation universe 只包含该 fold 的 train-positive DTI relations。PPI、drug similarity、protein
+   similarity、ligand 或其他异构关系若将来需要进入 NASNet，必须作为单独命名的 repaired / multi-
+   relation diagnostic variant，而不是由主 baseline exporter 临时加入。
+2. 一个 Feature artifact，明确 `indexed_by` 上述完整 entity universe，并带有足以证明逐行节点身份
+   与顺序的证据；行数相同本身不足以证明对齐。
+3. `train_targets` 与 `test_targets` 两个 relation-valued results。每条 relation 都与一个显式二分类
+   label 一一对应，label domain 为 `{0, 1}`，所有端点都属于 committed GraphView 的 entity
+   universe。Validation 可以不存在，但其 absent 状态必须由上游明确表达，Exporter 不得自行从
+   train 中切分。
+4. 足以区分 drug / protein 的规范实体类型信息，使 Writer 可以机械地产生 NASNet 所需的连续局部
+   ID、drug / protein 分界和可逆映射；这些局部 ID 不成为新的科研身份。
+
+Fold assignment、cold-start axis、negative-sampling policy 与 seed、权威正样本排除、leakage
+policy、committed graph scope 和 provenance 仍由 root experiment / producer 结果保证。它们不是
+Writer 重算或重新裁决的字段要求；正式 Contract 将在上游重新生成并验证真实产物后，再把这些
+继承保证与模型自身的形式要求明确分开。
+
+因此当前执行顺序是：先以这组暂定需求作为验收尺，完成最小上游修复；再重新生成并检查真实
+Provided results；随后冻结纸面 NASNet Required / Projection Contract；最后实现只做机械投影的
+Writer。这里不采用“先在坏产物上写死完整 Contract”，也不采用“完全脱离消费者需求修复上游”。
+
+### 3.2 当前已确认的内部正确性修复清单
+
+当前问题、状态与真实重跑准入条件统一由
+[`Baseline Exporter v1 内部正确性修复清单`](baseline_exporter_v1_internal_correctness_register.md)
+维护。本计划只保留 checkpoint 顺序，不再重复保存修复条目。
 
 ## 4. 执行顺序
 
@@ -137,18 +169,13 @@ checker 或 Writer 猜测缺失语义。
 
 ### Checkpoint D：最小上游有效性修复
 
-只修复阻断 v1 的当前实现，不借机实现完整未来对象模型：
+只处理
+[`内部正确性修复清单`](baseline_exporter_v1_internal_correctness_register.md)
+中仍标记为本次阻断的事项，不借机实现完整未来对象模型。Validation 只有在上游协议已经声明时
+导出；否则明确记录 absent，不在 adapter 或 baseline 内隐式切分。
 
-1. **特征缓存有效性**：缓存命中至少校验节点数量和顺序身份；不匹配时失效并重建。写出特征时
-   同时留下能证明行与 LogicID 对齐的 metadata / fingerprint。
-2. **NASNet committed scope**：由任务图上游按既有 selector / scope 语义产生 drug-protein
-   模型输入图和对应节点总体。Exporter 只验证，不再二次筛选。
-3. **显式训练负样本**：把训练负样本作为可追溯的上游命名任务集合产生，使用全局正样本排除、
-   固定 seed 和明确采样池；adapter 仅转码。测试负样本也进入同一职责清楚的产物模型。
-4. **validation 角色**：v1 只有在上游协议已经声明 validation 时导出；否则明确记录 absent，
-   不在 adapter 或 baseline 内隐式切分。
-
-完成标志：重新生成的选定样本通过 Checkpoint C 全部 hard gates。
+完成标志：清单中的真实重跑准入条件全部满足，重新生成的选定样本通过 Checkpoint C 全部 hard
+gates。
 
 ### Checkpoint E：实现最小 frame 与首个 NASNet exporter
 
@@ -237,7 +264,8 @@ release 至少包含导出 manifest、映射、preflight / validate 报告、smo
 
 第一版预计是中小工程量，但上游产物重跑可能是主要耗时：
 
-- HelixPipe：feature cache guard、训练负样本产物、NASNet 专用 scope 配置或最小 pipeline 接线；
+- HelixPipe 上游正确性：以
+  [`内部正确性修复清单`](baseline_exporter_v1_internal_correctness_register.md) 为准；
 - HelixPipe exporter frame：legacy mapping、contract checker、closed Projection、manifest 和 CLI /
   entry point；
 - 首个具体 exporter：NASNet 格式投影与真实产物验证；
