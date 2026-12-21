@@ -11,6 +11,8 @@
 - `research_positioning.md`：HelixPipe 的科研定位、生态位和长期愿景，不承担工程契约。
 - `roadmap.md`：尚未进入当前主线的未来能力与依赖顺序。
 - `implementation_gaps.md`：当前接受范围内，已有实现证据支持但尚未闭合的具体差距。
+- `documentation_gaps.md`：已由仓库证据确认、但尚未闭合的文档一致性、历史可恢复性与
+  fork-readiness 差距；不承担架构决定或实现 backlog。
 - `architecture/README.md`：当前权威架构 living docs 的职责与阅读顺序：
   - `awareness_model.md` 从 awareness 根模型推导主要边界；
   - `design_principles.md` 保存跨 ADR 长期成立的原则；

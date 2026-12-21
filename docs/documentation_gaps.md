@@ -16,20 +16,11 @@
 本文件只拥有问题状态。当前架构继续由 living docs、Glossary 与已接受 ADR 拥有；历史推导继续由
 ADR 拥有。问题闭合后删除对应条目，由修复 diff、Git 历史和必要测试保存完成证据。
 
-## P2：未来 fork 开发者难以判断实现落点
+## 当前状态
 
-### Decision Map 的实现成熟度覆盖仍不完整
-
-- **观察到的差距：** [`adr/README.md`](adr/README.md) 已把 ADR 决定状态与实现成熟度明确为两个
-  正交维度，Decision Map 的 D38 也已示范在一个当前入口中同时呈现 accepted decision 与
-  implemented / migrating 边界；但其余条目仍混用 `Status` 表达决定接受、实现开始、API 延后与
-  conceptual contract，尚未完成全量一致化和 code / test anchor 回填。
-- **具体后果：** 新 fork 的开发者已经能从 D38 判断 canonical intake 的当前落点，但查询其他
-  accepted concepts 时，仍可能需要跨 Glossary、implementation gaps、roadmap 与源码判断实现成熟度。
-- **闭合边界：** 后续对 Decision Map 做一次独立 realization audit：保留每项现有决定状态，把实现
-  成熟度拆成一致的轻量字段，并只为已经存在的实现附最小 code / test anchor；不要建立第二张
-  Decision Map，也不要从“有代码”反推架构已被接受。
-- **状态：** mechanism established；全量 realization coverage 尚未完成，不需要新的语义决定。
+当前没有未闭合的 documentation gap。Decision Map 已把全部索引条目的决定状态与实现成熟度
+拆开，并只为已有直接落点的条目附上最小 code / test anchors；后续新发现的问题仍按本文件的
+收录边界加入。
 
 ## 维护规则
 

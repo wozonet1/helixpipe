@@ -170,6 +170,7 @@ docs/
 ├── glossary.md              # 当前术语契约
 ├── research_positioning.md  # 科研定位、生态位与长期愿景
 ├── implementation_gaps.md   # 当前接受范围内的实现差距
+├── documentation_gaps.md    # 已确认的文档一致性与 fork-readiness 差距
 ├── roadmap.md               # 未来方向
 ├── adr/                     # 有时间性的决策记录
 └── notes/                   # 尚未固定、明确延后的设计和外部证据
