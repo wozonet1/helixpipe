@@ -81,16 +81,42 @@ need a workflow skill.
   and deliberately deferred decisions.
 - Prefer small, reviewable, reversible changes. Avoid unrelated churn and new
   dependencies unless explicitly requested.
-- Keep routine implementation and review with the primary agent that restored
-  the project context. Use heavy workflows, independent reviewers, or
-  multi-agent orchestration only when explicitly requested or when several core
-  boundaries or high experimental and leakage risk genuinely justify them.
 - Primary-maintainer complexity is an architecture constraint. After a root
   abstraction converges, prefer the nearest end-to-end vertical slice over
   speculative framework growth.
 - During the current agile design phase, write new local docstrings and code
   comments in Chinese by default.
 - Do not push unless the maintainer explicitly asks.
+
+## Delegation and Independent Review
+
+The primary agent retains project context and maintainer decisions. Delegate
+implementation within confirmed semantic boundaries. Return unresolved choices
+about scientific interpretation, ownership, public vocabulary, experiment
+identity, or extension contracts to the primary agent. Preserve the applicable
+skills, authoritative documents, and change authority above.
+
+Group related changes for independent read-only review when they materially
+affect any of the following:
+
+- Entity or relation identity, mappings, feature alignment, or cache validity.
+- Populations, scope, LayerMode, folds, cold-start roles, negative sampling,
+  labels, visibility, leakage, or comparability.
+- Metric interpretation, denominators, Result identity, Computation dependencies,
+  checkpoint reuse, materialization integrity, or provenance.
+- Semantic ownership across processing, compilation, diagnostics, Audit,
+  Results, and export, or a major architecture decision nearing acceptance.
+
+For design reviews, test whether existing primitives or a simpler alternative
+preserve the invariants. For implementation reviews, seek a concrete case
+that passes current checks while violating the contract.
+
+Before a data release or paper-ready claim, independently check actual artifacts
+and downstream consumption against the claim. Trace applicable source provenance,
+effective populations, resolved protocols, mappings, model-visible inputs, and
+comparison conditions. Use a different check when repeating the producer's
+validation would reproduce its assumptions. Distinguish smoke tests, engineering
+validation, diagnostic experiments, and scientific evidence.
 
 ## Design Dialogue Cursor
 
