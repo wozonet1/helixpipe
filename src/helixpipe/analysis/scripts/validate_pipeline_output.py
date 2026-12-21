@@ -19,6 +19,8 @@ import pandas as pd
 
 import helixlib as hx
 from helixpipe.configs import register_all_schemas
+from helixpipe.pipelines.compilation.artifacts import compilation_artifacts
+from helixpipe.pipelines.compilation.materialization import verify_artifacts
 from helixpipe.typing import AppConfig
 from helixpipe.utils import get_path, register_hydra_resolvers
 
@@ -148,7 +150,17 @@ def check_structure(cfg: AppConfig, k_folds: int) -> CheckResult:
         return CheckResult(
             "Structure Check", "FAIL", [f"MISSING: {m}" for m in missing]
         )
-    details.append(f"  all {2 + k_folds * 3} expected files present")
+    manifest_path = (
+        graph_factory(prefix="fold_1", suffix="train").parent
+        / "materialization_manifest.json"
+    )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected = compilation_artifacts(cfg)
+        verify_artifacts(manifest, expected)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return CheckResult("Structure Check", "FAIL", [str(error)])
+    details.append(f"  verified {len(expected)} artifacts")
     return CheckResult("Structure Check", "PASS", details)
 
 

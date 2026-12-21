@@ -2,13 +2,13 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
-from helper import create_test_config
 
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_processing.services.label_generator import LabelGenerator
 
 # 导入所有需要的模块
 from helixpipe.typing import AppConfig
+from tests.helper import create_test_config
 
 # --- 模拟依赖 (Mocks) ---
 

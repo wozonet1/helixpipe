@@ -14,6 +14,10 @@ import pandas as pd
 import torch
 from omegaconf import OmegaConf
 
+from helixpipe.analysis.scripts.validate_pipeline_output import (
+    check_id_alignment,
+    check_structure,
+)
 from helixpipe.configs import register_all_schemas
 from helixpipe.data_loader_strategy import load_datasets
 from helixpipe.pipelines.compilation.physical_graph.validate_entities_step import (
@@ -334,6 +338,14 @@ class TestMainPipeline(unittest.TestCase):
             cfg, "processed.specific.labels_template", prefix="fold_1", suffix="test"
         )()
 
+        manifest = json.loads(
+            (graph_path.parent / "materialization_manifest.json").read_text()
+        )
+        self.assertEqual(
+            manifest["run_id"], audit_ledger.metadata["materialization_run_id"]
+        )
+        for check in (check_structure(cfg, 1), check_id_alignment(cfg, 1)):
+            self.assertEqual(check.status, "PASS", check.details)
         self.assertTrue(graph_path.exists(), "Graph file was not created.")
         self.assertTrue(
             train_labels_path.exists(), "Train labels file was not created."

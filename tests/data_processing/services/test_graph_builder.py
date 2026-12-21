@@ -66,6 +66,10 @@ class TestHeteroGraphBuilder(unittest.TestCase):
                         "drug": {"metatype": "molecule", "priority": 0},
                         "protein": {"metatype": "protein", "priority": 19},
                     },
+                    "node_ontology": {
+                        "drug": {"category": "molecule", "priority": 0},
+                        "protein": {"category": "protein", "priority": 19},
+                    },
                 },
                 "data_params": {
                     "similarity_top_k": 10,
@@ -115,13 +119,13 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         cfg = self._get_base_config()
 
         # 定义模拟方法的行为：直接向builder实例的_edges列表添加我们想要的边
-        def add_fake_edges(self_builder, entity_type, **kwargs):
-            if entity_type == "drug":
+        def add_fake_edges(self_builder, node_type, **kwargs):
+            if node_type == "drug":
                 # 添加一条训练集内部的 drug-drug 边
                 self_builder._edges.append(
                     [0, 1, "drug_drug_similarity", "computed", 0.92]
                 )
-            elif entity_type == "protein":
+            elif node_type == "protein":
                 # 添加一条跨界的 protein-protein 边 (train <-> cold)
                 self_builder._edges.append(
                     [3, 5, "protein_protein_similarity", "computed", 0.88]
@@ -177,12 +181,12 @@ class TestHeteroGraphBuilder(unittest.TestCase):
         OmegaConf.update(cfg, "training.coldstart.strictness", "strict")
 
         # 模拟方法的行为与上面完全相同
-        def add_fake_edges(self_builder, entity_type, **kwargs):
-            if entity_type == "drug":
+        def add_fake_edges(self_builder, node_type, **kwargs):
+            if node_type == "drug":
                 self_builder._edges.append(
                     [0, 1, "drug_drug_similarity", "computed", 0.92]
                 )
-            elif entity_type == "protein":
+            elif node_type == "protein":
                 self_builder._edges.append(
                     [3, 5, "protein_protein_similarity", "computed", 0.88]
                 )
