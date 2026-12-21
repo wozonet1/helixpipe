@@ -258,8 +258,11 @@ def check_cross_fold_consistency(cfg: AppConfig, k_folds: int) -> CheckResult:
     for fold in range(1, k_folds + 1):
         gdf = pd.read_csv(graph_factory(prefix=f"fold_{fold}", suffix="train"))
         edge_counts.append(len(gdf))
-        nodes = set(gdf["source"].unique()) | set(gdf["target"].unique())
-        node_counts.append(len(nodes))
+        committed_path = graph_factory(prefix=f"fold_{fold}", suffix="committed_dti")
+        entity_df = pd.read_csv(
+            committed_path.with_name(f"{committed_path.stem}_entities.csv")
+        )
+        node_counts.append(len(entity_df))
 
         train_labels = pd.read_csv(
             labels_factory(prefix=f"fold_{fold}", suffix="train")
@@ -309,14 +312,36 @@ def check_label_quality(cfg: AppConfig, k_folds: int) -> CheckResult:
             labels_factory(prefix=f"fold_{fold}", suffix="train")
         )
         test_labels = pd.read_csv(labels_factory(prefix=f"fold_{fold}", suffix="test"))
-        train_graph = pd.read_csv(graph_factory(prefix=f"fold_{fold}", suffix="train"))
+        train_graph = pd.read_csv(
+            graph_factory(prefix=f"fold_{fold}", suffix="committed_dti")
+        )
 
-        # Labels files contain only positive pairs (source, target) — no label column
-        train_pos = len(train_labels)
-        test_pos = len(test_labels)
+        required_columns = {"source", "target", "label"}
+        columns_valid = True
+        for split_name, labels in (("train", train_labels), ("test", test_labels)):
+            missing_columns = required_columns - set(labels.columns)
+            if missing_columns:
+                columns_valid = False
+                errors.append(
+                    f"  Fold {fold}: {split_name} labels missing columns {missing_columns}"
+                )
+                continue
+            invalid = set(labels["label"].unique()) - {0, 1}
+            if invalid:
+                errors.append(
+                    f"  Fold {fold}: {split_name} has invalid labels {invalid}"
+                )
+
+        if not columns_valid:
+            continue
+        train_pos = int((train_labels["label"] == 1).sum())
+        train_neg = int((train_labels["label"] == 0).sum())
+        test_pos = int((test_labels["label"] == 1).sum())
+        test_neg = int((test_labels["label"] == 0).sum())
 
         details.append(
-            f"  Fold {fold}: train={train_pos}P, test={test_pos}P (positive-pair format)"
+            f"  Fold {fold}: train={train_pos}P/{train_neg}N, "
+            f"test={test_pos}P/{test_neg}N"
         )
 
         # Label leakage: test positive pairs in train graph
@@ -328,12 +353,22 @@ def check_label_quality(cfg: AppConfig, k_folds: int) -> CheckResult:
 
         leaked = sum(
             1
-            for _, row in test_labels.iterrows()
+            for _, row in test_labels[test_labels["label"] == 1].iterrows()
             if (str(row["source"]), str(row["target"])) in train_edges
         )
         if leaked > 0:
             errors.append(
                 f"  Fold {fold}: {leaked} test positive pairs leaked into train graph!"
+            )
+
+        uncovered = sum(
+            1
+            for _, row in train_labels[train_labels["label"] == 1].iterrows()
+            if (str(row["source"]), str(row["target"])) not in train_edges
+        )
+        if uncovered:
+            errors.append(
+                f"  Fold {fold}: {uncovered} train positive targets missing from committed graph"
             )
 
     if errors:
@@ -408,15 +443,44 @@ def check_id_alignment(cfg: AppConfig, k_folds: int) -> CheckResult:
             if digest != metadata.get("entity_identity_sha256"):
                 errors.append("feature authoritative identities do not match nodes.csv")
 
-    # Graph node alignment (fold 1 as sample)
-    gdf = pd.read_csv(graph_factory(prefix="fold_1", suffix="train"))
-    graph_nodes = set(gdf["source"].astype(str)) | set(gdf["target"].astype(str))
-    orphan_ids = graph_nodes - node_ids
-    if orphan_ids:
-        errors.append(f"  {len(orphan_ids)} graph node IDs not found in nodes.csv")
-    else:
+    labels_factory = get_path(cfg, "processed.specific.labels_template")
+    for fold in range(1, k_folds + 1):
+        committed_path = graph_factory(prefix=f"fold_{fold}", suffix="committed_dti")
+        entity_df = pd.read_csv(
+            committed_path.with_name(f"{committed_path.stem}_entities.csv")
+        )
+        entity_ids = set(entity_df["global_id"].astype(str))
+        for artifact_name, dataframe in (
+            (
+                "mixed graph",
+                pd.read_csv(graph_factory(prefix=f"fold_{fold}", suffix="train")),
+            ),
+            ("committed graph", pd.read_csv(committed_path)),
+            (
+                "train targets",
+                pd.read_csv(labels_factory(prefix=f"fold_{fold}", suffix="train")),
+            ),
+            (
+                "test targets",
+                pd.read_csv(labels_factory(prefix=f"fold_{fold}", suffix="test")),
+            ),
+        ):
+            artifact_nodes = set(dataframe["source"].astype(str)) | set(
+                dataframe["target"].astype(str)
+            )
+            orphan_ids = artifact_nodes - node_ids
+            if orphan_ids:
+                errors.append(
+                    f"  Fold {fold} {artifact_name}: {len(orphan_ids)} IDs absent from nodes.csv"
+                )
+            if artifact_name != "mixed graph":
+                outside = artifact_nodes - entity_ids
+                if outside:
+                    errors.append(
+                        f"  Fold {fold} {artifact_name}: {len(outside)} IDs outside task entity universe"
+                    )
         details.append(
-            f"  fold 1 graph: all {len(graph_nodes)} nodes found in nodes.csv"
+            f"  Fold {fold}: verified complete task universe with {len(entity_ids)} entities"
         )
 
     # Node type distribution
@@ -431,38 +495,29 @@ def check_id_alignment(cfg: AppConfig, k_folds: int) -> CheckResult:
 
 
 def check_network_health(cfg: AppConfig, k_folds: int) -> CheckResult:
-    """Check 7: 网络健康度 — 孤立节点比例、最大连通分量、PPI score 分布。"""
+    """Check 7: 从完整 committed entity universe 报告孤立节点与密度。"""
     _print_header("7. Network Health")
     graph_factory = get_path(cfg, "processed.specific.graph_template")
 
-    # Use fold 1 for network analysis
-    gdf = pd.read_csv(graph_factory(prefix="fold_1", suffix="train"))
     details: list[str] = []
-
-    all_nodes = set(gdf["source"].unique()) | set(gdf["target"].unique())
-    # All nodes in graph are connected by definition (they appear in edges)
-    details.append(f"  total nodes in graph: {len(all_nodes)}")
-    details.append(f"  total edges: {len(gdf)}")
-    details.append(
-        f"  density: {len(gdf) / (len(all_nodes) * (len(all_nodes) - 1) / 2):.6f}"
-        if len(all_nodes) > 1
-        else "  density: N/A"
-    )
-
-    # Edge type distribution
-    for etype, cnt in gdf["edge_type"].value_counts().items():
-        details.append(f"  {etype}: {cnt} edges")
-
-    # PPI score stats
-    ppi = gdf[gdf["edge_type"] == "protein_protein_association"]
-    if not ppi.empty:
-        scores = ppi["score"]
-        details.append(
-            f"  PPI scores: mean={scores.mean():.4f}, median={scores.median():.4f}, "
-            f"min={scores.min():.4f}, max={scores.max():.4f}"
+    for fold in range(1, k_folds + 1):
+        committed_path = graph_factory(prefix=f"fold_{fold}", suffix="committed_dti")
+        gdf = pd.read_csv(committed_path)
+        entity_df = pd.read_csv(
+            committed_path.with_name(f"{committed_path.stem}_entities.csv")
         )
-    else:
-        details.append("  no PPI edges found")
+        all_nodes = set(entity_df["global_id"])
+        connected_nodes = set(gdf["source"]) | set(gdf["target"])
+        isolated = all_nodes - connected_nodes
+        density = (
+            len(gdf) / (len(all_nodes) * (len(all_nodes) - 1) / 2)
+            if len(all_nodes) > 1
+            else 0.0
+        )
+        details.append(
+            f"  Fold {fold}: nodes={len(all_nodes)}, edges={len(gdf)}, "
+            f"isolated={len(isolated)}, density={density:.6f}"
+        )
 
     return CheckResult("Network Health", "PASS", details)
 

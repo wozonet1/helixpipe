@@ -1,0 +1,13 @@
+defaults:
+  - _base
+  - _self_
+
+name: "cv1_pair_stratified"
+protocol_id: "cv1"
+
+# CV1 是 evaluable relation 级划分。当前实现优先按 target identity
+# 分层；数据不足时显式退化为普通随机 K-fold，并在 fold metadata 中记录。
+coldstart:
+  mode: "warm"
+  test_fraction: 0.2
+  strictness: "informed"

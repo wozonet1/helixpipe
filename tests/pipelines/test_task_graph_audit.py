@@ -120,6 +120,7 @@ def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatc
     relation_type_col = "rel_type"
     config = SimpleNamespace(
         training=SimpleNamespace(
+            protocol_id="cv2",
             coldstart=SimpleNamespace(
                 mode="cold",
                 pool_scope=SimpleNamespace(
@@ -209,6 +210,7 @@ def test_split_records_step_runs_stateful_components_with_order_guard(monkeypatc
     assert result.metadata["view_id"] == "fold_1"
     assert result.metadata["input_count"] == 5
     assert result.metadata["output_count"] == 4
+    assert result.metadata["split_protocol"] == "cv2"
 
     with pytest.raises(RuntimeError, match="out of order"):
         step.run(FoldContext(fold_idx=1, fold_count=1))

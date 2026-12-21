@@ -112,6 +112,11 @@ class SplitRecordsStep:
             cold_start_entity_ids_auth=evaluable_result.cold_start_entity_ids_auth
         )
         self._next_fold_idx += 1
+        protocol_id = getattr(
+            self._config.training,
+            "protocol_id",
+            self._config.training.coldstart.mode,
+        )
         return build_split_records_step_result(
             fold_context=fold_context,
             partition_result=self._partition_result,
@@ -120,7 +125,7 @@ class SplitRecordsStep:
             id_mapper=self._id_mapper,
             config=self._config,
             audit_context=self._audit_context,
-            split_protocol=self._config.training.coldstart.mode,
+            split_protocol=protocol_id,
             split_contract=self._evaluable_splitter.resolved_split_contract,
             random_seed=self._seed,
         )

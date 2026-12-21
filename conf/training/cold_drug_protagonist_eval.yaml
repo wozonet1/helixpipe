@@ -3,6 +3,7 @@
 # 1. 这是一个训练配置文件，所以没有 defaults
 #    它将在主 config.yaml 中被引用
 name: "cold_drug_protagonist_eval"
+protocol_id: "cv2"
 
 defaults:
   - _base

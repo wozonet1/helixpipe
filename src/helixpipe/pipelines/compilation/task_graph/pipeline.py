@@ -2,6 +2,7 @@ import logging
 from typing import Optional
 
 import numpy as np
+import pandas as pd
 import torch
 
 import helixlib as hx
@@ -92,13 +93,27 @@ def _stage7_split_and_build_graphs(
     # 4. 准备文件路径工厂
     graph_output_path_factory = get_path(config, "processed.specific.graph_template")
 
-    # 5. 获取【采样后】的全局正样本集合，用于所有fold的负采样碰撞检查
-    #    这个集合包含的是【权威ID】对
+    # 5. 负样本必须排除 HelixPipe 仍认定为 positive 的完整权威总体，不能只看
+    #    本次 sampled_store，否则被上游抽样排除的正例可能被重新标成负例。
     global_positive_pairs_auth = {
-        (row[sampled_store._schema.source_id], row[sampled_store._schema.target_id])
-        for _, row in sampled_store.dataframe.iterrows()
+        (
+            row[pure_interaction_store._schema.source_id],
+            row[pure_interaction_store._schema.target_id],
+        )
+        for _, row in pure_interaction_store.dataframe.iterrows()
     }
 
+    evaluation_scope = config.training.coldstart.evaluation_scope
+    if evaluation_scope is None:
+        raise RuntimeError("evaluation_scope is not specified after task partitioning")
+    task_auth_ids = executor.select_entities(
+        evaluation_scope.source_selector
+    ) | executor.select_entities(evaluation_scope.target_selector)
+    task_logic_ids = {
+        id_mapper.auth_id_to_logic_id_map[auth_id]
+        for auth_id in task_auth_ids
+        if auth_id in id_mapper.auth_id_to_logic_id_map
+    }
     molecule_feature_rows, protein_feature_rows = build_feature_row_maps(id_mapper)
 
     # 6. 循环每个Fold，执行图构建和标签生成
@@ -133,13 +148,30 @@ def _stage7_split_and_build_graphs(
         )
 
         # b. 【先行】生成标签文件
-        label_manager.generate_and_save(
+        train_targets_df, test_targets_df = label_manager.generate_and_save(
             train_labels_store=train_labels_store,
             test_store=test_store,
         )
 
+        labels_schema = config.data_structure.schema.internal.labeled_edges_output
+        for split_name, targets_df in (
+            ("train", train_targets_df),
+            ("test", test_targets_df),
+        ):
+            if not set(targets_df[labels_schema.label].unique()).issubset({0, 1}):
+                raise ValueError(f"Fold {fold_idx} {split_name} labels are not binary")
+            target_ids = set(targets_df[labels_schema.source_node]) | set(
+                targets_df[labels_schema.target_node]
+            )
+            outside = target_ids - task_logic_ids
+            if outside:
+                raise ValueError(
+                    f"Fold {fold_idx} {split_name} targets contain entities outside "
+                    f"the task entity universe: {sorted(outside)[:10]}"
+                )
+
         # c. 构建局部 ID 映射和 embedding 切片
-        relevant_auth_ids = train_graph_store.get_all_entity_auth_ids()
+        relevant_auth_ids = train_graph_store.get_all_entity_auth_ids() | task_auth_ids
         relevant_logic_ids = {
             id_mapper.auth_id_to_logic_id_map[auth_id] for auth_id in relevant_auth_ids
         }
@@ -175,6 +207,10 @@ def _stage7_split_and_build_graphs(
         local_train_quintuples = convert_quintuples_to_local(
             train_graph_quintuples_logic, g2l
         )
+        if len(local_train_quintuples) != len(train_graph_quintuples_logic):
+            raise ValueError(
+                f"Fold {fold_idx} graph conversion dropped required relation endpoints"
+            )
 
         # e. 实例化Builder并构建图
         builder = HeteroGraphBuilder(
@@ -208,5 +244,73 @@ def _stage7_split_and_build_graphs(
         logger.info(
             f"--> Graph for Fold {fold_context.fold_idx} saved to '{graph_output_path.name}' with {len(global_graph_df)} edges."
         )
+
+        # g. 额外形成 NASNet 主 baseline 的 committed train-positive DTI graph。
+        #    这里不从 mixed graph 过滤，因为 exporter 不拥有 scope 决策；它直接消费
+        #    split producer 已经给出的 train target positives。
+        train_target_quintuples_logic = (
+            train_labels_store.get_mapped_positive_pairs_with_metadata(id_mapper)
+        )
+        local_train_target_quintuples = convert_quintuples_to_local(
+            train_target_quintuples_logic, g2l
+        )
+        if len(local_train_target_quintuples) != len(train_target_quintuples_logic):
+            raise ValueError(
+                f"Fold {fold_idx} committed DTI conversion dropped target endpoints"
+            )
+        committed_builder = HeteroGraphBuilder(
+            config=config,
+            molecule_embeddings=local_mol_emb,
+            protein_embeddings=local_prot_emb,
+            local_id_to_type=local_id_to_type,
+            protein_id_offset=num_local_mols,
+            cold_start_entity_ids_local=convert_ids_to_local(
+                cold_start_entity_ids_logic, g2l
+            ),
+        )
+        committed_builder.add_interaction_edges(
+            local_train_target_quintuples, require_all=True
+        )
+        local_committed_df = committed_builder.get_graph()
+        committed_df = convert_dataframe_to_global(
+            local_committed_df,
+            source_col=graph_schema.source_node,
+            target_col=graph_schema.target_node,
+            local_to_global=l2g,
+        )
+        actual_pairs = set(
+            zip(
+                committed_df[graph_schema.source_node],
+                committed_df[graph_schema.target_node],
+            )
+        )
+        missing_pairs = {
+            (source, target)
+            for source, target, *_rest in train_target_quintuples_logic
+            if (source, target) not in actual_pairs
+            and (target, source) not in actual_pairs
+        }
+        if missing_pairs:
+            raise ValueError(
+                f"Fold {fold_idx} committed graph misses {len(missing_pairs)} "
+                f"train-positive target pairs: {sorted(missing_pairs)[:10]}"
+            )
+
+        committed_path = graph_output_path_factory(
+            prefix=fold_context.view_id, suffix="committed_dti"
+        )
+        atomic_write_dataframe(committed_path, committed_df)
+
+        entity_rows = [
+            {
+                "global_id": logic_id,
+                "node_type": id_mapper.logic_id_to_type_map[logic_id],
+            }
+            for logic_id in sorted(task_logic_ids)
+        ]
+        entity_universe_path = committed_path.with_name(
+            f"{committed_path.stem}_entities.csv"
+        )
+        atomic_write_dataframe(entity_universe_path, pd.DataFrame(entity_rows))
 
     return audit_ledger

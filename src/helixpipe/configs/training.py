@@ -37,6 +37,8 @@ class TrainingConfig:
     """
 
     name: str = "default"
+    # 面向用户和 provenance 的协议身份；具体执行策略必须在运行前展开并记录。
+    protocol_id: str = "custom"
     learning_rate: float = 0.0005
     epochs: int = 200
     negative_sampling_ratio: float = 1.0

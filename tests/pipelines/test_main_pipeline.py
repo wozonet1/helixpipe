@@ -16,6 +16,8 @@ from omegaconf import OmegaConf
 
 from helixpipe.analysis.scripts.validate_pipeline_output import (
     check_id_alignment,
+    check_label_quality,
+    check_network_health,
     check_structure,
 )
 from helixpipe.configs import register_all_schemas
@@ -337,20 +339,25 @@ class TestMainPipeline(unittest.TestCase):
         test_labels_path = get_path(
             cfg, "processed.specific.labels_template", prefix="fold_1", suffix="test"
         )()
+        committed_graph_path = get_path(
+            cfg,
+            "processed.specific.graph_template",
+            prefix="fold_1",
+            suffix="committed_dti",
+        )()
+        committed_entities_path = committed_graph_path.with_name(
+            f"{committed_graph_path.stem}_entities.csv"
+        )
+        manifest_path = graph_path.parent / "materialization_manifest.json"
 
-        manifest = json.loads(
-            (graph_path.parent / "materialization_manifest.json").read_text()
-        )
-        self.assertEqual(
-            manifest["run_id"], audit_ledger.metadata["materialization_run_id"]
-        )
-        for check in (check_structure(cfg, 1), check_id_alignment(cfg, 1)):
-            self.assertEqual(check.status, "PASS", check.details)
         self.assertTrue(graph_path.exists(), "Graph file was not created.")
         self.assertTrue(
             train_labels_path.exists(), "Train labels file was not created."
         )
         self.assertTrue(test_labels_path.exists(), "Test labels file was not created.")
+        self.assertTrue(committed_graph_path.exists())
+        self.assertTrue(committed_entities_path.exists())
+        self.assertTrue(manifest_path.exists())
 
         # c. (可选) 抽样检查文件内容
         graph_df = pd.read_csv(graph_path)
@@ -359,12 +366,42 @@ class TestMainPipeline(unittest.TestCase):
 
         train_df = pd.read_csv(train_labels_path)
         test_df = pd.read_csv(test_labels_path)
-        total_positives = len(train_df) + (test_df["label"] == 1).sum()
+        total_positives = (train_df["label"] == 1).sum() + (test_df["label"] == 1).sum()
         self.assertEqual(
             total_positives,
             2,
             "Total positive samples in train/test labels is incorrect.",
         )
+        self.assertEqual(set(train_df["label"]), {0, 1})
+        self.assertEqual(set(test_df["label"]), {0, 1})
+
+        committed_df = pd.read_csv(committed_graph_path)
+        committed_pairs = set(zip(committed_df["source"], committed_df["target"]))
+        train_positive_pairs = set(
+            zip(
+                train_df.loc[train_df["label"] == 1, "source"],
+                train_df.loc[train_df["label"] == 1, "target"],
+            )
+        )
+        self.assertTrue(train_positive_pairs.issubset(committed_pairs))
+        committed_entities = pd.read_csv(committed_entities_path)
+        self.assertEqual(set(committed_entities["node_type"]), {"drug", "protein"})
+        connected_ids = set(committed_df["source"]) | set(committed_df["target"])
+        self.assertTrue(connected_ids.issubset(set(committed_entities["global_id"])))
+        self.assertGreater(len(committed_entities), len(connected_ids))
+
+        manifest = json.loads(manifest_path.read_text())
+        self.assertEqual(
+            manifest["run_id"], audit_ledger.metadata["materialization_run_id"]
+        )
+
+        for check in (
+            check_structure(cfg, 1),
+            check_label_quality(cfg, 1),
+            check_id_alignment(cfg, 1),
+            check_network_health(cfg, 1),
+        ):
+            self.assertEqual(check.status, "PASS", check.details)
 
         diagnostics_json_path = (
             diagnostics_dir

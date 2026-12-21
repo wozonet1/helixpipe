@@ -9,14 +9,13 @@ from helixpipe.utils import get_path
 from helixpipe.utils.atomic_io import atomic_write_dataframe
 
 if TYPE_CHECKING:
-    from helixpipe.typing import AppConfig, AuthID, LogicID
+    from helixpipe.typing import AppConfig, AuthID
 
     from .id_mapper import IDMapper
     from .interaction_store import InteractionStore
     from .selector_executor import SelectorExecutor
 logger = logging.getLogger(__name__)
 
-LogicInteractionPair = tuple["LogicID", "LogicID"]
 AuthInteractionPair = tuple["AuthID", "AuthID"]
 
 
@@ -33,7 +32,7 @@ class LabelGenerator:
         config: "AppConfig",
         id_mapper: "IDMapper",
         executor: "SelectorExecutor",
-        global_positive_set: set[LogicInteractionPair],
+        global_positive_set: set[AuthInteractionPair],
     ):
         """
         在构造时，接收所有需要的服务和全局状态。
@@ -55,7 +54,7 @@ class LabelGenerator:
         self,
         train_labels_store: "InteractionStore",
         test_store: "InteractionStore",
-    ) -> None:
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """
         【编排器】调用核心逻辑方法创建DataFrame，并执行文件I/O操作。
         """
@@ -65,8 +64,8 @@ class LabelGenerator:
             )
 
         # 1. 调用逻辑方法生成DataFrame
-        train_df = self._prepare_train_df(train_labels_store)
-        test_df = self._prepare_test_df(test_store)
+        train_df = self._prepare_labeled_df(train_labels_store, split_name="train")
+        test_df = self._prepare_labeled_df(test_store, split_name="test")
 
         # 2. 执行文件写入
         train_labels_path = self.labels_path_factory(
@@ -76,7 +75,7 @@ class LabelGenerator:
         atomic_write_dataframe(train_labels_path, train_df)
         if self.verbose > 0:
             logger.info(
-                f"  - Saved {len(train_df)} positive training labels to '{train_labels_path.name}'."
+                f"  - Saved {len(train_df)} labeled training pairs to '{train_labels_path.name}'."
             )
 
         test_labels_path = self.labels_path_factory(
@@ -91,41 +90,26 @@ class LabelGenerator:
             logger.info(
                 f"  - Saved {len(test_df)} labeled test pairs (1:{ratio:.1f} ratio) to '{test_labels_path.name}'."
             )
+        return train_df, test_df
 
     def _prepare_train_df(self, train_labels_store: "InteractionStore") -> pd.DataFrame:
-        """
-        【核心逻辑】创建训练DataFrame (纯内存操作)。
-        """
-        logger.debug("--- [_prepare_train_df] START ---")
-        if train_labels_store is None or train_labels_store.dataframe.empty:
-            logger.warning(
-                "Input 'train_labels_store' is empty. Creating an empty train DataFrame."
-            )
-            return pd.DataFrame(
-                columns=[self.labels_schema.source_node, self.labels_schema.target_node]
-            )
-
-        train_pairs_logic = train_labels_store.get_mapped_positive_pairs_with_metadata(
-            self.id_mapper
-        )
-        logger.debug(f"Mapped to {len(train_pairs_logic)} logic ID pairs.")
-
-        train_df = pd.DataFrame(
-            [(u, v) for u, v, _, _, _ in train_pairs_logic],
-            columns=[self.labels_schema.source_node, self.labels_schema.target_node],
-        )
-        logger.debug(f"Prepared train DataFrame with shape: {train_df.shape}")
-        logger.debug("--- [_prepare_train_df] END ---")
-        return train_df
+        """兼容旧调用；训练集现在也显式包含二分类标签。"""
+        return self._prepare_labeled_df(train_labels_store, split_name="train")
 
     def _prepare_test_df(self, test_store: "InteractionStore") -> pd.DataFrame:
-        """
-        【核心逻辑】创建测试DataFrame，包含负采样 (纯内存操作)。
-        """
-        logger.debug("--- [_prepare_test_df] START ---")
-        if test_store is None or test_store.dataframe.empty:
+        """兼容旧调用；测试集与训练集使用相同的显式标签不变量。"""
+        return self._prepare_labeled_df(test_store, split_name="test")
+
+    def _prepare_labeled_df(
+        self, store: "InteractionStore", *, split_name: str
+    ) -> pd.DataFrame:
+        """把一个正例 store 转为带显式正负标签的规范任务表。"""
+        logger.debug("--- [_prepare_labeled_df:%s] START ---", split_name)
+        if store is None or store.dataframe.empty:
             logger.warning(
-                f"Test store for fold {self.fold_idx} is empty. Creating an empty test DataFrame."
+                "%s store for fold %s is empty. Creating an empty labeled DataFrame.",
+                split_name,
+                self.fold_idx,
             )
             return pd.DataFrame(
                 columns=[
@@ -138,13 +122,13 @@ class LabelGenerator:
         schema = self.config.data_structure.schema.internal.canonical_interaction
         positive_pairs_auth = [
             (row[schema.source_id], row[schema.target_id])
-            for _, row in test_store.dataframe.iterrows()
+            for _, row in store.dataframe.iterrows()
         ]
-        logger.debug(
-            f"Extracted {len(positive_pairs_auth)} positive pairs (auth IDs): {positive_pairs_auth}"
-        )
-
-        negative_pairs_auth = self._perform_negative_sampling(len(positive_pairs_auth))
+        ratio = float(self.config.training.negative_sampling_ratio)
+        if ratio < 0:
+            raise ValueError("training.negative_sampling_ratio must be non-negative")
+        negative_count = int(round(len(positive_pairs_auth) * ratio))
+        negative_pairs_auth = self._perform_negative_sampling(negative_count)
 
         pos_df = pd.DataFrame(positive_pairs_auth, columns=["s_id", "t_id"])
         pos_df["label"] = 1
@@ -154,7 +138,7 @@ class LabelGenerator:
             f"Positive samples DF shape: {pos_df.shape}, Negative samples DF shape: {neg_df.shape}"
         )
 
-        labeled_df_auth = pd.concat([pos_df, neg_df])
+        labeled_df_auth = pd.concat([pos_df, neg_df], ignore_index=True)
 
         labeled_df_auth["source"] = labeled_df_auth["s_id"].map(
             self.id_mapper.auth_id_to_logic_id_map
@@ -163,7 +147,14 @@ class LabelGenerator:
             self.id_mapper.auth_id_to_logic_id_map
         )
 
-        final_df = labeled_df_auth[["source", "target", "label"]].dropna().astype(int)
+        missing_mapping = labeled_df_auth[
+            labeled_df_auth[["source", "target"]].isna().any(axis=1)
+        ]
+        if not missing_mapping.empty:
+            raise RuntimeError(
+                f"{split_name} labels contain authoritative IDs missing from IDMapper"
+            )
+        final_df = labeled_df_auth[["source", "target", "label"]].astype(int)
         logger.debug(
             f"Final DataFrame after mapping and cleaning (shape: {final_df.shape})"
         )
@@ -172,11 +163,12 @@ class LabelGenerator:
             logger.warning("Final test DataFrame is empty after mapping and cleaning.")
             return final_df
 
-        final_df_shuffled = final_df.sample(frac=1, random_state=self.rng).reset_index(
-            drop=True
+        final_df_shuffled = final_df.iloc[
+            self.rng.permutation(len(final_df))
+        ].reset_index(drop=True)
+        logger.debug(
+            "Prepared %s DataFrame with shape %s", split_name, final_df_shuffled.shape
         )
-        logger.debug(f"Prepared test DataFrame with shape {final_df_shuffled.shape}")
-        logger.debug("--- [_prepare_test_df] END ---")
         return final_df_shuffled
 
     def _perform_negative_sampling(
@@ -190,7 +182,7 @@ class LabelGenerator:
         if num_to_sample == 0:
             return []
 
-        logger.debug("  - Performing negative sampling for test set...")
+        logger.debug("  - Performing negative sampling...")
 
         neg_sampling_scope = self.config.training.coldstart.evaluation_scope
 
@@ -205,36 +197,63 @@ class LabelGenerator:
         )
 
         if not source_pool_auth or not target_pool_auth:
-            logger.warning(
-                "Negative sampling pools are empty. Cannot generate negative samples."
+            raise RuntimeError("Negative sampling pools are empty")
+
+        negative_pairs_auth: set[AuthInteractionPair] = set()
+        source_list = sorted(source_pool_auth, key=str)
+        target_list = sorted(target_pool_auth, key=str)
+
+        source_set = set(source_list)
+        target_set = set(target_list)
+        excluded: set[AuthInteractionPair] = set()
+        for left, right in self.global_positive_set:
+            if left in source_set and right in target_set:
+                excluded.add((left, right))
+            if right in source_set and left in target_set:
+                excluded.add((right, left))
+        capacity = len(source_list) * len(target_list) - len(excluded)
+        if num_to_sample > capacity:
+            raise RuntimeError(
+                f"Requested {num_to_sample} unique negatives, but only {capacity} "
+                "valid pairs exist in the declared pools"
             )
-            return []
 
-        negative_pairs_auth: list[AuthInteractionPair] = []
-        source_list = list(source_pool_auth)
-        target_list = list(target_pool_auth)
-
-        max_tries = num_to_sample * 100
+        max_tries = max(1_000, num_to_sample * 100)
         tries = 0
         while len(negative_pairs_auth) < num_to_sample and tries < max_tries:
-            source_id = self.rng.choice(source_list)
-            target_id = self.rng.choice(target_list)
+            source_id = source_list[int(self.rng.integers(len(source_list)))]
+            target_id = target_list[int(self.rng.integers(len(target_list)))]
 
             # 使用全局正样本集合进行碰撞检查 (需要检查两个方向，因为集合是无向的)
             if (source_id, target_id) not in self.global_positive_set and (
                 target_id,
                 source_id,
             ) not in self.global_positive_set:
-                negative_pairs_auth.append((source_id, target_id))
+                negative_pairs_auth.add((source_id, target_id))
 
             tries += 1
 
         if len(negative_pairs_auth) < num_to_sample:
-            logger.warning(
-                f"Could only generate {len(negative_pairs_auth)} / {num_to_sample} negative samples after {max_tries} tries."
+            for source_id in source_list:
+                for target_id in target_list:
+                    pair = (source_id, target_id)
+                    if pair in excluded:
+                        continue
+                    negative_pairs_auth.add(pair)
+                    if len(negative_pairs_auth) == num_to_sample:
+                        break
+                if len(negative_pairs_auth) == num_to_sample:
+                    break
+
+        if len(negative_pairs_auth) != num_to_sample:
+            raise RuntimeError(
+                f"Could only generate {len(negative_pairs_auth)} / {num_to_sample} "
+                "unique negative samples"
             )
 
         logger.debug(
             f"    - Successfully generated {len(negative_pairs_auth)} negative samples."
         )
-        return negative_pairs_auth
+        return sorted(
+            negative_pairs_auth, key=lambda pair: (str(pair[0]), str(pair[1]))
+        )

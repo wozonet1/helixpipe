@@ -119,12 +119,13 @@ class TestLabelGenerator(unittest.TestCase):
 
         # 直接断言返回值
         self.assertIsInstance(train_df, pd.DataFrame)
-        self.assertEqual(train_df.shape, (1, 2))
-        self.assertNotIn("label", train_df.columns)
+        self.assertEqual(train_df.shape, (2, 3))
+        self.assertIn("label", train_df.columns)
 
         # 验证ID映射
-        self.assertEqual(train_df["source"].iloc[0], 0)  # d1 -> 0
-        self.assertEqual(train_df["target"].iloc[0], 10)  # p1 -> 10
+        positive = train_df[train_df["label"] == 1].iloc[0]
+        self.assertEqual(positive["source"], 0)  # d1 -> 0
+        self.assertEqual(positive["target"], 10)  # p1 -> 10
         print("  ✅ Passed.")
 
     def test_prepare_test_df(self):
@@ -174,6 +175,17 @@ class TestLabelGenerator(unittest.TestCase):
         self.assertTrue(test_df_empty.empty)
         self.assertIn("label", test_df_empty.columns)  # 检查表头是否正确
         print("  ✅ Passed.")
+
+    def test_negative_sampling_is_unique_and_exact(self):
+        pairs = self.manager._perform_negative_sampling(4)
+        self.assertEqual(len(pairs), 4)
+        self.assertEqual(len(set(pairs)), 4)
+        for pair in pairs:
+            self.assertNotIn(pair, self.global_positive_set)
+
+    def test_negative_sampling_fails_when_capacity_is_insufficient(self):
+        with self.assertRaisesRegex(RuntimeError, "only 7 valid pairs"):
+            self.manager._perform_negative_sampling(8)
 
 
 if __name__ == "__main__":

@@ -165,24 +165,37 @@ class HeteroGraphBuilder(GraphBuilder):
         return swapped
 
     def add_interaction_edges(
-        self, train_pairs: list[LocalInteractionQuintuple]
+        self,
+        train_pairs: list[LocalInteractionQuintuple],
+        *,
+        require_all: bool = False,
     ) -> None:
-        """根据 final_edge_type 和 relations.flags 添加交互边（含 source_dataset 和 score）。"""
+        """根据 ontology 与 flags 添加交互边；required 模式禁止静默丢边。"""
         flags = self.config.relations.flags
         counts: DefaultDict[str, int] = defaultdict(int)
 
         for u, v, final_edge_type, source_dataset, raw_score in train_pairs:
             flag_key = self._resolve_flag_key(u, v, final_edge_type)
             if flag_key is None:
+                if require_all:
+                    raise ValueError(
+                        "Required interaction has no ontology route: "
+                        f"({u}, {v}, {final_edge_type})"
+                    )
                 logger.warning(
                     f"    - Skipping edge ({u}, {v}): "
                     f"no ontology entry for ({self.local_id_to_type[u]}, "
                     f"{self.local_id_to_type[v]}, {final_edge_type})"
                 )
                 continue
-            if flags.get(flag_key, False):
-                self._edges.append([u, v, flag_key, source_dataset, raw_score])
-                counts[flag_key] += 1
+            if not flags.get(flag_key, False):
+                if require_all:
+                    raise ValueError(
+                        f"Required interaction route '{flag_key}' is disabled by relations.flags"
+                    )
+                continue
+            self._edges.append([u, v, flag_key, source_dataset, raw_score])
+            counts[flag_key] += 1
 
         if counts:
             logger.info("    - Added Interaction Edges:")

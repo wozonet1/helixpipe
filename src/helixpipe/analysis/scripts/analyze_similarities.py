@@ -155,6 +155,7 @@ def main(cfg: AppConfig) -> None:
         sampled_pairs_with_type = [
             (row.source, row.target, "interacts_with")
             for row in train_labels_df.itertuples()
+            if row.label == 1
         ]
 
         # --- 步骤 2: 创建局部 ID 映射 ---

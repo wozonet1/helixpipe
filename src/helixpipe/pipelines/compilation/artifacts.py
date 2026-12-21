@@ -17,9 +17,12 @@ def compilation_artifacts(config: AppConfig) -> list[Path]:
     ]
     for fold_idx in range(1, config.training.k_folds + 1):
         prefix = f"fold_{fold_idx}"
+        committed_path = graph_factory(prefix=prefix, suffix="committed_dti")
         artifacts.extend(
             [
                 graph_factory(prefix=prefix, suffix="train"),
+                committed_path,
+                committed_path.with_name(f"{committed_path.stem}_entities.csv"),
                 labels_factory(prefix=prefix, suffix="train"),
                 labels_factory(prefix=prefix, suffix="test"),
             ]
